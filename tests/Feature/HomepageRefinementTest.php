@@ -1,0 +1,25 @@
+<?php
+namespace Tests\Feature;
+use App\Models\{Article,Category,Website,User,WebsiteDesign};
+use App\Tenancy\CurrentSite;
+use App\Themes\Design;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+class HomepageRefinementTest extends TestCase {
+ use RefreshDatabase;
+ public function test_homepage_video_shorts_ticker_and_pagination():void{
+  $this->seed();$site=Website::firstOrFail();
+  $owner=User::create(['name'=>'Editor','email'=>'homepage-editor@example.test','password'=>'test-password-123456']);
+  $site->members()->attach($owner->id,['role'=>'owner']);
+  app(CurrentSite::class)->run($site,function()use($owner){
+   $cat=Category::firstOrFail();
+   for($i=1;$i<=15;$i++)Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'fixture-'.$i,'title'=>'Story '.$i,'body'=>'Fixture','status'=>'published','published_at'=>now()->subMinutes($i),'youtube_id'=>$i===1?'abcdefghijk':null]);
+   $d=array_replace(app(Design::class)->defaults(),['hero_youtube_id'=>'abcdefghijk','sections'=>[['category_id'=>$cat->id,'layout'=>'grid','title'=>'Other section'],['category_id'=>$cat->id,'layout'=>'shorts','title'=>'Short videos']]]);
+   WebsiteDesign::create(['draft'=>$d,'published'=>$d,'revision'=>1]);
+  });
+  $response=$this->get('http://'.$site->domain.'/');
+  $response->assertOk()->assertSee('UK/Australia')->assertSee('controls=0',false)->assertSeeInOrder(['class="hero-video-frame"','class="hero-shorts"','Short videos','id="latest-news"','Other section'],false)->assertDontSee('class="pagination"',false);
+  $this->assertSame(5,substr_count($response->getContent(),'class="ticker-story"'));
+  $this->get('http://'.$site->domain.'/search?q=Story')->assertOk()->assertSee('class="pagination"',false);
+ }
+}
