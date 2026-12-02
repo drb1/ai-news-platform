@@ -1,7 +1,10 @@
 @php
     $adDesign=app(\App\Themes\Design::class)->current();
-    $enabled=in_array($placement,str_starts_with($placement,'category_')?$adDesign['category_slots']:$adDesign['slots'],true);
-    $banner=$enabled?\App\Models\Advertisement::visible()->where('placement',$placement)->with('media')->latest('id')->first():null;
+    $square=in_array($placement,\App\Themes\Design::SQUARE_SLOTS,true);
+    $enabled=in_array($placement,$square?$adDesign['square_slots']:(str_starts_with($placement,'category_')?$adDesign['category_slots']:$adDesign['slots']),true);
+    $all=request()->attributes->get('public.ads');
+    if($all===null){$all=\App\Models\Advertisement::visible()->with('media')->latest('id')->get()->unique('placement')->keyBy('placement');request()->attributes->set('public.ads',$all);}
+    $banner=$enabled?$all->get($placement):null;
     $demo=false;
     if(!$banner && $enabled && \App\Editorial\DemoNews::allowed()){
         if(!request()->attributes->has('demo.has_articles'))request()->attributes->set('demo.has_articles',\App\Models\Article::visible()->where('is_demo',true)->exists());
@@ -10,9 +13,9 @@
     $adNumber=(int)preg_replace('/[^0-9]/','',$placement);
 @endphp
 @if($banner)
-    <aside class="ad-banner lead-ad" data-ad-slot="{{ $placement }}"><small>{{ \App\Themes\Edition::say('विज्ञापन','Advertisement') }}</small><a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank"><img src="{{ route('advertisement.image',$banner) }}" alt="{{ $banner->media->alt_text ?: $banner->name }}" loading="lazy"></a></aside>
+    <aside class="ad-banner lead-ad {{ $square?'square-ad':'' }}" data-ad-slot="{{ $placement }}" data-impression-url="{{ route('metrics.impression',$banner) }}"><small>{{ \App\Themes\Edition::say('विज्ञापन','Advertisement') }} · {{ \App\Themes\Design::adSize($placement) }}</small><a href="{{ route('metrics.click',$banner) }}" rel="sponsored noopener noreferrer" target="_blank"><img src="{{ route('advertisement.image',$banner) }}" alt="{{ $banner->media->alt_text ?: $banner->name }}" loading="lazy"></a></aside>
 @elseif($demo && $enabled)
-    <aside class="demo-ad lead-ad demo-ad-{{ ($adNumber+(str_ends_with($placement,'_extra')?1:0))%4 }}" data-ad-slot="{{ $placement }}">
-        <div class="demo-ad-brand">LNN <span>MEDIA</span></div><div class="demo-ad-copy"><small>DEMO ADVERTISEMENT</small><strong>{{ $adNumber%2===0?'Connect with the Nepali community':'Your brand. Our community.' }}</strong></div><span class="demo-ad-tag">Sample placement</span>
+    <aside class="demo-ad lead-ad {{ $square?'square-ad':'' }} demo-ad-{{ ($adNumber+(str_ends_with($placement,'_extra')?1:0))%4 }}" data-ad-slot="{{ $placement }}" @if($square) style="aspect-ratio:1;min-height:0" @endif>
+        <div class="demo-ad-brand">LNN <span>MEDIA</span></div><div class="demo-ad-copy"><small>DEMO ADVERTISEMENT</small><strong>{{ $adNumber%2===0?'Connect with the Nepali community':'Your brand. Our community.' }}</strong></div><span class="demo-ad-tag">{{ \App\Themes\Design::adSize($placement) }}</span>
     </aside>
 @endif

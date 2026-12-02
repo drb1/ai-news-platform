@@ -30,3 +30,6 @@ require __DIR__.'/editorial.php';
 
 require __DIR__.'/design.php';
 Route::get('/search',[NewsController::class,'search'])->name('search');
+
+Route::post('/metrics/ad/{advertisement}/impression',[\App\Http\Controllers\MetricsController::class,'impression'])->middleware('throttle:60,1')->name('metrics.impression');
+Route::get('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'click'])->middleware('throttle:60,1')->name('metrics.click');

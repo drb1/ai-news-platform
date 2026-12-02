@@ -1,7 +1,8 @@
 @php
     $cat=\App\Models\Category::find($section['category_id']);
     $layout=$section['layout'];
-    $limit=match($layout){'shorts'=>4,'feature'=>4,'spotlight'=>6,'wide'=>5,'grid4'=>4,default=>6};
+    if($cat && in_array($cat->slug,['culture','demo-culture'],true) && $layout==='grid')$layout='rows';
+    $limit=match($layout){'rows'=>4,'shorts'=>4,'feature'=>4,'spotlight'=>6,'wide'=>5,'grid4'=>4,default=>6};
 @endphp
 @if($cat)
     @php
@@ -34,13 +35,35 @@
                     <div class="spotlight-left">
                         @foreach($stories->slice(2,2) as $item)
                             @include('themes.story',['lead'=>false,'excerpt'=>false])
+                            @if($loop->first)
+                                @include('advertisement',['placement'=>'spotlight_left'])
+                            @endif
                         @endforeach
                     </div>
                     <div class="spotlight-right">
                         @foreach($stories->slice(4,2) as $item)
                             @include('themes.story',['lead'=>false,'excerpt'=>false])
+                            @if($loop->first)
+                                @include('advertisement',['placement'=>'spotlight_right'])
+                            @endif
                         @endforeach
                     </div>
+                </div>
+            @elseif($layout==='rows')
+                <div class="editorial-rows">
+                    @foreach($stories as $item)
+                        <article class="editorial-row story {{ $loop->even?'row-reverse':'' }}" data-reveal>
+                            <div class="row-date story-meta"><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time><span>{{ $item->byline() }}</span></div>
+                            <div class="row-copy"><h2><a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::title($item) }}</a></h2><a class="row-more" href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::say('विस्तृतमा','Read more') }} <span>→</span></a></div>
+                            <a class="row-picture story-image" href="{{ \App\Themes\Edition::route('article',$item->slug) }}" aria-label="{{ \App\Themes\Edition::title($item) }}">
+                                @if($item->image_path)
+                                    <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy" decoding="async">
+                                @else
+                                    <span class="image-placeholder">{{ $d['name'] }}</span>
+                                @endif
+                            </a>
+                        </article>
+                    @endforeach
                 </div>
             @else
                 <div class="section-grid">

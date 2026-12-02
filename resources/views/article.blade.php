@@ -1,9 +1,9 @@
 @extends('layout')
-@php($headline = $english ? $translation->payload['title'] : $article->title)
-@php($body = $english ? $translation->payload['body'] : $article->body)
-@php($summary = $article->approved('summary'))
-@php($audio = $article->approved('audio'))
 @php
+    $headline=$english?$translation->payload['title']:$article->title;
+    $body=$english?$translation->payload['body']:$article->body;
+    $summary=$article->approved('summary');
+    $audio=$article->approved('audio');
     $shareUrl=route($english?'article.en':'article',$article->slug);
     $shareDescription=\Illuminate\Support\Str::limit((!$english && $article->seo_description)?$article->seo_description:(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body),160);
     $shareImage=$article->image_path?route('article.image',$article->slug):null;
@@ -44,5 +44,7 @@
 @if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
 @if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
-@if(!$english && in_array($article->body_format,['markdown','html'],true))<div class="article-body formatted">{!! \App\Editorial\ArticleText::html($body,$article->body_format) !!}</div>@else<div class="article-body">{{ $body }}</div>@endif @include('advertisement',['placement'=>'article_bottom'])</article>
+@if(!$english && in_array($article->body_format,['markdown','html'],true))<div class="article-body formatted">{!! \App\Editorial\ArticleText::html($body,$article->body_format) !!}</div>@else<div class="article-body">{{ $body }}</div>@endif @include('advertisement',['placement'=>'article_bottom'])
+</article>
+@include('themes.related')
 @endsection

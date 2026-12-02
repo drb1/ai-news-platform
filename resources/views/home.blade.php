@@ -84,6 +84,7 @@
     @else
         <div class="empty"><span class="eyebrow">{{ $d['name'] }}</span><h2>{{ \App\Themes\Edition::say('समाचार चाँडै प्रकाशित हुनेछन्','English news coming soon') }}</h2><p>{{ \App\Themes\Edition::say('हाल प्रकाशित समाचार छैनन्।','Only approved English translations appear here. Check the Nepali edition for more news.') }}</p></div>
     @endif
+    @include('themes.most-read')
     @include('advertisement',['placement'=>'home_bottom'])
 @endif
 @if(!$category && ($search??'')!=='')
