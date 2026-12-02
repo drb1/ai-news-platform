@@ -48,7 +48,7 @@ class DesignController {
  }
  public function preview(Access $access,Design $design){
   $access->requireOwner();request()->attributes->set('design.preview',$design->record()?->draft??$design->defaults());
-  return response()->view('home',['articles'=>Article::visible()->with('category')->orderByDesc('featured')->latest('published_at')->paginate(12),'category'=>null,'search'=>''])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+  return response()->view('home',['articles'=>Article::visible()->with(['category','user'])->orderByDesc('featured')->latest('published_at')->paginate(12),'category'=>null,'search'=>''])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
  }
  public function logo(Design $design){return $this->logoResponse($design->current(),$design,false);}
  public function draftLogo(Access $access,Design $design){$access->requireOwner();return $this->logoResponse($design->record()?->draft??$design->defaults(),$design,true);}
