@@ -33,3 +33,17 @@ Route::get('/search',[NewsController::class,'search'])->name('search');
 
 Route::post('/metrics/ad/{advertisement}/impression',[\App\Http\Controllers\MetricsController::class,'impression'])->middleware('throttle:60,1')->name('metrics.impression');
 Route::get('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'click'])->middleware('throttle:60,1')->name('metrics.click');
+
+Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
+ Route::get('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'profile'])->name('publisher.profile');
+ Route::post('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'saveProfile'])->name('publisher.profile.save');
+ Route::get('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'shorts'])->name('publisher.shorts');
+ Route::post('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'saveShort'])->name('publisher.shorts.save');
+});
+foreach(['about','team','contact'] as $page){
+ Route::get('/'.$page,[\App\Http\Controllers\PublisherToolsController::class,'page'])->defaults('page',$page)->name($page);
+ Route::get('/en/'.$page,[\App\Http\Controllers\PublisherToolsController::class,'page'])->defaults('page',$page)->name($page.'.en');
+}
+Route::get('/sitemap.xml',[\App\Http\Controllers\SitemapController::class,'index'])->name('sitemap');
+Route::get('/sitemap-{page}.xml',[\App\Http\Controllers\SitemapController::class,'articles'])->whereNumber('page')->name('sitemap.articles');
+Route::get('/news-sitemap.xml',[\App\Http\Controllers\SitemapController::class,'news'])->name('sitemap.news');

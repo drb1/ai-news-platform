@@ -22,7 +22,10 @@
                 @endforeach
             </div>
             <div class="footer-links">
-                <h3>{{ \App\Themes\Edition::say('भाषा','Editions') }}</h3>
+                <h3>{{ \App\Themes\Edition::say('प्रकाशक','Publisher') }}</h3>
+                <a href="{{ \App\Themes\Edition::route('about') }}">{{ \App\Themes\Edition::say('हाम्रो बारेमा','About us') }}</a>
+                <a href="{{ \App\Themes\Edition::route('team') }}">{{ \App\Themes\Edition::say('सम्पादकीय टोली','Editorial team') }}</a>
+                <a href="{{ \App\Themes\Edition::route('contact') }}">{{ \App\Themes\Edition::say('सम्पर्क','Contact us') }}</a>
                 <a href="{{ route('home') }}" lang="ne">नेपाली</a>
                 <a href="{{ route('home.en') }}" lang="en">English</a>
                 <form class="footer-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="footer-q">{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}</label><input id="footer-q" name="q" required maxlength="100" placeholder="{{ \App\Themes\Edition::say('खोज्नुहोस्...','Search...') }}"><button type="submit" aria-label="Search">↗</button></form>

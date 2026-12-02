@@ -1,0 +1,24 @@
+<?php
+namespace App\Http\Controllers;
+use App\Editorial\Access;
+use App\Models\{Article,Category};
+use App\Tenancy\CurrentSite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+class PublisherToolsController{
+ public function profile(Access $access){$access->requireOwner();return view('admin.publisher-profile',['site'=>app(CurrentSite::class)->get()]);}
+ public function saveProfile(Request $r,Access $access){
+  $access->requireOwner();$data=$r->validate(['about_ne'=>'nullable|string|max:12000','about_en'=>'nullable|string|max:12000','team_ne'=>'nullable|string|max:8000','team_en'=>'nullable|string|max:8000','contact_email'=>'nullable|email|max:254','contact_ne'=>'nullable|string|max:4000','contact_en'=>'nullable|string|max:4000','auto_translation'=>'nullable|boolean','translation_daily_limit'=>'required|integer|min:1|max:20']);
+  $site=app(CurrentSite::class)->get();$site->update(['publisher_profile'=>collect($data)->except(['auto_translation','translation_daily_limit'])->all(),'auto_translation'=>$r->boolean('auto_translation'),'translation_daily_limit'=>$data['translation_daily_limit']]);return back()->with('notice','Publisher profile and translation settings saved.');
+ }
+ public function shorts(Access $access){$access->requirePublisher();return view('admin.shorts',['shorts'=>Article::where(fn($q)=>$q->where('is_short',true)->orWhere('demo_media_type','shorts')->orWhereHas('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts'])))->with('category')->latest('id')->paginate(24),'categories'=>Category::orderBy('name_en')->get()]);}
+ public function saveShort(Request $r,Access $access){
+  $access->requirePublisher();$data=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','youtube_id'=>'required|regex:/^[A-Za-z0-9_-]{11}$/D','category_id'=>['required',Rule::exists('categories','id')->where('website_id',app(CurrentSite::class)->id())],'status'=>'required|in:draft,review,published','media_asset_id'=>['nullable',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())]]);
+  $media=isset($data['media_asset_id'])?\App\Models\MediaAsset::findOrFail($data['media_asset_id']):null;unset($data['media_asset_id']);
+  $article=DB::transaction(function()use($data,$r,$media){$a=Article::create($data+['user_id'=>$r->user()->id,'slug'=>'short-'.strtolower(Str::random(14)),'body_format'=>'plain','is_short'=>true,'revision'=>1,'published_at'=>$data['status']==='published'?now():null,'image_path'=>$media?->path,'image_credit'=>$media?->credit]);app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'short_created');return $a;});
+  return redirect()->route('admin.edit',$article)->with('notice','Short saved. Use the article editor for thumbnail, translation, publication and author changes.');
+ }
+ public function page(string $page){abort_unless(in_array($page,['about','team','contact'],true),404);$profile=app(CurrentSite::class)->get()->publisher_profile??[];return view('themes.publisher-page',compact('page','profile'));}
+}

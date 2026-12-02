@@ -13,6 +13,9 @@
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
 @section('description', (!$english && $article->seo_description) ? $article->seo_description : \Illuminate\Support\Str::limit(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body,155))
 @section('meta')
+@if(!$article->is_demo)
+<script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
+@endif
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="{{ $shareSite }}">
 <meta property="og:title" content="{{ $headline }}">

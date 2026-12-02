@@ -1,0 +1,22 @@
+@extends('admin.layout')
+@section('title','Shorts management')
+@section('content')
+<h1>Shorts management</h1>
+<form method="post" action="{{ route('publisher.shorts.save') }}" class="card form-grid">
+@csrf
+<h2>Create short</h2>
+<label>Headline<input name="title" required maxlength="250" value="{{ old('title') }}"></label>
+<label>Video ID<input name="youtube_id" required maxlength="11" pattern="[A-Za-z0-9_-]{11}" value="{{ old('youtube_id') }}"></label>
+<label>Caption / description<textarea name="body" required rows="4">{{ old('body') }}</textarea></label>
+<label>Shorts category<select name="category_id" required>@foreach($categories as $cat)<option value="{{ $cat->id }}">{{ $cat->name_ne }} / {{ $cat->name_en }}</option>@endforeach</select></label>
+<label>Thumbnail<select name="media_asset_id"><option value="">None</option>@foreach(\App\Models\MediaAsset::orderBy('name')->get() as $asset)<option value="{{ $asset->id }}">{{ $asset->name }}</option>@endforeach</select></label>
+<label>Status<select name="status"><option value="draft">Draft</option><option value="review">Review</option><option value="published">Published</option></select></label>
+<button class="button">Create short</button>
+</form>
+<section class="card"><h2>Existing shorts</h2>
+@foreach($shorts as $short)
+<div class="cms-row"><a href="{{ route('admin.edit',$short) }}">{{ $short->title }}</a> · {{ $short->status }} · {{ $short->youtube_id?:'No video' }}</div>
+@endforeach
+{{ $shorts->links() }}
+</section>
+@endsection

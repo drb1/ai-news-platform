@@ -43,3 +43,10 @@ Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section
  $count=$this->option('archive')?$demo->archive($site):$demo->seed($site,$this->option('layout'));
  $this->info(($this->option('archive')?'Archived ':'Created ').$count.' demo articles. Existing articles were not overwritten.');return 0;
 });
+
+Artisan::command('news:auto-translate',function(){
+ $count=0;
+ foreach(Website::where('active',true)->where('auto_translation',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run());
+ $this->info('Generated '.$count.' translations awaiting editorial approval.');
+});
+\Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(10);

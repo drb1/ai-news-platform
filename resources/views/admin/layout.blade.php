@@ -32,11 +32,13 @@
                 @if(in_array($role, ['owner', 'editor'], true))
                     <a href="{{ route('editorial.categories') }}">Categories</a>
                     <a href="{{ route('editorial.media') }}">Media</a>
+                    <a href="{{ route('publisher.shorts') }}">Shorts</a>
                 @endif
 
                 @if($role === 'owner')
                     <a href="{{ route('editorial.staff') }}">Staff</a>
                     <a href="{{ route('design.index') }}">Design</a>
+                    <a href="{{ route('publisher.profile') }}">Publisher profile</a>
                     <a href="{{ route('editorial.ads') }}">Ads</a>
                     @if((int) $site->id === (int) $site->organisation->websites()->min('id'))
                         <a href="{{ route('billing.index') }}">Billing &amp; AI</a>
