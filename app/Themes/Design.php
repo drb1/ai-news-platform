@@ -11,7 +11,10 @@ class Design {
   return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true];
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}
- public function current():array{return array_replace($this->defaults(),request()->attributes->get('design.preview')??$this->record()?->published??[]);}
+ public function current():array{
+  $request=request();if(!$request->attributes->has('design.current'))$request->attributes->set('design.current',array_replace($this->defaults(),$request->attributes->get('design.preview')??$this->record()?->published??[]));
+  return $request->attributes->get('design.current');
+ }
  public function preview():bool{return request()->attributes->has('design.preview');}
  public function menu(array $d){
   $cats=Category::orderBy('id')->get()->keyBy('id');
