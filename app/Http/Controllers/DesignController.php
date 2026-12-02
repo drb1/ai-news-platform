@@ -1,0 +1,53 @@
+<?php
+namespace App\Http\Controllers;
+use App\Editorial\Access;
+use App\Models\{Website,WebsiteDesign,Category,MediaAsset,Article};
+use App\Tenancy\CurrentSite;
+use App\Themes\Design;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Storage};
+use Illuminate\Validation\Rule;
+class DesignController {
+ public function index(Access $access,Design $design){
+  $access->requireOwner();$record=$design->record();
+  return view('admin.design',['d'=>array_replace($design->defaults(),$record?->draft??[]),'record'=>$record,'categories'=>Category::orderBy('name_en')->get(),'media'=>MediaAsset::orderBy('name')->get()]);
+ }
+ public function save(Request $r,Access $access,Design $design){
+  $access->requireOwner();$site=app(CurrentSite::class)->id();
+  $category=Rule::exists('categories','id')->where('website_id',$site);
+  $d=$r->validate(['revision'=>'required|integer|min:0','template'=>['required',Rule::in(array_keys(Design::TEMPLATES))],'name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','accent'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','header'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','logo_id'=>['nullable',Rule::exists('media_assets','id')->where('website_id',$site)],'menu_mode'=>'required|in:all,custom','menu'=>'nullable|array|max:12','menu.*'=>['nullable','integer',$category],'sections'=>'nullable|array|max:8','sections.*.category_id'=>['nullable','integer',$category],'sections.*.layout'=>['required',Rule::in(array_keys(Design::LAYOUTS))],'sections.*.title'=>'nullable|string|max:100','slots'=>'nullable|array|max:5','slots.*'=>['distinct',Rule::in(Design::SLOTS)],'footer'=>'nullable|string|max:300','show_date'=>'nullable|boolean']);
+  $revision=(int)$d['revision'];unset($d['revision']);
+  $d['menu']=array_values(array_unique(array_map('intval',array_filter($d['menu']??[]))));
+  $d['sections']=array_values(array_map(fn($s)=>['category_id'=>(int)$s['category_id'],'layout'=>$s['layout'],'title'=>$s['title']??''],array_filter($d['sections']??[],fn($s)=>!empty($s['category_id']))));
+  $d['slots']=array_values($d['slots']??[]);$d['show_date']=$r->boolean('show_date');$d['logo_id']=isset($d['logo_id'])?(int)$d['logo_id']:null;
+  foreach(['footer','tagline'] as $k)$d[$k]=$d[$k]??'';
+  DB::transaction(function()use($site,$revision,$d,$design){
+   Website::lockForUpdate()->findOrFail($site);$row=WebsiteDesign::lockForUpdate()->first();
+   abort_if(($row?->revision??0)!==$revision,409,'Design changed; reload before saving.');
+   if(!$row)WebsiteDesign::create(['draft'=>$d,'published'=>$design->defaults(),'revision'=>1]);
+   else $row->update(['draft'=>$d,'revision'=>$revision+1]);
+  },3);
+  return back()->with('notice','Draft saved. Public settings are unchanged.');
+ }
+ public function publish(Request $r,Access $access){return $this->transition($r,$access,true);}
+ public function reset(Request $r,Access $access){return $this->transition($r,$access,false);}
+ private function transition(Request $r,Access $access,bool $publish){
+  $access->requireOwner();$d=$r->validate(['revision'=>'required|integer|min:1']);
+  DB::transaction(function()use($d,$publish){
+   Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());$row=WebsiteDesign::lockForUpdate()->firstOrFail();
+   abort_if($row->revision!==(int)$d['revision'],409,'Design changed; reload.');
+   $changes=$publish?['published'=>$row->draft,'published_at'=>now()]:['draft'=>$row->published];$row->update($changes+['revision'=>$row->revision+1]);
+  },3);
+  return back()->with('notice',$publish?'Website design published.':'Draft reset to published settings.');
+ }
+ public function preview(Access $access,Design $design){
+  $access->requireOwner();request()->attributes->set('design.preview',$design->record()?->draft??$design->defaults());
+  return response()->view('home',['articles'=>Article::visible()->with('category')->orderByDesc('featured')->latest('published_at')->paginate(12),'category'=>null,'search'=>''])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+ }
+ public function logo(Design $design){return $this->logoResponse($design->current(),$design,false);}
+ public function draftLogo(Access $access,Design $design){$access->requireOwner();return $this->logoResponse($design->record()?->draft??$design->defaults(),$design,true);}
+ private function logoResponse(array $d,Design $design,bool $preview){
+  $asset=$design->logo($d);abort_unless($asset&&Storage::disk('local')->exists($asset->path),404);
+  return response()->file(Storage::disk('local')->path($asset->path),['Cache-Control'=>$preview?'private, no-store':'private, no-cache','X-Content-Type-Options'=>'nosniff']);
+ }
+}

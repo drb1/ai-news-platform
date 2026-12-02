@@ -1,0 +1,27 @@
+<?php
+namespace App\Themes;
+use App\Models\{WebsiteDesign,Category,MediaAsset};
+use App\Tenancy\CurrentSite;
+class Design {
+ const TEMPLATES=['lead'=>'Media-led magazine','classic'=>'Classic newspaper','compact'=>'Compact grid'];
+ const LAYOUTS=['grid'=>'News grid','feature'=>'Featured + list','video'=>'Video programmes','shorts'=>'Vertical shorts'];
+ const SLOTS=['home_top','home_between','home_bottom','article_top','article_bottom'];
+ public function defaults():array{
+  $s=app(CurrentSite::class)->get();
+  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true];
+ }
+ public function record():?WebsiteDesign{return WebsiteDesign::first();}
+ public function current():array{return array_replace($this->defaults(),request()->attributes->get('design.preview')??$this->record()?->published??[]);}
+ public function preview():bool{return request()->attributes->has('design.preview');}
+ public function menu(array $d){
+  $cats=Category::orderBy('id')->get()->keyBy('id');
+  return $d['menu_mode']==='all'?$cats:collect($d['menu'])->map(fn($id)=>$cats->get((int)$id))->filter();
+ }
+ public function logo(array $d):?MediaAsset{return !empty($d['logo_id'])?MediaAsset::find($d['logo_id']):null;}
+ public static function color($value,string $fallback):string{return is_string($value)&&preg_match('/^#[0-9a-f]{6}$/iD',$value)?$value:$fallback;}
+ public static function ink(string $hex):string{
+  $hex=self::color($hex,'#142539');$rgb=[];
+  foreach([1,3,5] as $i){$v=hexdec(substr($hex,$i,2))/255;$rgb[]=$v<=.04045?$v/12.92:pow(($v+.055)/1.055,2.4);}
+  return .2126*$rgb[0]+.7152*$rgb[1]+.0722*$rgb[2]>.179?'#000000':'#ffffff';
+ }
+}
