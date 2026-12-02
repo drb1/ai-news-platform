@@ -2,8 +2,8 @@
 namespace App\Services;
 use App\Models\Article;use Illuminate\Support\Facades\{Http,Storage};use Illuminate\Support\Str;use RuntimeException;
 class NewsAi {
- public function generate(Article $article,string $kind): array {
-  $lic=app(\App\Billing\Entitlements::class)->requireAi($kind);
+ public function generate(Article $article,string $kind,\App\Models\Licence $lic): array {
+  if($lic->organisation_id!==app(\App\Tenancy\CurrentSite::class)->get()->organisation_id)throw new RuntimeException('Invalid AI licence context.');
   $credentials=$lic->ai_mode==='byok'?\App\Models\PublisherAiCredential::where('organisation_id',$lic->organisation_id)->first():null;
   $openai=$lic->ai_mode==='byok'?$credentials?->openai_key:config('lnn.openai_key');
   $speech=$lic->ai_mode==='byok'?$credentials?->speech_key:config('lnn.speech_key');

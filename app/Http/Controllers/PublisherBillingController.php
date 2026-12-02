@@ -14,12 +14,13 @@ class PublisherBillingController {
  }
  public function credentials(Request $r){
   // Never flash credentials back into the session on a validation error.
-  $v=Validator::make($r->only('mode','openai_key','speech_key','speech_region','clear_openai','clear_speech'),['mode'=>'required|in:disabled,byok,prepaid','openai_key'=>'nullable|string|max:512','speech_key'=>'nullable|string|max:512','speech_region'=>'nullable|regex:/^[a-z0-9]{2,32}$/D','clear_openai'=>'nullable|boolean','clear_speech'=>'nullable|boolean']);
+  $v=Validator::make($r->only('mode','openai_key','speech_key','speech_region','clear_openai','clear_speech'),['mode'=>'required|in:disabled,byok,prepaid,platform','openai_key'=>'nullable|string|max:512','speech_key'=>'nullable|string|max:512','speech_region'=>'nullable|regex:/^[a-z0-9]{2,32}$/D','clear_openai'=>'nullable|boolean','clear_speech'=>'nullable|boolean']);
   if($v->fails())return back()->withErrors($v);
   $d=$v->validated();$org=$this->org();
   DB::transaction(function()use($org,$d){
    Organisation::lockForUpdate()->findOrFail($org);$lic=Licence::where('organisation_id',$org)->lockForUpdate()->firstOrFail();
    abort_unless($lic->isActive(),403);
+   abort_if($d['mode']==='platform'&&($lic->kind!=='complimentary'||$lic->ai_mode!=='platform'),403,'Shared complimentary access is operator-granted.');
    $keys=PublisherAiCredential::firstOrNew(['organisation_id'=>$org]);
    foreach(['openai','speech'] as $provider){$field=$provider.'_key';if(!empty($d['clear_'.$provider]))$keys->$field=null;elseif(!empty($d[$field]))$keys->$field=$d[$field];}
    if(!empty($d['speech_region']))$keys->speech_region=$d['speech_region'];

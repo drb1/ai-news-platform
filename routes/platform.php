@@ -19,6 +19,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/plans',[PlatformController::class,'createPlan'])->name('plans.create');
   Route::post('/plans/{plan}/status',[PlatformController::class,'planStatus'])->name('plans.status');
   Route::post('/plans/{plan}/prices',[PlatformController::class,'price'])->name('prices.save');
+  Route::get('/orders',[\App\Http\Controllers\PlatformBillingController::class,'index'])->name('orders');
   Route::get('/audit',[PlatformController::class,'audits'])->name('audit');
  });
 });

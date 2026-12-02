@@ -17,6 +17,7 @@ class StripeCheckout {
    if($lic->status!=='active')throw ValidationException::withMessages(['purchase'=>'Contact support about your licence.']);
    $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>true];
    if($purpose==='credits'){
+    if(!in_array($selection,array_keys(config('billing.bundles')),true))throw ValidationException::withMessages(['purchase'=>'Unknown credit bundle.']);
     if(!$lic->isActive())throw ValidationException::withMessages(['purchase'=>'An active software licence is required.']);
     $bundle=config('billing.bundles.'.$selection);
     if(!is_array($bundle))throw ValidationException::withMessages(['purchase'=>'Unknown credit bundle.']);
@@ -70,6 +71,7 @@ class StripeCheckout {
     if($o->period==='lifetime')$lic->update(['kind'=>'lifetime','ends_at'=>null]);
     else{$start=$lic->ends_at&&$lic->ends_at->gt(now())?$lic->ends_at->copy():now();$lic->update(['ends_at'=>$o->period==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow()]);}
    }else{
+    if(!$lic->isActive()){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
     AiCreditEntry::create(['organisation_id'=>$o->organisation_id,'units'=>$o->credits,'reference'=>'purchase:'.$o->reference,'reason'=>'sandbox_purchase','test_mode'=>true]);
    }
    $o->update(['status'=>'paid','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);
