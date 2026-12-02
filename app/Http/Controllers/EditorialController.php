@@ -25,7 +25,7 @@ class EditorialController {
  public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();abort_unless(Storage::disk('local')->exists($asset->path),404);return response()->file(Storage::disk('local')->path($asset->path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Access $access){$access->requireOwner();return view('admin.ads',['ads'=>Advertisement::with('media')->latest('id')->paginate(25),'assets'=>MediaAsset::orderBy('name')->get()]);}
  public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
-  $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(\App\Themes\Design::SLOTS)],'media_asset_id'=>['required',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean']);
+  $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(\App\Themes\Design::allSlots())],'media_asset_id'=>['required',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean']);
   $d['active']=$r->boolean('active');if($ad?->exists)$ad->update($d);else Advertisement::create($d);
   return back()->with('notice','Advertisement saved.');
  }

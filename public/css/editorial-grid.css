@@ -1,0 +1,42 @@
+/* Unified public typography and category cards; admin UI unchanged. */
+.public-site{--heading-1:52px;--heading-2:30px;--heading-3:23px;--heading-4:19px;--heading-5:16px;--heading-6:14px}
+.public-site h1{font-size:var(--heading-1)!important;line-height:1.3;overflow-wrap:anywhere}
+.public-site h2{font-size:var(--heading-2)!important;line-height:1.45;overflow-wrap:anywhere}
+.public-site h3{font-size:var(--heading-3)!important;line-height:1.45}
+.public-site h4{font-size:var(--heading-4)!important;line-height:1.5}
+.public-site h5{font-size:var(--heading-5)!important;line-height:1.5}
+.public-site h6{font-size:var(--heading-6)!important;line-height:1.5}
+.theme-lead .masthead-date{justify-self:start;min-width:0}
+.theme-lead .masthead-date time{font-size:12px;color:#aeb0b6;white-space:nowrap}
+.lead-menubar{border-top:1px solid #252525;border-bottom:1px solid #353535;background:#090909}
+.public-site .lead-menu-wrap{min-width:0}
+.lead-menu-track{display:flex;align-items:stretch;gap:26px;overflow-x:auto;scrollbar-width:thin;scrollbar-color:#4a4a4a transparent;white-space:nowrap;overscroll-behavior-inline:contain}
+.lead-menu-track a{display:flex;align-items:center;flex:none;padding:13px 0 11px;border-bottom:3px solid transparent;color:#eee;font-size:17px;font-weight:650;line-height:1.4;transition:color .2s,border-color .2s}
+.lead-menu-track a:hover,.lead-menu-track a[aria-current=page]{color:#de1c3e;border-bottom-color:#de1c3e}
+.theme-lead .site-header .lead-masthead{padding-block:9px}
+.category-listing{padding-block:18px 4px}
+.category-heading{margin:0 0 24px;border-bottom:1px solid var(--line);padding-bottom:16px}
+.category-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 22px;margin-bottom:28px;align-items:start}
+.public-site .category-card-grid .story{min-width:0;display:block;padding:0 0 18px;border-bottom:1px solid var(--line)}
+.public-site .category-card-grid .story-image{position:relative;display:block;aspect-ratio:16/9;overflow:hidden;border-radius:16px}
+.public-site .category-card-grid .story-image img,.public-site .short-card .story-image img{border-radius:inherit;display:block;width:100%;height:100%;object-fit:cover}
+.public-site .short-card .story-image,.public-site .shorts-listing .story-image{aspect-ratio:9/16;border-radius:16px}
+.public-site .category-card-grid .story-content{padding:10px 0 0}
+.public-site .category-card-grid .story h2{margin:6px 0 10px;font-weight:700}
+.story-meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;color:var(--muted);font-size:12px;line-height:1.5}
+.theme-lead .story-meta time,.story-meta time{font-size:inherit}
+.story-author{overflow-wrap:anywhere}
+.story-author:before{content:'·';margin-right:7px;opacity:.75}
+.public-site .category-listing .lead-ad{margin:0 0 26px;max-width:none}
+.category-pagination{align-items:center;justify-content:center;margin:0 0 26px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.category-bottom-ads{display:grid;gap:14px;margin-top:18px}
+.category-bottom-ads:empty{display:none}
+.public-site .category-bottom-ads .lead-ad{margin:0}
+.public-site .category-card-grid .story-image img{transition:transform .35s ease}
+.public-site .category-card-grid .story:hover .story-image img{transform:scale(1.035)}
+.public-site .story.reveal-in{animation:editorial-appear .52s cubic-bezier(.2,.7,.2,1) both;animation-delay:var(--reveal-delay,0ms)}
+@keyframes editorial-appear{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:900px){.public-site{--heading-1:42px;--heading-2:26px;--heading-3:21px}.lead-menu-track{gap:20px}.lead-menu-track a{font-size:16px}.category-card-grid{gap:22px 16px}.theme-lead .masthead-date time{font-size:10px}}
+@media(max-width:600px){.public-site{--heading-1:32px;--heading-2:22px;--heading-3:19px;--heading-4:17px}.theme-lead .masthead-date time{display:none}.lead-menu-track{gap:18px}.lead-menu-track a{padding:11px 0 9px;font-size:15px}.category-card-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.public-site .category-card-grid .story-image,.public-site .short-card .story-image{border-radius:12px}.category-listing{padding-block:12px 0}.category-heading{margin-bottom:16px}.story-meta{font-size:11px}.category-bottom-ads{gap:10px}}
+@media(max-width:380px){.category-card-grid:not(.shorts-listing .category-card-grid){grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.public-site .story.reveal-in{animation:none!important}}

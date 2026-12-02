@@ -7,14 +7,8 @@
 @section('title',($search??'')!==''?'Search | '.$d['name']:($category?$category->name_ne.' | '.$d['name']:$d['name']))
 @section('content')
 @if($category || ($search??'')!=='' || $articles->currentPage()>1)
-    <div class="section-heading"><h1>{{ ($search??'')!==''?'Search: '.$search:($category?->name_ne??'थप समाचार') }}</h1></div>
-    <div class="more-grid">
-        @forelse($articles as $item)
-            @include('themes.story',['lead'=>false,'excerpt'=>false])
-        @empty
-            <p>No published stories found.</p>
-        @endforelse
-    </div>
+    @include('themes.category-list',['shortsListing'=>$category && collect($d['sections'])->contains(fn($section)=>(int)$section['category_id']===(int)$category->id && $section['layout']==='shorts')])
+
 @else
     @if($articles->count())
         @if($isLead)
@@ -90,7 +84,7 @@
     @endif
     @include('advertisement',['placement'=>'home_bottom'])
 @endif
-@if($category || ($search??'')!=='')
+@if(!$category && ($search??'')!=='')
 <div class="pagination">
     @if($articles->previousPageUrl())
         <a class="button secondary" href="{{ $articles->previousPageUrl() }}">← Previous</a>

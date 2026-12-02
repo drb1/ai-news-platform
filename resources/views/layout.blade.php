@@ -19,7 +19,7 @@
         <meta name="robots" content="noindex,nofollow">
     @endif
     @yield('meta')
-    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1">
+    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($demo)
@@ -31,7 +31,11 @@
     <header class="site-header">
         @if($isLead)
             <div class="wrap lead-masthead">
-                <details class="site-menu"><summary aria-label="Open navigation"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h11M4 18h16"/></svg><span class="sr-only">Menu</span></summary><nav class="menu-dropdown">@if($d['show_date'])<time>{{ now()->format('d F Y') }}</time>@endif <a href="{{ route('home') }}">गृहपृष्ठ</a>@foreach($design->menu($d) as $cat)<a href="{{ route('category',$cat->slug) }}">{{ $cat->name_ne }}</a>@endforeach</nav></details>
+                <div class="masthead-date">
+                    @if($d['show_date'])
+                        <time datetime="{{ now()->toDateString() }}">{{ now()->format('d F Y') }}</time>
+                    @endif
+                </div>
                 <a class="center-brand" href="{{ route('home') }}" aria-label="{{ $d['name'] }} home">
                     @if($design->founder())
                         <span class="text-masthead"><span class="wordmark">London<span class="wordmark-accent">Nepal</span>News</span><span class="wordmark-region">UK/Australia</span></span>
@@ -43,6 +47,16 @@
                 </a>
                 <div class="masthead-actions"><a class="header-action" href="{{ route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="समाचार खोज्नुहोस्" maxlength="100" required><button>Search</button></form></details></div>
             </div>
+            <nav class="lead-menubar" aria-label="Main navigation">
+                <div class="wrap lead-menu-wrap">
+                    <div class="lead-menu-track">
+                        <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>गृहपृष्ठ</a>
+                        @foreach($design->menu($d) as $cat)
+                            <a href="{{ route('category',$cat->slug) }}" @if(request()->routeIs('category') && request()->route('category')?->id===$cat->id) aria-current="page" @endif>{{ $cat->name_ne }}</a>
+                        @endforeach
+                    </div>
+                </div>
+            </nav>
         @else
             <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ now()->format('l, d F Y') }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
             <div class="wrap masthead"><a href="{{ route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="समाचार खोज्नुहोस्" maxlength="100" required><button>Search</button></form></div>
@@ -60,5 +74,6 @@
         <div><p>{{ $d['footer']?:'© '.now()->year().' '.$d['name'] }}</p><a href="{{ auth()->check()?route('admin.index'):route('login') }}">Newsroom ↗</a></div>
     </div></footer>
     <script src="/js/news-interactions.js?v=3" defer></script>
+    <script src="/js/editorial-reveal.js?v=1" defer></script>
 </body>
 </html>

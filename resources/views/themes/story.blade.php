@@ -1,4 +1,4 @@
-<article class="story {{ !empty($lead)?'lead':'' }} {{ !empty($programme)?'programme-card':'' }}">
+<article class="story {{ !empty($lead)?'lead':'' }} {{ !empty($programme)?'programme-card':'' }} {{ !empty($short)?'short-card':'' }} {{ !empty($listing)?'listing-card':'' }}" data-reveal>
     <a class="story-image" href="{{ route('article',$item->slug) }}" aria-label="{{ $item->title }}">
         @if($item->image_path)
             <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
@@ -15,7 +15,12 @@
         @if(!empty($excerpt))
             <p>{{ \Illuminate\Support\Str::limit(\App\Editorial\ArticleText::plain($item->body,$item->body_format??'plain'),220) }}</p>
         @endif
-        <time datetime="{{ $item->published_at->toAtomString() }}">{{ $item->published_at->format('d M Y') }}</time>
+        <div class="story-meta">
+            <time datetime="{{ $item->published_at->toAtomString() }}">{{ $item->published_at->format('d M Y') }}</time>
+            @if(!empty($listing) || !empty($short))
+                <span class="story-author">{{ $item->byline() }}</span>
+            @endif
+        </div>
         @if($item->is_demo && $item->demo_media_type)
             <span class="watch-link">Demo thumbnail · no video</span>
         @elseif($item->youtube_id)
