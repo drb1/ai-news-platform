@@ -30,7 +30,8 @@ final class Edition {
  }
  public static function sectionTitle(array $section,Category $category):string{
   if(!self::english())return $section['title']?:$category->name_ne;
+  if(!empty($section['title_en']))return $section['title_en'];
   if(($section['title']??'')==='प्रवासी आवाज · बेलायत')return 'Diaspora Voices · UK';
-  return $section['title_en']??$category->name_en;
+  return $category->name_en;
  }
 }

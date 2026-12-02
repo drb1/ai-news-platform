@@ -28,7 +28,7 @@
                     <button class="ticker-pause" type="button" aria-label="Pause news ticker" aria-pressed="false">Ⅱ</button>
                 @endif
             </div>
-            <section class="headline-stack" aria-label="प्रमुख समाचार">
+            <section class="headline-stack" aria-label="{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
                 @foreach($articles->take(3) as $item)
                     @if($loop->first)
                         <h1 class="first-headline"><a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::title($item) }}</a></h1>

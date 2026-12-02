@@ -22,6 +22,10 @@
     @if($logoUrl)
         <link rel="icon" href="{{ $logoUrl }}" @if($design->founder()) type="image/webp" @endif>
     @endif
+    @if(request()->routeIs('home','home.en','category','category.en'))
+        <link rel="alternate" hreflang="ne" href="{{ \App\Themes\Edition::switchUrl(false) }}">
+        <link rel="alternate" hreflang="en" href="{{ \App\Themes\Edition::switchUrl(true) }}">
+    @endif
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
@@ -38,7 +42,7 @@
             <div class="wrap lead-masthead">
                 <div class="masthead-start"><button class="mobile-menu-toggle" type="button" aria-controls="lead-drawer" aria-expanded="false" aria-label="Open menu" hidden><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="masthead-date">
                     @if($d['show_date'])
-                        <time datetime="{{ now()->toDateString() }}">{{ \App\Themes\Edition::date(now(),true) }}</time>
+                        <time datetime="{{ now()->setTimezone('Europe/London')->toDateString() }}">{{ \App\Themes\Edition::date(now(),true) }}</time>
                     @endif
                 </div></div>
                 <a class="center-brand" href="{{ \App\Themes\Edition::route('home') }}" aria-label="{{ $d['name'] }} home">
@@ -50,7 +54,7 @@
                         <b>{{ $d['name'] }}</b>
                     @endif
                 </a>
-                <div class="masthead-actions">@include('themes.language-switch')<a class="header-action" href="{{ \App\Themes\Edition::route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>Search</button></form></details></div>
+                <div class="masthead-actions">@include('themes.language-switch')<a class="header-action" href="{{ \App\Themes\Edition::route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>{{ \App\Themes\Edition::say('खोज्नुहोस्','Search') }}</button></form></details></div>
             </div>
             <dialog id="lead-drawer" class="lead-drawer" aria-label="Main navigation">
                 <div class="drawer-header">
@@ -84,7 +88,7 @@
             <noscript><nav class="wrap" aria-label="Categories"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a> @foreach($design->menu($d) as $cat) <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a> @endforeach</nav></noscript>
         @else
             <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ \App\Themes\Edition::date(now(),true) }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
-            <div class="wrap masthead">@include('themes.language-switch')<a href="{{ \App\Themes\Edition::route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>Search</button></form></div>
+            <div class="wrap masthead">@include('themes.language-switch')<a href="{{ \App\Themes\Edition::route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>{{ \App\Themes\Edition::say('खोज्नुहोस्','Search') }}</button></form></div>
             <nav class="nav"><div class="wrap nav-inner"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a>@foreach($design->menu($d) as $cat)<a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>@endforeach</div></nav>
         @endif
     </header>
