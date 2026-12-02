@@ -17,7 +17,11 @@
     <header class="admin-header">
         <div class="wrap admin-nav">
             <a class="brand" href="{{ route('admin.index') }}">
-                <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
+                @if($site->organisation->slug==='london-nepal-news')
+                    <img class="admin-brand-logo" src="{{ asset('images/lnn-logo.png') }}" alt="{{ $site->name }}">
+                @else
+                    <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
+                @endif
                 <b>NEWSROOM</b>
             </a>
             <div class="admin-links">

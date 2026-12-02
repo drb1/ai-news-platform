@@ -77,3 +77,6 @@ After migrating, run `php artisan news:demo --layout` on the local loopback publ
 
 ## Visual editor and local AI testing
 The visual editor preserves existing plain/Markdown content until edited, then stores allow-listed HTML. Server-side sanitization strips unsafe tags/attributes; provider inputs use plain text. Author byline is separate from the creator ID and contributor ownership. Owners/editors can create a bilingual category in the article form. Demo AI is permitted only on local loopback with the usual licence/provider checks; DEMO_AI_ENABLED=false disables it. Real API charges may apply. No automatic generation.
+
+## Media-led dark theme
+The lead template uses the supplied Nepal Lead screenshot as a structural reference: centered masthead, compact menu/search, breaking bar, stacked headlines, large hero, latest-story strip and modular dark programme grids. The founder organisation uses the supplied London Nepal News logo when no uploaded custom logo is set, with brand blue #21418e and red #de1d3e. Other publishers keep configurable branding. Classic and compact themes remain light. Reduced-motion settings disable hover animation. This is a responsive adaptation, not a pixel-perfect browser-verified clone.

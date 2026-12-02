@@ -6,14 +6,17 @@ class Design {
  const TEMPLATES=['lead'=>'Media-led magazine','classic'=>'Classic newspaper','compact'=>'Compact grid'];
  const LAYOUTS=['grid'=>'News grid','feature'=>'Featured + list','video'=>'Video programmes','shorts'=>'Vertical shorts'];
  const SLOTS=['home_top','home_between','home_bottom','article_top','article_bottom'];
+ public function founder():bool{return app(CurrentSite::class)->get()->organisation->slug==='london-nepal-news';}
  public function defaults():array{
   $s=app(CurrentSite::class)->get();
-  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true];
+  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>$this->founder()?'#de1d3e':'#b4232b','header'=>$this->founder()?'#21418e':'#142539','logo_id'=>null,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true];
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}
  public function current():array{
   $request=request();if(!$request->attributes->has('design.current'))$request->attributes->set('design.current',array_replace($this->defaults(),$request->attributes->get('design.preview')??$this->record()?->published??[]));
-  return $request->attributes->get('design.current');
+  $d=$request->attributes->get('design.current');
+  if($this->founder()){if(strtolower($d['accent'])==='#b4232b')$d['accent']='#de1d3e';if(strtolower($d['header'])==='#142539')$d['header']='#21418e';}
+  return $d;
  }
  public function preview():bool{return request()->attributes->has('design.preview');}
  public function menu(array $d){
