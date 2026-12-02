@@ -12,6 +12,6 @@
     </div>
 @else
     <div class="hero-video-frame empty-video">
-        <span class="empty-video-icon" aria-hidden="true">▶</span><strong>विशेष भिडियो</strong><span>Video coming soon</span>
+        <span class="empty-video-icon" aria-hidden="true">▶</span><strong>{{ \App\Themes\Edition::say('विशेष भिडियो','Featured video') }}</strong><span>{{ \App\Themes\Edition::say('भिडियो चाँडै आउँदैछ','Video coming soon') }}</span>
     </div>
 @endif

@@ -25,7 +25,7 @@
                 <h3>{{ \App\Themes\Edition::say('भाषा','Editions') }}</h3>
                 <a href="{{ route('home') }}" lang="ne">नेपाली</a>
                 <a href="{{ route('home.en') }}" lang="en">English</a>
-                <a href="{{ \App\Themes\Edition::route('search',['q'=>'news']) }}">{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}</a>
+                <form class="footer-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="footer-q">{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}</label><input id="footer-q" name="q" required maxlength="100" placeholder="{{ \App\Themes\Edition::say('खोज्नुहोस्...','Search...') }}"><button type="submit" aria-label="Search">↗</button></form>
             </div>
         </div>
         <div class="footer-bottom">

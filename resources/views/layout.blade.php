@@ -24,7 +24,7 @@
     @endif
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
-    <link rel="stylesheet" href="/css/edition-footer.css?v=1">
+    <link rel="stylesheet" href="/css/edition-footer.css?v=2">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($demo)
@@ -64,6 +64,9 @@
                     <button class="drawer-close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
                 </div>
                 @include('themes.language-switch')
+                @if($d['show_date'])
+                    <p class="drawer-date">{{ \App\Themes\Edition::date(now(),true) }}</p>
+                @endif
                 <form class="drawer-search" action="{{ \App\Themes\Edition::route('search') }}" method="get">
                     <label class="sr-only" for="drawer-q">Search news</label>
                     <input id="drawer-q" name="q" maxlength="100" placeholder="{{ \App\Themes\Edition::say('खोज्नुहोस्...','Search...') }}" required>
@@ -96,5 +99,6 @@
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=1" defer></script>
     <script src="/js/shorts-player.js?v=1" defer></script>
+    <script src="/js/article-share.js?v=1" defer></script>
 </body>
 </html>

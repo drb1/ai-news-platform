@@ -3,10 +3,33 @@
 @php($body = $english ? $translation->payload['body'] : $article->body)
 @php($summary = $article->approved('summary'))
 @php($audio = $article->approved('audio'))
+@php
+    $shareUrl=route($english?'article.en':'article',$article->slug);
+    $shareDescription=\Illuminate\Support\Str::limit((!$english && $article->seo_description)?$article->seo_description:(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body),160);
+    $shareImage=$article->image_path?route('article.image',$article->slug):null;
+    $shareSite=app(\App\Themes\Design::class)->current()['name'];
+@endphp
 @section('lang', $english?'en':'ne')
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
 @section('description', (!$english && $article->seo_description) ? $article->seo_description : \Illuminate\Support\Str::limit(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body,155))
 @section('meta')
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="{{ $shareSite }}">
+<meta property="og:title" content="{{ $headline }}">
+<meta property="og:description" content="{{ $shareDescription }}">
+<meta property="og:url" content="{{ $shareUrl }}">
+<meta property="og:locale" content="{{ $english?'en_GB':'ne_NP' }}">
+@if($shareImage)
+    <meta property="og:image" content="{{ $shareImage }}">
+    <meta property="og:image:alt" content="{{ $headline }}">
+@endif
+<meta property="article:published_time" content="{{ $article->published_at->toAtomString() }}">
+<meta name="twitter:card" content="{{ $shareImage?'summary_large_image':'summary' }}">
+<meta name="twitter:title" content="{{ $headline }}">
+<meta name="twitter:description" content="{{ $shareDescription }}">
+@if($shareImage)
+    <meta name="twitter:image" content="{{ $shareImage }}">
+@endif
 @if($article->is_demo)
 <meta name="robots" content="noindex,nofollow">
 @endif
@@ -15,6 +38,7 @@
 @section('content')
 <article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>@if($article->is_demo)<div class="notice">Demo article · Fictional sample and AI-generated illustration. Not actual news.</div>@endif
 <div class="article-meta"><span>{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} UK</time></div>
+@include('themes.share')
 @if($article->youtube_id)<div class="video-action"><a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a></div>@endif<div class="article-tools">@if($translation)<a class="button secondary" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif @if($audio)<span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>@endif</div>
 @if($audio)<div class="audio-box"><span class="eyebrow">AI AUDIO • नेपाली</span><audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio><small>AI-generated narration reviewed by the newsroom.</small></div>@endif
 @if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif

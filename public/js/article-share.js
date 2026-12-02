@@ -1,0 +1,4 @@
+(()=>{const share=document.querySelector('.article-share');if(!share)return;const url=share.dataset.shareUrl,title=share.dataset.shareTitle,status=share.querySelector('.share-status'),copy=share.querySelector('[data-copy-share]'),native=share.querySelector('[data-native-share]'),en=document.documentElement.lang==='en';
+if(navigator.clipboard&&window.isSecureContext){copy.hidden=false;copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(url);status.textContent=en?'Link copied.':'लिङ्क प्रतिलिपि भयो।'}catch{status.textContent=en?'Could not copy link.':'लिङ्क प्रतिलिपि गर्न सकिएन।'}})}
+if(navigator.share){native.hidden=false;native.addEventListener('click',async()=>{try{await navigator.share({title,url})}catch(e){if(e.name!=='AbortError')status.textContent=en?'Sharing unavailable.':'सेयर गर्न सकिएन।'}})}
+})();
