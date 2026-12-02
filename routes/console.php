@@ -1,0 +1,15 @@
+<?php
+use App\Models\{User,Website,Organisation,Plan,Licence,Category};
+use App\Tenancy\CurrentSite;use Illuminate\Support\Facades\{Artisan,Validator,DB};
+Artisan::command('lnn:create-editor {email} {--name=News Editor} {--domain=}',function(){
+ $site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->firstOrFail();
+ $email=$this->argument('email');$password=$this->secret('Password (at least 12 characters)');
+ $v=Validator::make(['email'=>$email,'password'=>$password],['email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:12']);
+ if($v->fails()){$this->error($v->errors()->first());return 1;}
+ DB::transaction(function()use($site,$email,$password){$licence=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();if(!$licence->isActive())throw new RuntimeException('Licence is inactive.');$count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();if($count >= $licence->plan->editor_limit)throw new RuntimeException('Editor seat limit reached.');$user=User::create(['email'=>$email,'name'=>$this->option('name'),'password'=>$password]);$site->members()->attach($user->id,['role'=>'owner']);});$this->info('Editor created.');return 0;
+});
+Artisan::command('platform:provision {slug} {domain} {name} {--kind=lifetime} {--days=30}',function(){
+ $slug=$this->argument('slug');$domain=strtolower($this->argument('domain'));$kind=$this->option('kind');$days=filter_var($this->option('days'),FILTER_VALIDATE_INT);
+ if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$slug)||!preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$domain)||!in_array($kind,['subscription','lifetime','complimentary'],true)||$days===false||$days<1||$days>3660){$this->error('Invalid provisioning inputs.');return 1;}
+ DB::transaction(function()use($slug,$domain,$kind,$days){$plan=Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>2]);$org=Organisation::create(['slug'=>$slug,'name'=>$this->argument('name')]);$site=Website::create(['organisation_id'=>$org->id,'name'=>$org->name,'domain'=>$domain]);Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$kind,'status'=>'active','starts_at'=>now(),'ends_at'=>$kind==='subscription'?now()->addDays($days):null,'updates_until'=>now()->addYear(),'ai_mode'=>'disabled']);app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));});$this->info('Provisioned publisher. AI access is disabled until billing or keys are configured.');return 0;
+});
