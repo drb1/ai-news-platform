@@ -21,7 +21,7 @@ class NewsroomController {
   $article=DB::transaction(function()use($data,$r){$a=Article::create($data);app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});
   return redirect()->route('admin.edit',$article)->with('notice','Article saved.');
  }
- public function edit(Article $article){$this->access()->article($article);return $this->form($article);}
+ public function edit(Article $article){$this->access()->editable($article);return $this->form($article);}
  public function update(Request $r,Article $article){
   $this->access()->editable($article);$data=$this->validated($r);
   DB::transaction(function()use($data,$article,$r){
@@ -35,8 +35,8 @@ class NewsroomController {
  }
  private function validated(Request $r):array{
   $can=$this->access()->publisher();$statuses=$can?'draft,review,scheduled,published,archived':'draft,review';
-  $d=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','body_format'=>'nullable|in:plain,markdown','category_id'=>['required',\Illuminate\Validation\Rule::exists('categories','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'status'=>'required|in:'.$statuses,'scheduled_at'=>'nullable|required_if:status,scheduled|date|after:now','seo_description'=>'nullable|string|max:320','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','media_asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'image_credit'=>'nullable|string|max:255','featured'=>'nullable|boolean']);
-  $d['body_format']=$d['body_format']??'plain';$d['featured']=$can&&$r->boolean('featured');$d['published_at']=$d['status']==='published'?now():null;$d['scheduled_at']=$d['status']==='scheduled'?$d['scheduled_at']:null;
+  $d=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','body_format'=>'nullable|in:plain,markdown','category_id'=>['required',\Illuminate\Validation\Rule::exists('categories','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'status'=>'required|in:'.$statuses,'scheduled_at'=>'exclude_unless:status,scheduled|required|date|after:now','seo_description'=>'nullable|string|max:320','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','media_asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'image_credit'=>'nullable|string|max:255','featured'=>'nullable|boolean']);
+  $d['body_format']=$d['body_format']??'plain';if($can)$d['featured']=$r->boolean('featured');else unset($d['featured'],$d['image_credit']);$d['published_at']=$d['status']==='published'?now():null;$d['scheduled_at']=$d['status']==='scheduled'?$d['scheduled_at']:null;
   if(!$can&&(!empty($d['media_asset_id'])||$r->hasFile('image')))abort(403);
   if(!empty($d['media_asset_id'])){$asset=\App\Models\MediaAsset::findOrFail($d['media_asset_id']);$d['image_path']=$asset->path;if(empty($d['image_credit']))$d['image_credit']=$asset->credit;}
   unset($d['image'],$d['media_asset_id']);

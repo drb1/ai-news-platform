@@ -12,7 +12,7 @@ class EditorialController {
  public function saveCategory(Request $r,Access $access,?Category $category=null){
   $access->requirePublisher();$site=app(CurrentSite::class)->id();
   $d=$r->validate(['slug'=>['required','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D','max:100',Rule::unique('categories','slug')->where('website_id',$site)->ignore($category?->id)],'name_ne'=>'required|string|max:150','name_en'=>'required|string|max:150']);
-  if($category){if($category->slug!==$d['slug']&&$category->articles()->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
+  if($category?->exists){if($category->slug!==$d['slug']&&$category->articles()->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
   return back()->with('notice','Category saved.');
  }
  public function media(Access $access){$access->requirePublisher();return view('admin.media',['assets'=>MediaAsset::latest('id')->paginate(24)]);}
@@ -26,7 +26,7 @@ class EditorialController {
  public function ads(Access $access){$access->requireOwner();return view('admin.ads',['ads'=>Advertisement::with('media')->latest('id')->paginate(25),'assets'=>MediaAsset::orderBy('name')->get()]);}
  public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
   $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>'required|in:home_top,article_bottom','media_asset_id'=>['required',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean']);
-  $d['active']=$r->boolean('active');if($ad)$ad->update($d);else Advertisement::create($d);
+  $d['active']=$r->boolean('active');if($ad?->exists)$ad->update($d);else Advertisement::create($d);
   return back()->with('notice','Advertisement saved.');
  }
  public function adImage(Advertisement $advertisement){
