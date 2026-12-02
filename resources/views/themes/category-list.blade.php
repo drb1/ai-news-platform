@@ -1,6 +1,6 @@
 <div class="category-listing{{ $shortsListing?' shorts-listing':'' }}">
     <div class="section-heading category-heading">
-        <h1>{{ ($search??'')!==''?'Search: '.$search:($category?->name_ne??'थप समाचार') }}</h1>
+        <h1>{{ ($search??'')!==''?\App\Themes\Edition::say('खोजी: ','Search: ').$search:($category?\App\Themes\Edition::category($category):\App\Themes\Edition::say('थप समाचार','More news')) }}</h1>
     </div>
     @if($category)
         @include('advertisement',['placement'=>'category_top'])
@@ -10,7 +10,7 @@
         $split=$items->count()>3?min($items->count(),(int)ceil($items->count()/6)*3):$items->count();
     @endphp
     @if($items->isEmpty())
-        <div class="empty"><h2>समाचार भेटिएन</h2><p>No published stories found.</p></div>
+        <div class="empty"><h2>{{ \App\Themes\Edition::say('समाचार भेटिएन','No stories found') }}</h2><p>{{ \App\Themes\Edition::say('प्रकाशित समाचार भेटिएन।','No approved English stories found.') }}</p></div>
     @else
         <div class="category-card-grid">
             @foreach($items->take($split) as $item)
@@ -32,11 +32,11 @@
         @if($articles->hasPages())
             <nav class="pagination category-pagination" aria-label="News pages">
                 @if($articles->previousPageUrl())
-                    <a class="button secondary" href="{{ $articles->previousPageUrl() }}">← Previous</a>
+                    <a class="button secondary" href="{{ $articles->previousPageUrl() }}">{{ \App\Themes\Edition::say('← अघिल्लो','← Previous') }}</a>
                 @endif
-                <span>Page {{ $articles->currentPage() }} of {{ $articles->lastPage() }}</span>
+                <span>{{ \App\Themes\Edition::say('पृष्ठ','Page') }} {{ $articles->currentPage() }} / {{ $articles->lastPage() }}</span>
                 @if($articles->nextPageUrl())
-                    <a class="button secondary" href="{{ $articles->nextPageUrl() }}">Next →</a>
+                    <a class="button secondary" href="{{ $articles->nextPageUrl() }}">{{ \App\Themes\Edition::say('अर्को →','Next →') }}</a>
                 @endif
             </nav>
         @endif

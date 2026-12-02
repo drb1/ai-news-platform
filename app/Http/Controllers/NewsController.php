@@ -1,11 +1,11 @@
 <?php
 namespace App\Http\Controllers;
-use App\Models\{Article,Category};use Illuminate\Support\Facades\Storage;
+use App\Models\{Article,Category};use App\Themes\Edition;use Illuminate\Support\Facades\Storage;
 class NewsController {
  private function getPublic(Article $article): Article{return Article::visible()->with(['category','user','outputs'])->findOrFail($article->id);}
- public function home(){return view('home',['articles'=>Article::visible()->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
- public function search(\Illuminate\Http\Request $r){$d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);return view('home',['articles'=>Article::visible()->where('title','like','%'.$q.'%')->with(['category','user'])->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);}
- public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);return view('home',['articles'=>$category->articles()->visible()->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
+ public function home(){return view('home',['articles'=>Article::visible()->forEdition(Edition::english())->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
+ public function search(\Illuminate\Http\Request $r){$d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);return view('home',['articles'=>Article::visible()->forEdition(Edition::english())->when(Edition::english(),fn($a)=>$a->whereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash')->where('payload->title','like','%'.$q.'%')),fn($a)=>$a->where('title','like','%'.$q.'%'))->with(['category','user'])->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);}
+ public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);return view('home',['articles'=>$category->articles()->visible()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
  public function show(Article $article){$article=$this->getPublic($article);return view('article',['article'=>$article,'english'=>false,'translation'=>$article->approved('translation')]);}
  public function english(Article $article){$article=$this->getPublic($article);$translation=$article->approved('translation');abort_unless($translation,404);return view('article',['article'=>$article,'english'=>true,'translation'=>$translation]);}
  public function image(Article $article){$article=$this->getPublic($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);}

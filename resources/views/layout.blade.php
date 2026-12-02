@@ -1,4 +1,5 @@
 @php
+    $en=\App\Themes\Edition::english();
     $design=app(\App\Themes\Design::class);
     $d=$design->current();
     $isLead=$d['template']==='lead';
@@ -10,7 +11,7 @@
     $logoUrl=$design->founder()?asset('images/lnn-round-logo.webp'):($logo?route($design->preview()?'design.draftLogo':'design.logo'):null);
 @endphp
 <!doctype html>
-<html lang="@yield('lang','ne')">
+<html lang="@yield('lang',$en?'en':'ne')">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>@yield('title',$d['name'])</title>
@@ -23,6 +24,7 @@
     @endif
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
+    <link rel="stylesheet" href="/css/edition-footer.css?v=1">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($demo)
@@ -36,10 +38,10 @@
             <div class="wrap lead-masthead">
                 <div class="masthead-start"><button class="mobile-menu-toggle" type="button" aria-controls="lead-drawer" aria-expanded="false" aria-label="Open menu" hidden><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="masthead-date">
                     @if($d['show_date'])
-                        <time datetime="{{ now()->toDateString() }}">{{ now()->format('d F Y') }}</time>
+                        <time datetime="{{ now()->toDateString() }}">{{ \App\Themes\Edition::date(now(),true) }}</time>
                     @endif
                 </div></div>
-                <a class="center-brand" href="{{ route('home') }}" aria-label="{{ $d['name'] }} home">
+                <a class="center-brand" href="{{ \App\Themes\Edition::route('home') }}" aria-label="{{ $d['name'] }} home">
                     @if($design->founder())
                         <img class="round-brand-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="360" height="360">
                     @elseif($logoUrl)
@@ -48,11 +50,11 @@
                         <b>{{ $d['name'] }}</b>
                     @endif
                 </a>
-                <div class="masthead-actions"><a class="header-action" href="{{ route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="समाचार खोज्नुहोस्" maxlength="100" required><button>Search</button></form></details></div>
+                <div class="masthead-actions">@include('themes.language-switch')<a class="header-action" href="{{ \App\Themes\Edition::route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>Search</button></form></details></div>
             </div>
             <dialog id="lead-drawer" class="lead-drawer" aria-label="Main navigation">
                 <div class="drawer-header">
-                    <a class="drawer-brand" href="{{ route('home') }}">
+                    <a class="drawer-brand" href="{{ \App\Themes\Edition::route('home') }}">
                         @if($logoUrl)
                             <img src="{{ $logoUrl }}" alt="{{ $d['name'] }}">
                         @else
@@ -61,37 +63,35 @@
                     </a>
                     <button class="drawer-close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
                 </div>
-                <form class="drawer-search" action="{{ route('search') }}" method="get">
+                @include('themes.language-switch')
+                <form class="drawer-search" action="{{ \App\Themes\Edition::route('search') }}" method="get">
                     <label class="sr-only" for="drawer-q">Search news</label>
-                    <input id="drawer-q" name="q" maxlength="100" placeholder="Search..." required>
+                    <input id="drawer-q" name="q" maxlength="100" placeholder="{{ \App\Themes\Edition::say('खोज्नुहोस्...','Search...') }}" required>
                     <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
                 </form>
                 <nav class="lead-menubar" id="lead-navigation" aria-label="Categories">
                     <div class="drawer-links">
-                        <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>गृहपृष्ठ</a>
+                        <a href="{{ \App\Themes\Edition::route('home') }}" @if(request()->routeIs('home','home.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a>
                         @foreach($design->menu($d) as $cat)
-                            <a href="{{ route('category',$cat->slug) }}" @if(request()->routeIs('category') && request()->route('category')?->id===$cat->id) aria-current="page" @endif>{{ $cat->name_ne }}</a>
+                            <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}" @if(request()->routeIs('category','category.en') && request()->route('category')?->id===$cat->id) aria-current="page" @endif>{{ \App\Themes\Edition::category($cat) }}</a>
                         @endforeach
                     </div>
                 </nav>
             </dialog>
-            <noscript><nav class="wrap" aria-label="Categories"><a href="{{ route('home') }}">गृहपृष्ठ</a> @foreach($design->menu($d) as $cat) <a href="{{ route('category',$cat->slug) }}">{{ $cat->name_ne }}</a> @endforeach</nav></noscript>
+            <noscript><nav class="wrap" aria-label="Categories"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a> @foreach($design->menu($d) as $cat) <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a> @endforeach</nav></noscript>
         @else
-            <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ now()->format('l, d F Y') }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
-            <div class="wrap masthead"><a href="{{ route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="समाचार खोज्नुहोस्" maxlength="100" required><button>Search</button></form></div>
-            <nav class="nav"><div class="wrap nav-inner"><a href="{{ route('home') }}">गृहपृष्ठ</a>@foreach($design->menu($d) as $cat)<a href="{{ route('category',$cat->slug) }}">{{ $cat->name_ne }}</a>@endforeach</div></nav>
+            <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ \App\Themes\Edition::date(now(),true) }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
+            <div class="wrap masthead">@include('themes.language-switch')<a href="{{ \App\Themes\Edition::route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>Search</button></form></div>
+            <nav class="nav"><div class="wrap nav-inner"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a>@foreach($design->menu($d) as $cat)<a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>@endforeach</div></nav>
         @endif
     </header>
     <main class="wrap main">
-        @if(!$isLead && request()->routeIs('home','design.preview'))
+        @if(!$isLead && request()->routeIs('home','home.en','design.preview'))
             @include('advertisement',['placement'=>'home_top'])
         @endif
         @yield('content')
     </main>
-    <footer class="site-footer"><div class="wrap footer-inner">
-        <div class="footer-brand">@if($logoUrl)<img src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<b>{{ $d['name'] }}</b>@endif <p>{{ $d['tagline'] }}</p></div>
-        <div><p>{{ $d['footer']?:'© '.now()->year().' '.$d['name'] }}</p><a href="{{ auth()->check()?route('admin.index'):route('login') }}">Newsroom ↗</a></div>
-    </div></footer>
+    @include('themes.footer')
     <script src="/js/news-interactions.js?v=5" defer></script>
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=1" defer></script>

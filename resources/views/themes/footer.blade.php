@@ -1,0 +1,38 @@
+<footer class="site-footer editorial-footer">
+    <div class="wrap">
+        <div class="footer-grid">
+            <div class="footer-identity">
+                <a href="{{ \App\Themes\Edition::route('home') }}" class="footer-brand">
+                    @if($logoUrl)
+                        <img src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="104" height="104">
+                    @endif
+                    <strong>{{ $d['name'] }}</strong>
+                </a>
+                @if($d['tagline'])
+                    <p>{{ $d['tagline'] }}</p>
+                @endif
+                @if($design->founder())
+                    <p>{{ \App\Themes\Edition::say('बेलायत, अस्ट्रेलिया र नेपाली समुदायका समाचार।','News from the UK, Australia and the Nepali community.') }}</p>
+                @endif
+            </div>
+            <div class="footer-links">
+                <h3>{{ \App\Themes\Edition::say('समाचार','Explore news') }}</h3>
+                @foreach($design->menu($d)->take(8) as $cat)
+                    <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>
+                @endforeach
+            </div>
+            <div class="footer-links">
+                <h3>{{ \App\Themes\Edition::say('भाषा','Editions') }}</h3>
+                <a href="{{ route('home') }}" lang="ne">नेपाली</a>
+                <a href="{{ route('home.en') }}" lang="en">English</a>
+                <a href="{{ \App\Themes\Edition::route('search',['q'=>'news']) }}">{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}</a>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>© {{ $d['name'] }}. {{ \App\Themes\Edition::say('सर्वाधिकार सुरक्षित।','All rights reserved.') }}</span>
+            @if($d['footer'])
+                <span>{{ $d['footer'] }}</span>
+            @endif
+        </div>
+    </div>
+</footer>
