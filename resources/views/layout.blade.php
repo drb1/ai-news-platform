@@ -29,7 +29,8 @@
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
-<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=2"><link rel="stylesheet" href="/css/reader-community.css?v=1"></head>
+<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=2"><link rel="stylesheet" href="/css/reader-community.css?v=1">@include('themes.captcha')
+</head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($demo)
         <div class="demo-banner">DEMO SITE · Fictional sample stories and AI-generated images</div>
@@ -70,6 +71,11 @@
                 @include('themes.language-switch')
                 @if($d['show_date'])
                     <p class="drawer-date">{{ \App\Themes\Edition::date(now(),true) }}</p>
+                @endif
+                @if(auth('reader')->check())
+                    <p>{{ auth('reader')->user()->name }}</p><form method="post" action="{{ route('reader.logout') }}">@csrf<button class="button secondary">Sign out</button></form>
+                @else
+                    <a class="reader-signin" href="{{ route('reader.login') }}">{{ \App\Themes\Edition::say('लगइन','Reader sign-in') }}</a>
                 @endif
                 <form class="drawer-search" action="{{ \App\Themes\Edition::route('search') }}" method="get">
                     <label class="sr-only" for="drawer-q">Search news</label>

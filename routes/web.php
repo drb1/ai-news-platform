@@ -5,7 +5,7 @@ Route::get('/category/{category:slug}',[NewsController::class,'category'])->name
 Route::get('/news/{article:slug}',[NewsController::class,'show'])->name('article');
 Route::get('/en',[NewsController::class,'home'])->name('home.en');
 Route::get('/en/category/{category:slug}',[NewsController::class,'category'])->name('category.en');
-Route::get('/en/search',[NewsController::class,'search'])->name('search.en');
+Route::get('/en/search',[NewsController::class,'search'])->middleware('throttle:60,1')->name('search.en');
 Route::get('/en/news/{article:slug}',[NewsController::class,'english'])->name('article.en');
 Route::get('/news/{article:slug}/image',[NewsController::class,'image'])->name('article.image');
 Route::get('/news/{article:slug}/audio',[NewsController::class,'audio'])->name('article.audio');
@@ -29,7 +29,7 @@ require __DIR__.'/billing.php';
 require __DIR__.'/editorial.php';
 
 require __DIR__.'/design.php';
-Route::get('/search',[NewsController::class,'search'])->name('search');
+Route::get('/search',[NewsController::class,'search'])->middleware('throttle:60,1')->name('search');
 
 Route::post('/metrics/ad/{advertisement}/impression',[\App\Http\Controllers\MetricsController::class,'impression'])->middleware('throttle:60,1')->name('metrics.impression');
 Route::get('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'click'])->middleware('throttle:60,1')->name('metrics.click');
@@ -49,3 +49,8 @@ Route::get('/sitemap-{page}.xml',[\App\Http\Controllers\SitemapController::class
 Route::get('/news-sitemap.xml',[\App\Http\Controllers\SitemapController::class,'news'])->name('sitemap.news');
 
 Route::get('/news/{article:slug}/inline-image/{asset}',[NewsController::class,'inlineImage'])->whereNumber('asset')->name('article.inlineImage');
+
+Route::get('/reader/login',[\App\Http\Controllers\ReaderAuthController::class,'form'])->name('reader.login');
+Route::post('/reader/auth/{provider}',[\App\Http\Controllers\ReaderAuthController::class,'start'])->whereIn('provider',['google','facebook'])->middleware('throttle:5,1')->name('reader.auth');
+Route::get('/reader/auth/{provider}/callback',[\App\Http\Controllers\ReaderAuthController::class,'callback'])->whereIn('provider',['google','facebook'])->middleware('throttle:10,1')->name('reader.callback');
+Route::post('/reader/logout',[\App\Http\Controllers\ReaderAuthController::class,'logout'])->name('reader.logout');

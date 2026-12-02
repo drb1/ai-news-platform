@@ -1,4 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@yield('title','Platform administration') | AI News Platform</title><link rel="stylesheet" href="/css/platform.css"></head><body>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@yield('title','Platform administration') | AI News Platform</title><link rel="stylesheet" href="/css/platform.css">@include('themes.captcha')
+</head><body>
 <header><strong>AI NEWS PLATFORM</strong><span>Platform administration</span>@if(auth('platform')->check())<form action="{{ route('platform.logout') }}" method="post">@csrf<button class="secondary">Sign out</button></form>@endif</header>
 <div class="shell">@if(auth('platform')->check())<aside><nav><a href="{{ route('platform.index') }}">Overview</a><a href="{{ route('platform.organisations') }}">Publishers</a><a href="{{ route('platform.plans') }}">Plans &amp; prices</a><a href="{{ route('platform.orders') }}">Billing orders</a><a href="{{ route('platform.audit') }}">Audit trail</a></nav></aside>@endif<main>
 @if(session('notice'))<div class="notice" role="status">{{ session('notice') }}</div>@endif

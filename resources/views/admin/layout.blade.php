@@ -10,6 +10,7 @@
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css">
+@include('themes.captcha')
 </head>
 <body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
     @php
