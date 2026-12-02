@@ -47,7 +47,17 @@
 @if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
 @if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
-@if(!$english && in_array($article->body_format,['markdown','html'],true))<div class="article-body formatted">{!! \App\Editorial\ArticleText::html($body,$article->body_format) !!}</div>@else<div class="article-body">{{ $body }}</div>@endif @include('advertisement',['placement'=>'article_bottom'])
+<div class="article-body formatted">
+@foreach(app(\App\Editorial\ArticleBlocks::class)->build($article,$body,$english) as $block)
+    @if($block['type']==='text')
+        {!! $block['html'] !!}
+    @elseif($block['type']==='image')
+        <figure class="inline-news-image"><img src="{{ route('article.inlineImage',['article'=>$article->slug,'asset'=>$block['asset']->id]) }}" alt="{{ $block['asset']->alt_text??'' }}" loading="lazy" decoding="async"><figcaption>{{ $block['caption'] }} @if($block['asset']->credit) · {{ $block['asset']->credit }} @endif</figcaption></figure>
+    @else
+        @include('advertisement',['placement'=>$block['slot']])
+    @endif
+@endforeach
+</div> @include('advertisement',['placement'=>'article_bottom'])
 </article>
 @include('themes.related')
 @endsection

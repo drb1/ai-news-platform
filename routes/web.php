@@ -47,3 +47,5 @@ foreach(['about','team','contact'] as $page){
 Route::get('/sitemap.xml',[\App\Http\Controllers\SitemapController::class,'index'])->name('sitemap');
 Route::get('/sitemap-{page}.xml',[\App\Http\Controllers\SitemapController::class,'articles'])->whereNumber('page')->name('sitemap.articles');
 Route::get('/news-sitemap.xml',[\App\Http\Controllers\SitemapController::class,'news'])->name('sitemap.news');
+
+Route::get('/news/{article:slug}/inline-image/{asset}',[NewsController::class,'inlineImage'])->whereNumber('asset')->name('article.inlineImage');

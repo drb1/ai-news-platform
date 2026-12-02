@@ -38,7 +38,9 @@
                     <div class="headline-byline story-meta"><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time><span class="story-author">{{ $item->byline() }}</span></div>
                 @endforeach
                 <div class="hero-divider"></div>
+                @include('advertisement',['placement'=>'home_before_video'])
                 @include('themes.hero-video',['videoId'=>$videoId])
+                @include('advertisement',['placement'=>'home_after_video'])
             </section>
             <div class="hero-shorts">
                 @foreach($d['sections'] as $index=>$section)

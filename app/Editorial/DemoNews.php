@@ -69,6 +69,7 @@ final class DemoNews {
      if(!$record)WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
      else $record->update(['draft'=>$settings,'published'=>$settings,'revision'=>$record->revision+1,'published_at'=>now()]);
     }
+    app(DemoEditions::class)->fill();
     return $count;
    },3);
   });

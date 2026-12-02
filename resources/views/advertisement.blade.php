@@ -1,7 +1,7 @@
 @php
     $adDesign=app(\App\Themes\Design::class)->current();
     $square=in_array($placement,\App\Themes\Design::SQUARE_SLOTS,true);
-    $enabled=in_array($placement,$square?$adDesign['square_slots']:(str_starts_with($placement,'category_')?$adDesign['category_slots']:$adDesign['slots']),true);
+    $enabled=in_array($placement,$square?$adDesign['square_slots']:(in_array($placement,\App\Themes\Design::READER_SLOTS,true)?$adDesign['reader_slots']:(str_starts_with($placement,'category_')?$adDesign['category_slots']:$adDesign['slots'])),true);
     $all=request()->attributes->get('public.ads');
     if($all===null){$all=\App\Models\Advertisement::visible()->with('media')->latest('id')->get()->unique('placement')->keyBy('placement');request()->attributes->set('public.ads',$all);}
     $banner=$enabled?$all->get($placement):null;
