@@ -10,11 +10,11 @@ class NewsController {
  public function english(Article $article){return $this->detail($article,true);}
  private function detail(Article $article,bool $english){
   $article=$this->getPublic($article);$translation=$article->approved('translation');abort_if($english&&!$translation,404);
-  if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->increment('views');
+  if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->toBase()->increment('views');
   $related=Article::visible()->forEdition($english)->where('category_id',$article->category_id)->whereKeyNot($article->id)->with(['category','user'])->latest('published_at')->limit(3)->get();
   return view('article',compact('article','english','translation','related'));
  }
- public function image(Article $article){$article=$this->getPublic($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);}
+ public function image(Article $article){$path=Article::visible()->whereKey($article->id)->value('image_path');abort_unless($path&&Storage::disk('local')->exists($path),404);$response=response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);$response->isNotModified(request());return $response;}
  public function audio(Article $article){$article=$this->getPublic($article);$output=$article->approved('audio');abort_unless($output,404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-cache']);}
  public function legacy(int $legacy){$article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();return redirect()->route('article',$article->slug,301);}
 }

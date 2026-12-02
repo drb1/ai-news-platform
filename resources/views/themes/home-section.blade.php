@@ -1,5 +1,7 @@
 @php
-    $cat=\App\Models\Category::find($section['category_id']);
+    $sectionCategories=request()->attributes->get('public.section.categories');
+    if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect($d['sections'])->pluck('category_id'))->get()->keyBy('id');request()->attributes->set('public.section.categories',$sectionCategories);}
+    $cat=$sectionCategories->get((int)$section['category_id']);
     $layout=$section['layout'];
     if($cat && in_array($cat->slug,['culture','demo-culture'],true) && $layout==='grid')$layout='rows';
     $limit=match($layout){'rows'=>4,'shorts'=>4,'feature'=>4,'spotlight'=>6,'wide'=>5,'grid4'=>4,default=>6};
