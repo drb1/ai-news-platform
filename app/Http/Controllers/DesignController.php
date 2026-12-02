@@ -10,12 +10,17 @@ use Illuminate\Validation\Rule;
 class DesignController {
  public function index(Access $access,Design $design){
   $access->requireOwner();$record=$design->record();
-  return view('admin.design',['d'=>array_replace($design->defaults(),$record?->draft??[]),'record'=>$record,'categories'=>Category::orderBy('name_en')->get(),'media'=>MediaAsset::orderBy('name')->get()]);
+  return view('admin.design',['d'=>$this->draftSettings($design,$record),'record'=>$record,'categories'=>Category::orderBy('name_en')->get(),'media'=>MediaAsset::orderBy('name')->get()]);
+ }
+ private function draftSettings(Design $design,?WebsiteDesign $record):array{
+  $d=array_replace($design->defaults(),$record?->draft??[]);
+  if($design->founder()&&in_array(strtolower($d['accent']),['#b4232b','#de1d3e'],true))$d['accent']='#de1c3e';
+  return $d;
  }
  public function save(Request $r,Access $access,Design $design){
   $access->requireOwner();$site=app(CurrentSite::class)->id();
   $category=Rule::exists('categories','id')->where('website_id',$site);
-  $d=$r->validate(['revision'=>'required|integer|min:0','template'=>['required',Rule::in(array_keys(Design::TEMPLATES))],'name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','accent'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','header'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','logo_id'=>['nullable',Rule::exists('media_assets','id')->where('website_id',$site)],'menu_mode'=>'required|in:all,custom','menu'=>'nullable|array|max:12','menu.*'=>['nullable','integer',$category],'sections'=>'nullable|array|max:8','sections.*.category_id'=>['nullable','integer',$category],'sections.*.layout'=>['required',Rule::in(array_keys(Design::LAYOUTS))],'sections.*.title'=>'nullable|string|max:100','slots'=>'nullable|array|max:5','slots.*'=>['distinct',Rule::in(Design::SLOTS)],'footer'=>'nullable|string|max:300','show_date'=>'nullable|boolean']);
+  $d=$r->validate(['revision'=>'required|integer|min:0','template'=>['required',Rule::in(array_keys(Design::TEMPLATES))],'name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','accent'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','header'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','logo_id'=>['nullable',Rule::exists('media_assets','id')->where('website_id',$site)],'menu_mode'=>'required|in:all,custom','menu'=>'nullable|array|max:12','menu.*'=>['nullable','integer',$category],'sections'=>'nullable|array|max:8','sections.*.category_id'=>['nullable','integer',$category],'sections.*.layout'=>['required',Rule::in(array_keys(Design::LAYOUTS))],'sections.*.title'=>'nullable|string|max:100','slots'=>'nullable|array|max:21','slots.*'=>['distinct',Rule::in(Design::SLOTS)],'footer'=>'nullable|string|max:300','show_date'=>'nullable|boolean']);
   $revision=(int)$d['revision'];unset($d['revision']);
   $d['menu']=array_values(array_unique(array_map('intval',array_filter($d['menu']??[]))));
   $d['sections']=array_values(array_map(fn($s)=>['category_id'=>(int)$s['category_id'],'layout'=>$s['layout'],'title'=>$s['title']??''],array_filter($d['sections']??[],fn($s)=>!empty($s['category_id']))));
