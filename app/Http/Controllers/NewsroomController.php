@@ -45,6 +45,7 @@ class NewsroomController {
  }
  public function generate(Article $article,string $kind,NewsAi $ai){
   $this->access()->requirePublisher();
+  abort_if($article->is_demo,422,'Demo articles do not use paid AI services.');
   $licence=app(\App\Billing\Entitlements::class)->requireAi($kind);$hash=$article->sourceHash();$lock=Cache::lock('lnn-ai:'.app(\App\Tenancy\CurrentSite::class)->id().':'.$article->id.':'.$kind,150);if(!$lock->get())return back()->withErrors(['ai'=>'Generation already in progress.']);$payload=null;
   try {
    if($article->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->exists())return back()->with('notice','This revision already has an AI result.');

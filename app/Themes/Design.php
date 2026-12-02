@@ -17,7 +17,7 @@ class Design {
  }
  public function preview():bool{return request()->attributes->has('design.preview');}
  public function menu(array $d){
-  $cats=Category::orderBy('id')->get()->keyBy('id');
+  $cats=Category::when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('slug','not like','demo-%'))->orderBy('id')->get()->keyBy('id');
   return $d['menu_mode']==='all'?$cats:collect($d['menu'])->map(fn($id)=>$cats->get((int)$id))->filter();
  }
  public function logo(array $d):?MediaAsset{return !empty($d['logo_id'])?MediaAsset::find($d['logo_id']):null;}

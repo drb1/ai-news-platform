@@ -33,3 +33,13 @@ Artisan::command('news:publish-due',function(){
  $this->info('Published '.$count.' scheduled articles.');return 0;
 });
 \Illuminate\Support\Facades\Schedule::command('news:publish-due')->everyMinute()->withoutOverlapping();
+
+Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section configuration and publish the demo layout} {--archive : Archive demo articles only}',function(){
+ if(!app()->environment('local')){$this->error('Demo command is restricted to APP_ENV=local.');return 1;}
+ $domain=strtolower((string)($this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST)));
+ if(!in_array($domain,['127.0.0.1','localhost','::1'],true)){$this->error('Use a local loopback publisher.');return 1;}
+ $site=Website::where('domain',$domain)->where('active',true)->firstOrFail();
+ $demo=app(\App\Editorial\DemoNews::class);
+ $count=$this->option('archive')?$demo->archive($site):$demo->seed($site,$this->option('layout'));
+ $this->info(($this->option('archive')?'Archived ':'Created ').$count.' demo articles. Existing articles were not overwritten.');return 0;
+});

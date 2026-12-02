@@ -12,7 +12,7 @@
 @foreach($d['sections'] as $section)
 @php($cat=\App\Models\Category::find($section['category_id']))
 @if($cat)
-@php($stories=$cat->articles()->visible()->when(in_array($section['layout'],['video','shorts'],true),fn($q)=>$q->whereNotNull('youtube_id'))->with('category')->latest('published_at')->limit(6)->get())
+@php($stories=$cat->articles()->visible()->when(in_array($section['layout'],['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$section['layout'])))))->with('category')->latest('published_at')->limit(6)->get())
 @if($stories->isNotEmpty())<section class="theme-section block-{{ $section['layout'] }}"><div class="section-heading"><h2>{{ $section['title']?:$cat->name_ne }}</h2><a class="small-link" href="{{ route('category',$cat->slug) }}">सबै →</a></div><div class="section-grid">@foreach($stories as $item)@include('themes.story',['lead'=>$section['layout']==='feature'&&$loop->first,'excerpt'=>false])@endforeach</div></section>@endif
 @endif
 @endforeach
