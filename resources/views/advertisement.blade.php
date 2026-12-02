@@ -1,0 +1,2 @@
+@php($banner=\App\Models\Advertisement::visible()->where('placement',$placement)->with('media')->latest('id')->first())
+@if($banner)<aside class="ad-banner"><small>Advertisement</small><a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank"><img src="{{ route('advertisement.image',$banner) }}" alt="{{ $banner->media->alt_text ?: $banner->name }}" loading="lazy"></a></aside>@endif

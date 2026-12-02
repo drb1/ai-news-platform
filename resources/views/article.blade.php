@@ -5,7 +5,7 @@
 @php($audio = $article->approved('audio'))
 @section('lang', $english?'en':'ne')
 @section('title', $headline.' | '.app(\App\Tenancy\CurrentSite::class)->get()->name)
-@section('description', \Illuminate\Support\Str::limit($body,155))
+@section('description', (!$english && $article->seo_description) ? $article->seo_description : \Illuminate\Support\Str::limit($article->body_format==='markdown'&&!$english?\App\Editorial\ArticleText::plain($body):$body,155))
 @section('meta')
 <link rel="canonical" href="{{ route($english?'article.en':'article',$article->slug) }}"><link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">@if($translation)<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">@endif
 @endsection
@@ -16,5 +16,5 @@
 @if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
 @if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
-<div class="article-body">{{ $body }}</div></article>
+@if(!$english && $article->body_format==='markdown')<div class="article-body formatted">{!! \App\Editorial\ArticleText::html($body) !!}</div>@else<div class="article-body">{{ $body }}</div>@endif @include('advertisement',['placement'=>'article_bottom'])</article>
 @endsection

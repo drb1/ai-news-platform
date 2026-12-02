@@ -21,3 +21,15 @@ Artisan::command('platform:create-admin {email} {--name=Platform Administrator}'
  User::create(['email'=>$email,'name'=>$this->option('name'),'password'=>$password,'role'=>'platform_admin']);
  $this->info('Platform administrator created. Use a separate account from the publisher newsroom.');return 0;
 });
+
+Artisan::command('news:publish-due',function(){
+ $count=0;
+ foreach(Website::where('active',true)->lazyById(100) as $site){
+  $count+=app(CurrentSite::class)->run($site,function(){
+   if(!app(\App\Billing\Entitlements::class)->permits('cms'))return 0;
+   return app(\App\Editorial\Workflow::class)->publishDue();
+  });
+ }
+ $this->info('Published '.$count.' scheduled articles.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('news:publish-due')->everyMinute()->withoutOverlapping();
