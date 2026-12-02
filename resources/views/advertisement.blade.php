@@ -1,7 +1,11 @@
 @php
     $enabled=in_array($placement,app(\App\Themes\Design::class)->current()['slots'],true);
     $banner=$enabled?\App\Models\Advertisement::visible()->where('placement',$placement)->with('media')->latest('id')->first():null;
-    $demo=request()->attributes->get('demo.has_articles',false)&&\App\Editorial\DemoNews::allowed();
+    $demo=false;
+    if(!$banner && $enabled && \App\Editorial\DemoNews::allowed()){
+        if(!request()->attributes->has('demo.has_articles'))request()->attributes->set('demo.has_articles',\App\Models\Article::visible()->where('is_demo',true)->exists());
+        $demo=(bool)request()->attributes->get('demo.has_articles');
+    }
     $adNumber=(int)preg_replace('/[^0-9]/','',$placement);
 @endphp
 @if($banner)

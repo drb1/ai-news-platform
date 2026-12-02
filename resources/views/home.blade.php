@@ -2,6 +2,7 @@
 @php
     $d=app(\App\Themes\Design::class)->current();
     $isLead=$d['template']==='lead';
+    request()->attributes->set('demo.has_articles',\App\Editorial\DemoNews::allowed() && \App\Models\Article::visible()->where('is_demo',true)->exists());
 @endphp
 @section('title',($search??'')!==''?'Search | '.$d['name']:($category?$category->name_ne.' | '.$d['name']:$d['name']))
 @section('content')
