@@ -43,12 +43,17 @@ final class DemoNews {
     foreach($groups as $index=>[$slug,$ne,$en,$image,$format,$titles]){
      $category=Category::firstOrCreate(['slug'=>'demo-'.$slug],['name_ne'=>$ne,'name_en'=>$en]);
      $categories[]=$category->id;$sections[]=['category_id'=>$category->id,'layout'=>$format,'title'=>$ne];
+     // 4 categories × 13 + 4 categories × 12 = 100 stable demo fixtures.
+     $target=$index<4?13:12;
+     $angles=['विशेष विश्लेषण','समुदायको दृष्टिकोण','नयाँ पुस्ताको अनुभव','सम्भावना र चुनौती','सम्पादकीय परिचय','सांस्कृतिक सन्दर्भ','भविष्यको बहस','स्थानीय दृष्टिकोण','विषयगत चर्चा','साझा अनुभव'];
+     $original=$titles;
+     while(count($titles)<$target){$n=count($titles)-count($original);$titles[]=$original[$n%count($original)].' — '.$angles[intdiv($n,count($original))%count($angles)];}
      foreach($titles as $n=>$title){
       $article=Article::where('slug','demo-'.$slug.'-'.($n+1))->first();
       if($article){if(!$article->is_demo)throw new \RuntimeException('Demo slug conflicts with real content.');continue;}
       $asset=match(true){$slug==='shorts'&&$n===2=>'mountains',$slug==='interviews'&&$n===1=>'business',$slug==='interviews'&&$n===2=>'community',$slug==='interviews'&&$n===3=>'reporter',$slug==='interviews'&&$n===4=>'culture',$slug==='interviews'&&$n===5=>'mountains',default=>$image};
       $body="यो वेबसाइट परीक्षणका लागि तयार गरिएको काल्पनिक नमुना लेख हो। यसमा वास्तविक घटना वा व्यक्तिबारे समाचार दाबी गरिएको छैन।\n\n".$title." भन्ने विषयमा समाचार, विश्लेषण र सम्पादकीय सामग्री प्रस्तुत गर्दा पाठकलाई स्पष्ट र उपयोगी जानकारी दिन सकिन्छ। यो अनुच्छेद समाचारको लम्बाइ, नेपाली अक्षर, तस्बिर र मोबाइल दृश्य परीक्षण गर्न राखिएको हो।\n\nयस लेखमा प्रयोग गरिएको तस्बिर कृत्रिम बुद्धिमत्ताद्वारा सिर्जना गरिएको उदाहरण मात्र हो। वास्तविक प्रकाशन अघि सत्यापित तथ्य, स्रोत र अनुमति प्राप्त तस्बिर प्रयोग गर्नुपर्छ।";
-      $a=Article::create(['slug'=>'demo-'.$slug.'-'.($n+1),'category_id'=>$category->id,'user_id'=>$owner->id,'title'=>'नमुना: '.$title,'body'=>$body,'body_format'=>'plain','status'=>'published','published_at'=>now()->subMinutes($index*3+$n+1),'image_path'=>$images[$asset],'image_credit'=>'AI-generated demo illustration; not documentary evidence','featured'=>$index<3&&$n===0,'revision'=>1]);
+      $a=Article::create(['slug'=>'demo-'.$slug.'-'.($n+1),'category_id'=>$category->id,'user_id'=>$owner->id,'title'=>'नमुना: '.$title,'body'=>$body,'body_format'=>'plain','status'=>'published','published_at'=>now()->subMinutes($index*15+$n+1),'image_path'=>$images[$asset],'image_credit'=>'AI-generated demo illustration; not documentary evidence','featured'=>$index<3&&$n===0,'revision'=>1]);
       $a->forceFill(['is_demo'=>true,'demo_media_type'=>in_array($format,['video','shorts'],true)?$format:null])->save();
       $count++;
      }

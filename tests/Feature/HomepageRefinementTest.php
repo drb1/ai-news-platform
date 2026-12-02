@@ -18,7 +18,7 @@ class HomepageRefinementTest extends TestCase {
    WebsiteDesign::create(['draft'=>$d,'published'=>$d,'revision'=>1]);
   });
   $response=$this->get('http://'.$site->domain.'/');
-  $response->assertOk()->assertSee('UK/Australia')->assertSee('controls=0',false)->assertSeeInOrder(['class="hero-video-frame"','class="hero-shorts"','Short videos','id="latest-news"','Other section'],false)->assertDontSee('class="pagination"',false);
+  $response->assertOk()->assertSee('UK/Australia')->assertSee('controls=0',false)->assertSee('class="hero-sound"',false)->assertDontSee('class="hero-video-actions"',false)->assertSeeInOrder(['class="hero-video-frame"','class="hero-shorts"','Short videos','id="latest-news"','Other section'],false)->assertDontSee('class="pagination"',false);
   $this->assertSame(5,substr_count($response->getContent(),'class="ticker-story"'));
   $this->get('http://'.$site->domain.'/search?q=Story')->assertOk()->assertSee('class="pagination"',false);
  }
