@@ -18,3 +18,5 @@ Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(
  Route::post('/articles/{article}/outputs/{output}/revoke',[NewsroomController::class,'revoke'])->name('revoke');
  Route::get('/articles/{article}/outputs/{output}/audio',[NewsroomController::class,'previewAudio'])->name('previewAudio');
 });
+
+require __DIR__.'/platform.php';
