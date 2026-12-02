@@ -1,0 +1,12 @@
+/.env
+/vendor/
+/database/*.sqlite
+/storage/app/private/*
+!/storage/app/private/.gitignore
+/storage/app/public/*
+!/storage/app/public/.gitignore
+/storage/logs/*
+!/storage/logs/.gitignore
+/bootstrap/cache/*.php
+/.phpunit.cache/
+/public/storage

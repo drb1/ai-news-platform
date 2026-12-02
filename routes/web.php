@@ -1,0 +1,20 @@
+<?php
+use App\Http\Controllers\NewsController;use App\Http\Controllers\NewsroomController;use App\Http\Controllers\LoginController;use Illuminate\Support\Facades\Route;
+Route::get('/',[NewsController::class,'home'])->name('home');
+Route::get('/category/{category:slug}',[NewsController::class,'category'])->name('category');
+Route::get('/news/{article:slug}',[NewsController::class,'show'])->name('article');
+Route::get('/en/news/{article:slug}',[NewsController::class,'english'])->name('article.en');
+Route::get('/news/{article:slug}/image',[NewsController::class,'image'])->name('article.image');
+Route::get('/news/{article:slug}/audio',[NewsController::class,'audio'])->name('article.audio');
+Route::get('/archives/{legacy}',[NewsController::class,'legacy'])->whereNumber('legacy')->name('legacy');
+Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:5,1');});
+Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
+Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){
+ Route::get('/',[NewsroomController::class,'index'])->name('index');Route::get('/articles/create',[NewsroomController::class,'create'])->name('create');Route::post('/articles',[NewsroomController::class,'store'])->name('store');
+ Route::get('/articles/{article}/image',[NewsroomController::class,'previewImage'])->name('previewImage');
+ Route::get('/articles/{article}/edit',[NewsroomController::class,'edit'])->name('edit');Route::put('/articles/{article}',[NewsroomController::class,'update'])->name('update');
+ Route::post('/articles/{article}/ai/{kind}',[NewsroomController::class,'generate'])->whereIn('kind',['editor','summary','translation','audio'])->middleware('throttle:10,1')->name('generate');
+ Route::post('/articles/{article}/outputs/{output}/approve',[NewsroomController::class,'approve'])->name('approve');
+ Route::post('/articles/{article}/outputs/{output}/revoke',[NewsroomController::class,'revoke'])->name('revoke');
+ Route::get('/articles/{article}/outputs/{output}/audio',[NewsroomController::class,'previewAudio'])->name('previewAudio');
+});

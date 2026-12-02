@@ -1,0 +1,20 @@
+@extends('layout')
+@php($headline = $english ? $translation->payload['title'] : $article->title)
+@php($body = $english ? $translation->payload['body'] : $article->body)
+@php($summary = $article->approved('summary'))
+@php($audio = $article->approved('audio'))
+@section('lang', $english?'en':'ne')
+@section('title', $headline.' | '.app(\App\Tenancy\CurrentSite::class)->get()->name)
+@section('description', \Illuminate\Support\Str::limit($body,155))
+@section('meta')
+<link rel="canonical" href="{{ route($english?'article.en':'article',$article->slug) }}"><link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">@if($translation)<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">@endif
+@endsection
+@section('content')
+<article class="article-page"><a class="eyebrow" href="{{ route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1><div class="article-meta"><span>{{ $article->user->name }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ $article->published_at->format('d F Y, H:i') }} UTC</time></div>
+<div class="article-tools">@if($translation)<a class="button secondary" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif @if($audio)<span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>@endif</div>
+@if($audio)<div class="audio-box"><span class="eyebrow">AI AUDIO • नेपाली</span><audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio><small>AI-generated narration reviewed by the newsroom.</small></div>@endif
+@if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
+@if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
+@if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
+<div class="article-body">{{ $body }}</div></article>
+@endsection
