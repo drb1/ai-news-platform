@@ -9,7 +9,7 @@ class Design {
  public function founder():bool{return app(CurrentSite::class)->get()->organisation->slug==='london-nepal-news';}
  public function defaults():array{
   $s=app(CurrentSite::class)->get();
-  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>$this->founder()?'#de1c3e':'#b4232b','header'=>$this->founder()?'#21418e':'#142539','logo_id'=>null,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true];
+  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>$this->founder()?'#de1c3e':'#b4232b','header'=>$this->founder()?'#21418e':'#142539','logo_id'=>null,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true,'hero_youtube_id'=>null];
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}
  public function current():array{

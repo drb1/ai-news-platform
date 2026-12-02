@@ -1,0 +1,39 @@
+.public-site .wrap{width:100%;max-width:1260px;padding-inline:26px;margin-inline:auto}
+.public-site .article-page{width:100%;max-width:none;margin-inline:0}
+.theme-lead{--image-radius:16px}
+.theme-lead .lead-masthead{width:100%;max-width:1260px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:12px}
+.theme-lead .site-menu{justify-self:start}
+.theme-lead .site-menu>summary{width:36px;justify-content:center}
+.text-masthead{display:grid;justify-items:center;gap:2px;line-height:1.05}
+.wordmark{font:800 clamp(23px,3.2vw,36px)/1.1 system-ui,sans-serif;letter-spacing:-.055em;white-space:nowrap;color:white}
+.wordmark-accent{color:#de1c3e}.wordmark-region{font:500 11px/1.3 system-ui,sans-serif;letter-spacing:.19em;color:#ddd}
+.theme-lead .breaking-bar{font-size:14px}
+.ticker-track{flex:1;min-width:0;overflow:hidden}
+.theme-lead .ticker-story{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:ticker-appear .35s ease both}
+.theme-lead .ticker-story[hidden]{display:none}
+@keyframes ticker-appear{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.ticker-pause{flex:0 0 24px;width:24px;height:24px;padding:0;background:#161616;color:white;border:0;border-radius:50%;cursor:pointer}
+.theme-lead .headline-stack .first-headline{font-size:clamp(29px,3.4vw,46px)}
+.theme-lead .headline-stack .support-headline{font-size:clamp(26px,3.15vw,42px)}
+.theme-lead .theme-section .section-heading h2{font-size:clamp(24px,2.4vw,30px);line-height:1.4}
+.theme-lead .story h2{font-size:21px;line-height:1.5}
+.theme-lead .block-feature .lead h2,.theme-lead .block-spotlight .lead h2,.theme-lead .block-wide .lead h2{font-size:30px}
+.theme-lead .block-feature .story:not(.lead) h2,.theme-lead .block-grid4 .story h2,.theme-lead .block-shorts .story h2{font-size:18px}
+.theme-lead .latest-tile strong{font-size:17px}
+.theme-lead .story-image,.theme-lead .story-image img,.theme-lead .hero-visual,.theme-lead .latest-tile{border-radius:var(--image-radius)}
+.public-site .article-image{border-radius:18px}
+.theme-lead .article-page{max-width:none;width:100%;border-radius:16px;padding:clamp(16px,3vw,36px)}
+.theme-lead .article-page h1{font-size:clamp(32px,4vw,52px)}
+.hero-video-frame{aspect-ratio:16/9;position:relative;background:#080808;overflow:hidden;border-radius:var(--image-radius);min-height:200px}
+.hero-video-frame iframe{width:100%;height:100%;position:absolute;inset:0;border:0;display:block}
+.hero-video-actions{display:flex;gap:14px;align-items:center;justify-content:flex-end;flex-wrap:wrap;padding-top:8px;font-size:12px;color:#bcbcbc}
+.hero-video-actions>span{margin-right:auto}
+.hero-video-toggle{border:1px solid #444;background:#222;color:white;border-radius:8px;padding:7px 12px;cursor:pointer;font:600 12px system-ui}
+.hero-video-toggle[hidden]{display:none}
+.empty-video{display:grid;place-content:center;justify-items:center;gap:10px;color:#aaa;text-align:center}
+.empty-video strong{font-size:25px;color:#eee}.empty-video-icon{font-size:32px;color:#de1c3e}
+.theme-lead .hero-shorts .theme-section{border-radius:12px;padding:16px;margin:0 0 16px}
+.theme-lead .hero-shorts .block-shorts .section-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:900px){.public-site .wrap{padding-inline:18px}}
+@media(max-width:600px){.public-site .wrap{padding-inline:12px}.theme-lead .lead-masthead{gap:5px;min-height:64px}.theme-lead .masthead-actions{gap:0}.theme-lead .header-action,.theme-lead .site-search>summary{min-width:30px;width:30px;padding:4px}.wordmark{font-size:clamp(19px,5.5vw,27px)}.wordmark-region{font-size:9px}.theme-lead .breaking-bar{font-size:12px}.theme-lead .headline-stack .first-headline{font-size:27px}.theme-lead .headline-stack .support-headline{font-size:24px}.theme-lead .theme-section .section-heading h2{font-size:23px}.theme-lead .story h2{font-size:18px}.theme-lead .block-feature .lead h2,.theme-lead .block-wide .lead h2,.theme-lead .block-spotlight .lead h2{font-size:25px}.theme-lead .block-feature .story:not(.lead) h2,.theme-lead .block-grid4 .story h2,.theme-lead .block-shorts .story h2{font-size:17px}.theme-lead .latest-tile strong{font-size:15px}.theme-lead .hero-shorts .theme-section{padding:10px}.theme-lead .hero-shorts .block-shorts .section-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.theme-lead .article-page{padding:14px}}
+@media(prefers-reduced-motion:reduce){.ticker-story{animation:none!important}}

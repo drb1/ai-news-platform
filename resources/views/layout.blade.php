@@ -19,7 +19,7 @@
         <meta name="robots" content="noindex,nofollow">
     @endif
     @yield('meta')
-    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=2">
+    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($demo)
@@ -33,7 +33,9 @@
             <div class="wrap lead-masthead">
                 <details class="site-menu"><summary aria-label="Open navigation"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h16M4 12h11M4 18h16"/></svg><span class="sr-only">Menu</span></summary><nav class="menu-dropdown">@if($d['show_date'])<time>{{ now()->format('d F Y') }}</time>@endif <a href="{{ route('home') }}">गृहपृष्ठ</a>@foreach($design->menu($d) as $cat)<a href="{{ route('category',$cat->slug) }}">{{ $cat->name_ne }}</a>@endforeach</nav></details>
                 <a class="center-brand" href="{{ route('home') }}" aria-label="{{ $d['name'] }} home">
-                    @if($logoUrl)
+                    @if($design->founder())
+                        <span class="text-masthead"><span class="wordmark">London<span class="wordmark-accent">Nepal</span>News</span><span class="wordmark-region">UK/Australia</span></span>
+                    @elseif($logoUrl)
                         <img src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="350" height="175">
                     @else
                         <b>{{ $d['name'] }}</b>
@@ -57,6 +59,6 @@
         <div class="footer-brand">@if($logoUrl)<img src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<b>{{ $d['name'] }}</b>@endif <p>{{ $d['tagline'] }}</p></div>
         <div><p>{{ $d['footer']?:'© '.now()->year().' '.$d['name'] }}</p><a href="{{ auth()->check()?route('admin.index'):route('login') }}">Newsroom ↗</a></div>
     </div></footer>
-    <script src="/js/news-interactions.js" defer></script>
+    <script src="/js/news-interactions.js?v=3" defer></script>
 </body>
 </html>

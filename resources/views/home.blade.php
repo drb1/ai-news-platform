@@ -18,11 +18,20 @@
 @else
     @if($articles->count())
         @if($isLead)
-            @php($hero=$articles->first())
+            @php
+                $tickerStories=\App\Models\Article::visible()->latest('published_at')->limit(5)->get(['slug','title']);
+                $videoId=$d['hero_youtube_id']??\App\Models\Article::visible()->whereNotNull('youtube_id')->latest('published_at')->value('youtube_id');
+            @endphp
             <div class="breaking-bar">
                 <strong>ताजा अपडेट</strong>
-                <a href="{{ route('article',$hero->slug) }}">{{ $hero->title }}</a>
-                <span class="breaking-live" aria-hidden="true"></span>
+                <div class="ticker-track" aria-live="off">
+                    @foreach($tickerStories as $tickerStory)
+                        <a class="ticker-story" href="{{ route('article',$tickerStory->slug) }}" @if(!$loop->first) hidden @endif>{{ $tickerStory->title }}</a>
+                    @endforeach
+                </div>
+                @if($tickerStories->count()>1)
+                    <button class="ticker-pause" type="button" aria-label="Pause news ticker" aria-pressed="false">Ⅱ</button>
+                @endif
             </div>
             <section class="headline-stack" aria-label="प्रमुख समाचार">
                 @foreach($articles->take(3) as $item)
@@ -33,18 +42,15 @@
                     @endif
                 @endforeach
                 <div class="hero-divider"></div>
-                <a class="hero-visual" href="{{ route('article',$hero->slug) }}" aria-label="{{ $hero->title }}">
-                    @if($hero->image_path)
-                        <img src="{{ route('article.image',$hero->slug) }}" alt="" fetchpriority="high">
-                    @else
-                        <div class="image-placeholder">{{ $d['name'] }}</div>
-                    @endif
-                    @if($hero->youtube_id)
-                        <span class="play-indicator" aria-label="Watch video">▶</span>
-                    @endif
-                    <span class="hero-open" aria-hidden="true">↗</span>
-                </a>
+                @include('themes.hero-video',['videoId'=>$videoId])
             </section>
+            <div class="hero-shorts">
+                @foreach($d['sections'] as $index=>$section)
+                    @if($section['layout']==='shorts')
+                        @include('themes.home-section',['section'=>$section,'position'=>$index+1])
+                    @endif
+                @endforeach
+            </div>
             @include('advertisement',['placement'=>'home_top'])
             <div class="lead-stream">
                 <section id="latest-news" class="theme-section latest-strip">
@@ -71,29 +77,9 @@
             @endif
         @endif
         @include('advertisement',['placement'=>'home_between'])
-        @php($position=0)
-        @foreach($d['sections'] as $section)
-            @php($cat=\App\Models\Category::find($section['category_id']))
-            @if($cat)
-                @php($stories=$cat->articles()->visible()->when(in_array($section['layout'],['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$section['layout'])))))->with('category')->latest('published_at')->limit(in_array($section['layout'],['wide','grid4','shorts'],true)?5:6)->get())
-                @if($stories->isNotEmpty())
-                    @php($position=$loop->iteration)
-                    <section class="theme-section block-{{ $section['layout'] }}">
-                        <div class="section-heading">
-                            <h2>{{ $section['title']?:$cat->name_ne }} <span class="heading-mark" aria-hidden="true"></span></h2>
-                            <a class="small-link section-more" href="{{ route('category',$cat->slug) }}" aria-label="All {{ $cat->name_en }} stories">सबै <span aria-hidden="true">→</span></a>
-                        </div>
-                        <div class="section-grid">
-                            @foreach($stories as $item)
-                                @include('themes.story',['lead'=>in_array($section['layout'],['feature','spotlight','wide'],true)&&$loop->first,'excerpt'=>false,'programme'=>$section['layout']==='video','short'=>$section['layout']==='shorts'])
-                            @endforeach
-                        </div>
-                    </section>
-                    @if($isLead)
-                        @include('advertisement',['placement'=>'home_after_'.$position])
-                        @include('advertisement',['placement'=>'home_after_'.$position.'_extra'])
-                    @endif
-                @endif
+        @foreach($d['sections'] as $index=>$section)
+            @if(!$isLead || $section['layout']!=='shorts')
+                @include('themes.home-section',['section'=>$section,'position'=>$index+1])
             @endif
         @endforeach
         @if($isLead)
@@ -104,6 +90,7 @@
     @endif
     @include('advertisement',['placement'=>'home_bottom'])
 @endif
+@if($category || ($search??'')!=='')
 <div class="pagination">
     @if($articles->previousPageUrl())
         <a class="button secondary" href="{{ $articles->previousPageUrl() }}">← Previous</a>
@@ -112,4 +99,5 @@
         <a class="button secondary" href="{{ $articles->nextPageUrl() }}">Next →</a>
     @endif
 </div>
+@endif
 @endsection
