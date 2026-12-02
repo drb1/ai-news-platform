@@ -8,7 +8,7 @@
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css">
 </head>
-<body class="admin-body">
+<body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
     @php
         $site = app(\App\Tenancy\CurrentSite::class)->get();
         $access = app(\App\Editorial\Access::class);
