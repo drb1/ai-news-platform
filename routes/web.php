@@ -20,3 +20,5 @@ Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(
 });
 
 require __DIR__.'/platform.php';
+
+require __DIR__.'/billing.php';
