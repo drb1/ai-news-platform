@@ -16,10 +16,11 @@ class NewsroomController {
   try {
    if($article->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->exists())return back()->with('notice','This revision already has an AI result.');
    $usage=\App\Models\AiUsage::create(['article_id'=>$article->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'started','input_chars'=>mb_strlen($article->title.$article->body),'billing_mode'=>$licence->ai_mode]);
+   if($licence->ai_mode==='prepaid')app(\App\Billing\Credits::class)->reserve($licence->organisation_id,$kind,'usage:'.$usage->id);
    $payload=$ai->generate($article,$kind);$usage->update(['status'=>'generated']);
    DB::transaction(function()use($article,$kind,$hash,$payload){$fresh=Article::lockForUpdate()->findOrFail($article->id);if($fresh->sourceHash()!==$hash)throw new \RuntimeException('Article changed during generation.');$fresh->outputs()->create(['kind'=>$kind,'source_hash'=>$hash,'payload'=>$payload]);});
    return back()->with('notice','AI result generated. Review it before approval.');
-  }catch(Throwable $e){if(isset($usage))$usage->update(['status'=>'failed']);if($kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);Log::warning('AI generation failed',['article_id'=>$article->id,'kind'=>$kind,'exception_type'=>get_class($e)]);return back()->withErrors(['ai'=>'Generation failed. Check provider configuration, limits and article length; no result was approved.']);}finally{$lock->release();}
+  }catch(\Illuminate\Validation\ValidationException $e){if(isset($usage))$usage->update(['status'=>'failed']);return back()->withErrors($e->errors());}catch(Throwable $e){if(isset($usage))$usage->update(['status'=>'failed']);if($kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);Log::warning('AI generation failed',['article_id'=>$article->id,'kind'=>$kind,'exception_type'=>get_class($e)]);return back()->withErrors(['ai'=>'Generation failed. Check provider configuration, limits and article length; no result was approved.']);}finally{$lock->release();}
  }
  public function approve(Article $article,AiOutput $output){abort_if($output->kind==='editor',422,'Copyedit suggestions must be applied manually.');$this->review($article,$output,true);return back()->with('notice','Result approved. It will be visible only for the current published revision.');}
  public function revoke(Article $article,AiOutput $output){$this->review($article,$output,false);return back()->with('notice','Approval removed.');}

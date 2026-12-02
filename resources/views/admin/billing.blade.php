@@ -1,0 +1,19 @@
+@extends('admin.layout')
+@section('title','Billing and AI')
+@section('content')
+<h1>Billing &amp; AI settings</h1>
+<div class="card"><h2>{{ $licence->plan->name }} — {{ ucfirst($licence->kind) }}</h2><p>{{ $licence->isActive()?'Active':'Inactive' }} · {{ $licence->ends_at?->toDateString() ?? 'No fixed expiry' }}</p><p>Hosting and updates are separate from software access.</p><p>Sandbox checkout only. No real payment, VAT invoice or automatic renewal is supported.</p>
+@if(request('checkout'))<p>Checkout return is not proof of payment. Refresh after the signed webhook is processed.</p>@endif
+@if($enabled && $licence->kind==='subscription')
+@foreach($prices as $price)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="software"><input type="hidden" name="selection" value="{{ $price->id }}"><button class="button">Test {{ $price->period }} — £{{ number_format($price->amount_minor/100,2) }}</button></form>@endforeach
+@endif</div>
+<div class="card"><h2>Sandbox AI credits: {{ $balance }}</h2><p>Test credits have no monetary value. Shared-key generation is blocked unless the local operator explicitly enables it. Credits are deducted per provider attempt; failed attempts require review.</p>
+@if($enabled)@foreach($bundles as $code=>$bundle)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="credits"><input type="hidden" name="selection" value="{{ $code }}"><button class="button">Test purchase {{ $bundle['credits'] }} credits — £{{ number_format($bundle['amount_minor']/100,2) }}</button></form>@endforeach @endif</div>
+<div class="card"><h2>Bring your own API keys</h2><p>Current mode: {{ $licence->ai_mode }}. Provider calls using your keys are charged by your provider. Blank fields keep existing keys. Choosing another mode disables the founding publisher's shared complimentary access until an operator restores it.</p>
+<form method="post" action="{{ route('billing.credentials') }}" class="form-grid">@csrf<label>AI mode<select name="mode"><option value="disabled" @selected($licence->ai_mode==='disabled')>Disabled</option><option value="byok" @selected($licence->ai_mode==='byok')>Own API keys</option><option value="prepaid" @selected($licence->ai_mode==='prepaid')>Sandbox prepaid credits</option></select></label>
+<label>OpenAI key ({{ $openaiConfigured?'configured':'not configured' }})<input type="password" name="openai_key" autocomplete="new-password"></label>
+<label>Azure Speech key ({{ $speechConfigured?'configured':'not configured' }})<input type="password" name="speech_key" autocomplete="new-password"></label>
+<label>Azure region<input name="speech_region" value="{{ $speechRegion }}" placeholder="uksouth"></label>
+<label><input type="checkbox" name="clear_openai" value="1"> Remove OpenAI key</label><label><input type="checkbox" name="clear_speech" value="1"> Remove Azure key</label><button class="button">Save settings</button></form></div>
+<div class="card"><h2>Order history (not tax invoices)</h2><table><thead><tr><th>Reference</th><th>Purpose</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead><tbody>@forelse($orders as $order)<tr><td>{{ $order->reference }}</td><td>{{ $order->purpose }} {{ $order->period }}</td><td>{{ $order->currency }} {{ number_format($order->amount_minor/100,2) }}</td><td>{{ $order->status }}</td><td>{{ $order->created_at }}</td></tr>@empty<tr><td colspan="5">No orders</td></tr>@endforelse</tbody></table>{{ $orders->links() }}</div>
+@endsection

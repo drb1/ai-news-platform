@@ -1,0 +1,78 @@
+<?php
+namespace App\Billing;
+use App\Models\{BillingOrder,Organisation,Licence,AiCreditEntry,PlanPrice};
+use Illuminate\Support\Facades\{DB,Http};
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Http\Request;
+class StripeCheckout {
+ public function enabled():bool{
+  return app()->environment('local','testing')&&config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_test_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_');
+ }
+ public function order(int $org,int $user,string $purpose,string $selection):BillingOrder{
+  abort_unless($this->enabled(),503,'Stripe sandbox billing is not configured.');
+  return DB::transaction(function()use($org,$user,$purpose,$selection){
+   Organisation::lockForUpdate()->findOrFail($org);
+   $lic=Licence::where('organisation_id',$org)->with('plan')->lockForUpdate()->firstOrFail();
+   if($lic->status!=='active')throw ValidationException::withMessages(['purchase'=>'Contact support about your licence.']);
+   $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>true];
+   if($purpose==='credits'){
+    if(!$lic->isActive())throw ValidationException::withMessages(['purchase'=>'An active software licence is required.']);
+    $bundle=config('billing.bundles.'.$selection);
+    if(!is_array($bundle))throw ValidationException::withMessages(['purchase'=>'Unknown credit bundle.']);
+    $data+=$bundle;
+   }else{
+    $price=PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->findOrFail((int)$selection);
+    if(!$lic->plan->active||$lic->kind!=='subscription'||!in_array($price->period,['monthly','annual','lifetime'],true))throw ValidationException::withMessages(['purchase'=>'Only same-plan subscription renewal or lifetime conversion is available.']);
+    // One outstanding software order at a time. Operator reconciliation is required for abandoned orders.
+    if(BillingOrder::where('organisation_id',$org)->where('purpose','software')->whereIn('status',['pending','review'])->exists())throw ValidationException::withMessages(['purchase'=>'A software order is outstanding. Complete it or contact support.']);
+    $data+=['plan_id'=>$lic->plan_id,'period'=>$price->period,'currency'=>$price->currency,'amount_minor'=>$price->amount_minor];
+   }
+   return BillingOrder::create($data);
+  },3);
+ }
+ public function session(BillingOrder $order,string $returnUrl):string {
+  abort_unless($this->enabled(),503);
+  $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference])->asForm()->connectTimeout(10)->timeout(25)->post('https://api.stripe.com/v1/checkout/sessions',[
+   'mode'=>'payment','payment_method_types'=>['card'],'adaptive_pricing'=>['enabled'=>'false'],
+   'client_reference_id'=>$order->reference,'metadata'=>['order_reference'=>$order->reference],
+   'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>strtolower($order->currency),'unit_amount'=>$order->amount_minor,'product_data'=>['name'=>$order->purpose==='credits'?'Sandbox AI credits':'Sandbox software licence '.$order->period]]]],
+   'success_url'=>$returnUrl.'?checkout=returned','cancel_url'=>$returnUrl.'?checkout=cancelled',
+  ])->throw()->json();
+  if(!is_array($session)||!str_starts_with((string)($session['id']??''),'cs_test_')||parse_url((string)($session['url']??''),PHP_URL_SCHEME)!=='https'||parse_url((string)$session['url'],PHP_URL_HOST)!=='checkout.stripe.com')throw new \RuntimeException('Unexpected checkout response.');
+  $order->update(['stripe_session'=>$session['id']]);
+  return $session['url'];
+ }
+ public function webhook(Request $r):void{
+  abort_unless($this->enabled(),503);
+  $raw=$r->getContent();$header=(string)$r->header('Stripe-Signature');$timestamp=null;$signatures=[];
+  foreach(explode(',',$header) as $part){[$k,$v]=array_pad(explode('=',trim($part),2),2,'');if($k==='t'&&ctype_digit($v))$timestamp=$v;if($k==='v1')$signatures[]=$v;}
+  abort_unless($timestamp&&abs(time()-(int)$timestamp)<=300,400,'Invalid webhook timestamp.');
+  $expected=hash_hmac('sha256',$timestamp.'.'.$raw,config('billing.webhook_secret'));
+  abort_unless(collect($signatures)->contains(fn($sig)=>hash_equals($expected,$sig)),400,'Invalid webhook signature.');
+  $event=json_decode($raw,true);abort_unless(is_array($event)&&($event['livemode']??null)===false,400);
+  if(!in_array($event['type']??null,['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'],true))return;
+  $s=$event['data']['object']??[];$ref=$s['client_reference_id']??null;
+  if(!is_string($ref)||!Str::isUuid($ref)||($s['metadata']['order_reference']??null)!==$ref)return;
+  $order=BillingOrder::where('reference',$ref)->first();if(!$order)return;
+  DB::transaction(function()use($order,$s,$event){
+   Organisation::lockForUpdate()->findOrFail($order->organisation_id);
+   $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
+   abort_unless($o->test_mode&&$o->stripe_session&&$o->stripe_session===($s['id']??null),409,'Checkout not reconciled yet.');
+   if($o->status==='paid'||$o->status==='review')return;
+   if($event['type']==='checkout.session.expired'){if($o->status==='pending')$o->update(['status'=>'expired']);return;}
+   if(($s['payment_status']??null)!=='paid')return;
+   abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===false&&($s['amount_total']??null)===$o->amount_minor&&strtoupper((string)($s['currency']??''))===$o->currency&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400,'Payment does not match order.');
+   if($o->status!=='pending'){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
+   $lic=Licence::where('organisation_id',$o->organisation_id)->lockForUpdate()->firstOrFail();
+   if($o->purpose==='software'){
+    if($lic->status!=='active'||$lic->kind!=='subscription'||$lic->plan_id!==$o->plan_id){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
+    if($o->period==='lifetime')$lic->update(['kind'=>'lifetime','ends_at'=>null]);
+    else{$start=$lic->ends_at&&$lic->ends_at->gt(now())?$lic->ends_at->copy():now();$lic->update(['ends_at'=>$o->period==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow()]);}
+   }else{
+    AiCreditEntry::create(['organisation_id'=>$o->organisation_id,'units'=>$o->credits,'reference'=>'purchase:'.$o->reference,'reason'=>'sandbox_purchase','test_mode'=>true]);
+   }
+   $o->update(['status'=>'paid','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);
+  },3);
+ }
+}
