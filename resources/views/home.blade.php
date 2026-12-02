@@ -1,10 +1,23 @@
 @extends('layout')
-@section('title', $category ? $category->name_ne.' | '.app(\App\Tenancy\CurrentSite::class)->get()->name : app(\App\Tenancy\CurrentSite::class)->get()->name)
+@php($d=app(\App\Themes\Design::class)->current())
+@section('title',($search??'')!==''?'Search | '.$d['name']:($category?$category->name_ne.' | '.$d['name']:$d['name']))
 @section('content')
-<div class="section-heading"><div><span class="eyebrow">THE DIASPORA EDITION</span><h1>{{ $category?->name_ne ?? 'प्रमुख समाचार' }}</h1></div><span class="date-label">{{ now()->format('d F Y') }}</span></div>
+@if($category || ($search??'')!=='' || $articles->currentPage()>1)
+<div class="section-heading"><h1>{{ ($search??'')!==''?'Search: '.$search:($category?->name_ne??'थप समाचार') }}</h1></div><div class="more-grid">@forelse($articles as $item)@include('themes.story',['lead'=>false,'excerpt'=>false])@empty<p>No published stories found.</p>@endforelse</div>
+@else
 @if($articles->count())
-<div class="lead-grid">@foreach($articles->take(3) as $item)<article class="story {{ $loop->first?'lead':'' }}"><a href="{{ route('article',$item->slug) }}" class="story-image">@if($item->image_path)<img src="{{ route('article.image',$item->slug) }}" alt="" {{ $loop->first?'fetchpriority=high':'loading=lazy' }}>@else<div class="image-placeholder"><span>LNN</span></div>@endif</a><div class="story-content"><span class="eyebrow">{{ $item->category->name_ne }}</span><h2><a href="{{ route('article',$item->slug) }}">{{ $item->title }}</a></h2>@if($loop->first)<p>{{ \Illuminate\Support\Str::limit($item->body,230) }}</p>@endif<time datetime="{{ $item->published_at->toAtomString() }}">{{ $item->published_at->format('d M Y') }}</time></div></article>@endforeach</div>
-@if($articles->count()>3)<div class="section-heading minor"><h2>थप समाचार</h2></div><div class="more-grid">@foreach($articles->skip(3) as $item)<article class="story"><a href="{{ route('article',$item->slug) }}" class="story-image">@if($item->image_path)<img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">@else<div class="image-placeholder"><span>LNN</span></div>@endif</a><div class="story-content"><span class="eyebrow">{{ $item->category->name_ne }}</span><h2><a href="{{ route('article',$item->slug) }}">{{ $item->title }}</a></h2><time>{{ $item->published_at->format('d M Y') }}</time></div></article>@endforeach</div>@endif
+<section class="theme-section"><div class="section-heading"><h1>प्रमुख समाचार</h1></div><div class="lead-grid">@foreach($articles->take(3) as $item)@include('themes.story',['lead'=>$loop->first,'excerpt'=>$loop->first])@endforeach</div></section>
+@include('advertisement',['placement'=>'home_between'])
+@if($articles->count()>3)<section class="theme-section"><div class="section-heading"><h2>ताजा समाचार</h2></div><div class="more-grid">@foreach($articles->skip(3) as $item)@include('themes.story',['lead'=>false,'excerpt'=>false])@endforeach</div></section>@endif
+@foreach($d['sections'] as $section)
+@php($cat=\App\Models\Category::find($section['category_id']))
+@if($cat)
+@php($stories=$cat->articles()->visible()->when(in_array($section['layout'],['video','shorts'],true),fn($q)=>$q->whereNotNull('youtube_id'))->with('category')->latest('published_at')->limit(6)->get())
+@if($stories->isNotEmpty())<section class="theme-section block-{{ $section['layout'] }}"><div class="section-heading"><h2>{{ $section['title']?:$cat->name_ne }}</h2><a class="small-link" href="{{ route('category',$cat->slug) }}">सबै →</a></div><div class="section-grid">@foreach($stories as $item)@include('themes.story',['lead'=>$section['layout']==='feature'&&$loop->first,'excerpt'=>false])@endforeach</div></section>@endif
+@endif
+@endforeach
+@else<div class="empty"><span class="eyebrow">{{ $d['name'] }}</span><h2>समाचार चाँडै प्रकाशित हुनेछन्</h2><p>No published stories yet.</p></div>@endif
+@include('advertisement',['placement'=>'home_bottom'])
+@endif
 <div class="pagination">@if($articles->previousPageUrl())<a class="button secondary" href="{{ $articles->previousPageUrl() }}">← Previous</a>@endif @if($articles->nextPageUrl())<a class="button secondary" href="{{ $articles->nextPageUrl() }}">Next →</a>@endif</div>
-@else<div class="empty"><span class="eyebrow">LONDON NEPAL NEWS</span><h2>समाचार चाँडै प्रकाशित हुनेछन्</h2><p>No published stories yet. Editors can add the first article in the newsroom.</p></div>@endif
 @endsection

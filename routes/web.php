@@ -24,3 +24,6 @@ require __DIR__.'/platform.php';
 require __DIR__.'/billing.php';
 
 require __DIR__.'/editorial.php';
+
+require __DIR__.'/design.php';
+Route::get('/search',[NewsController::class,'search'])->name('search');

@@ -4,6 +4,7 @@ use App\Models\{Article,Category};use Illuminate\Support\Facades\Storage;
 class NewsController {
  private function getPublic(Article $article): Article{return Article::visible()->with(['category','user','outputs'])->findOrFail($article->id);}
  public function home(){return view('home',['articles'=>Article::visible()->with('category')->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
+ public function search(\Illuminate\Http\Request $r){$d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);return view('home',['articles'=>Article::visible()->where('title','like','%'.$q.'%')->with('category')->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);}
  public function category(Category $category){return view('home',['articles'=>$category->articles()->visible()->with('category')->latest('published_at')->paginate(12),'category'=>$category]);}
  public function show(Article $article){$article=$this->getPublic($article);return view('article',['article'=>$article,'english'=>false,'translation'=>$article->approved('translation')]);}
  public function english(Article $article){$article=$this->getPublic($article);$translation=$article->approved('translation');abort_unless($translation,404);return view('article',['article'=>$article,'english'=>true,'translation'=>$translation]);}
