@@ -13,12 +13,14 @@ class HomepageRefinementTest extends TestCase {
   $site->members()->attach($owner->id,['role'=>'owner']);
   app(CurrentSite::class)->run($site,function()use($owner){
    $cat=Category::firstOrFail();
-   for($i=1;$i<=15;$i++)Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'fixture-'.$i,'title'=>'Story '.$i,'body'=>'Fixture','status'=>'published','published_at'=>now()->subMinutes($i),'youtube_id'=>$i===1?'abcdefghijk':null]);
+   for($i=1;$i<=15;$i++)Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'fixture-'.$i,'title'=>'Story '.$i,'body'=>'Fixture','status'=>'published','published_at'=>now()->subMinutes($i),'youtube_id'=>$i<=6?'abcdefghijk':null]);
    $d=array_replace(app(Design::class)->defaults(),['hero_youtube_id'=>'abcdefghijk','sections'=>[['category_id'=>$cat->id,'layout'=>'grid','title'=>'Other section'],['category_id'=>$cat->id,'layout'=>'shorts','title'=>'Short videos']]]);
    WebsiteDesign::create(['draft'=>$d,'published'=>$d,'revision'=>1]);
   });
   $response=$this->get('http://'.$site->domain.'/');
-  $response->assertOk()->assertSee('UK/Australia')->assertSee('controls=0',false)->assertSee('class="hero-sound"',false)->assertDontSee('class="hero-video-actions"',false)->assertSeeInOrder(['class="hero-video-frame"','class="hero-shorts"','Short videos','id="latest-news"','Other section'],false)->assertDontSee('class="pagination"',false);
+  $response->assertOk()->assertSee('images/lnn-round-logo.webp')->assertSee('controls=0',false)->assertSee('class="hero-sound"',false)->assertDontSee('class="hero-video-actions"',false)->assertSeeInOrder(['class="hero-video-frame"','class="hero-shorts"','Short videos','id="latest-news"','Other section'],false)->assertDontSee('class="pagination"',false);
+  $this->assertSame(4,substr_count($response->getContent(),'data-short-media'));
+  $response->assertSee('data-short-id="abcdefghijk"',false)->assertSee('id="lead-drawer"',false)->assertSee('rel="icon"',false);
   $this->assertSame(5,substr_count($response->getContent(),'class="ticker-story"'));
   $this->get('http://'.$site->domain.'/search?q=Story')->assertOk()->assertSee('class="pagination"',false);
  }

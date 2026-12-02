@@ -7,7 +7,7 @@
     $demo=\App\Editorial\DemoNews::allowed() && (request()->attributes->has('demo.has_articles') ? (bool)request()->attributes->get('demo.has_articles') : \App\Models\Article::visible()->where('is_demo',true)->exists());
     request()->attributes->set('demo.has_articles',$demo);
     $logo=$design->logo($d);
-    $logoUrl=$logo?route($design->preview()?'design.draftLogo':'design.logo'):($design->founder()?asset('images/lnn-logo.png'):null);
+    $logoUrl=$design->founder()?asset('images/lnn-round-logo.webp'):($logo?route($design->preview()?'design.draftLogo':'design.logo'):null);
 @endphp
 <!doctype html>
 <html lang="@yield('lang','ne')">
@@ -18,8 +18,11 @@
     @if($design->preview() || $demo)
         <meta name="robots" content="noindex,nofollow">
     @endif
+    @if($logoUrl)
+        <link rel="icon" href="{{ $logoUrl }}" @if($design->founder()) type="image/webp" @endif>
+    @endif
     @yield('meta')
-    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1">
+    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($demo)
@@ -31,14 +34,14 @@
     <header class="site-header">
         @if($isLead)
             <div class="wrap lead-masthead">
-                <div class="masthead-start"><button class="mobile-menu-toggle" type="button" aria-controls="lead-navigation" aria-expanded="false" aria-label="Open menu" hidden><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="masthead-date">
+                <div class="masthead-start"><button class="mobile-menu-toggle" type="button" aria-controls="lead-drawer" aria-expanded="false" aria-label="Open menu" hidden><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="masthead-date">
                     @if($d['show_date'])
                         <time datetime="{{ now()->toDateString() }}">{{ now()->format('d F Y') }}</time>
                     @endif
                 </div></div>
                 <a class="center-brand" href="{{ route('home') }}" aria-label="{{ $d['name'] }} home">
                     @if($design->founder())
-                        <span class="text-masthead"><span class="wordmark">London<span class="wordmark-accent">Nepal</span>News</span><span class="wordmark-region">UK/Australia</span></span>
+                        <img class="round-brand-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="360" height="360">
                     @elseif($logoUrl)
                         <img src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="350" height="175">
                     @else
@@ -47,16 +50,32 @@
                 </a>
                 <div class="masthead-actions"><a class="header-action" href="{{ route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="समाचार खोज्नुहोस्" maxlength="100" required><button>Search</button></form></details></div>
             </div>
-            <nav class="lead-menubar" id="lead-navigation" aria-label="Main navigation">
-                <div class="wrap lead-menu-wrap">
-                    <div class="lead-menu-track">
+            <dialog id="lead-drawer" class="lead-drawer" aria-label="Main navigation">
+                <div class="drawer-header">
+                    <a class="drawer-brand" href="{{ route('home') }}">
+                        @if($logoUrl)
+                            <img src="{{ $logoUrl }}" alt="{{ $d['name'] }}">
+                        @else
+                            <b>{{ $d['name'] }}</b>
+                        @endif
+                    </a>
+                    <button class="drawer-close" type="button" aria-label="Close menu"><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 5l14 14M19 5 5 19"/></svg></button>
+                </div>
+                <form class="drawer-search" action="{{ route('search') }}" method="get">
+                    <label class="sr-only" for="drawer-q">Search news</label>
+                    <input id="drawer-q" name="q" maxlength="100" placeholder="Search..." required>
+                    <button type="submit" aria-label="Search"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+                </form>
+                <nav class="lead-menubar" id="lead-navigation" aria-label="Categories">
+                    <div class="drawer-links">
                         <a href="{{ route('home') }}" @if(request()->routeIs('home')) aria-current="page" @endif>गृहपृष्ठ</a>
                         @foreach($design->menu($d) as $cat)
                             <a href="{{ route('category',$cat->slug) }}" @if(request()->routeIs('category') && request()->route('category')?->id===$cat->id) aria-current="page" @endif>{{ $cat->name_ne }}</a>
                         @endforeach
                     </div>
-                </div>
-            </nav>
+                </nav>
+            </dialog>
+            <noscript><nav class="wrap" aria-label="Categories"><a href="{{ route('home') }}">गृहपृष्ठ</a> @foreach($design->menu($d) as $cat) <a href="{{ route('category',$cat->slug) }}">{{ $cat->name_ne }}</a> @endforeach</nav></noscript>
         @else
             <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ now()->format('l, d F Y') }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
             <div class="wrap masthead"><a href="{{ route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="समाचार खोज्नुहोस्" maxlength="100" required><button>Search</button></form></div>
@@ -73,8 +92,9 @@
         <div class="footer-brand">@if($logoUrl)<img src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<b>{{ $d['name'] }}</b>@endif <p>{{ $d['tagline'] }}</p></div>
         <div><p>{{ $d['footer']?:'© '.now()->year().' '.$d['name'] }}</p><a href="{{ auth()->check()?route('admin.index'):route('login') }}">Newsroom ↗</a></div>
     </div></footer>
-    <script src="/js/news-interactions.js?v=4" defer></script>
-    <script src="/js/editorial-reveal.js?v=1" defer></script>
+    <script src="/js/news-interactions.js?v=5" defer></script>
+    <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=1" defer></script>
+    <script src="/js/shorts-player.js?v=1" defer></script>
 </body>
 </html>

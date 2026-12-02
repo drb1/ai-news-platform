@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
     <title>@yield('title','Newsroom') | {{ app(\App\Tenancy\CurrentSite::class)->get()->name }}</title>
+    @if(app(\App\Themes\Design::class)->founder())
+        <link rel="icon" href="{{ asset('images/lnn-round-logo.webp') }}" type="image/webp">
+    @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css">
 </head>
@@ -18,7 +21,7 @@
         <div class="wrap admin-nav">
             <a class="brand" href="{{ route('admin.index') }}">
                 @if($site->organisation->slug==='london-nepal-news')
-                    <img class="admin-brand-logo" src="{{ asset('images/lnn-logo.png') }}" alt="{{ $site->name }}">
+                    <img class="admin-brand-logo" src="{{ asset('images/lnn-round-logo.webp') }}" alt="{{ $site->name }}">
                 @else
                     <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
                 @endif

@@ -34,6 +34,7 @@
                     @else
                         <h2 class="support-headline"><a href="{{ route('article',$item->slug) }}">{{ $item->title }}</a></h2>
                     @endif
+                    <div class="headline-byline story-meta"><time datetime="{{ $item->published_at->toAtomString() }}">{{ $item->published_at->format('d M Y') }}</time><span class="story-author">{{ $item->byline() }}</span></div>
                 @endforeach
                 <div class="hero-divider"></div>
                 @include('themes.hero-video',['videoId'=>$videoId])
@@ -52,12 +53,12 @@
                     <div class="latest-carousel">
                         <button type="button" class="latest-arrow prev" data-scroll="-1" aria-label="Previous news">‹</button>
                         <div class="latest-scroll">
-                            @foreach(\App\Models\Article::visible()->with('category')->latest('published_at')->limit(12)->get() as $item)
+                            @foreach(\App\Models\Article::visible()->with(['category','user'])->latest('published_at')->limit(12)->get() as $item)
                                 <a href="{{ route('article',$item->slug) }}" class="latest-tile">
                                     @if($item->image_path)
                                         <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
                                     @endif
-                                    <span class="latest-copy"><strong>{{ $item->title }}</strong><time>{{ $item->published_at->format('d M · H:i') }}</time></span>
+                                    <span class="latest-copy"><strong>{{ $item->title }}</strong><time datetime="{{ $item->published_at->toAtomString() }}">{{ $item->published_at->format('d M · H:i') }}</time><small>{{ $item->byline() }}</small></span>
                                 </a>
                             @endforeach
                         </div>
