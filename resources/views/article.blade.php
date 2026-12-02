@@ -5,7 +5,7 @@
 @php($audio = $article->approved('audio'))
 @section('lang', $english?'en':'ne')
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
-@section('description', (!$english && $article->seo_description) ? $article->seo_description : \Illuminate\Support\Str::limit($article->body_format==='markdown'&&!$english?\App\Editorial\ArticleText::plain($body):$body,155))
+@section('description', (!$english && $article->seo_description) ? $article->seo_description : \Illuminate\Support\Str::limit(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body,155))
 @section('meta')
 @if($article->is_demo)
 <meta name="robots" content="noindex,nofollow">
@@ -13,11 +13,12 @@
 <link rel="canonical" href="{{ route($english?'article.en':'article',$article->slug) }}"><link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">@if($translation)<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">@endif
 @endsection
 @section('content')
-<article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>@if($article->is_demo)<div class="notice">Demo article · Fictional sample and AI-generated illustration. Not actual news.</div>@endif<div class="article-meta"><span>{{ $article->user->name }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ $article->published_at->format('d F Y, H:i') }} UTC</time></div>
+<article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>@if($article->is_demo)<div class="notice">Demo article · Fictional sample and AI-generated illustration. Not actual news.</div>@endif
+<div class="article-meta"><span>{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ $article->published_at->format('d F Y, H:i') }} UTC</time></div>
 @if($article->youtube_id)<div class="video-action"><a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a></div>@endif<div class="article-tools">@if($translation)<a class="button secondary" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif @if($audio)<span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>@endif</div>
 @if($audio)<div class="audio-box"><span class="eyebrow">AI AUDIO • नेपाली</span><audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio><small>AI-generated narration reviewed by the newsroom.</small></div>@endif
 @if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
 @if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
-@if(!$english && $article->body_format==='markdown')<div class="article-body formatted">{!! \App\Editorial\ArticleText::html($body) !!}</div>@else<div class="article-body">{{ $body }}</div>@endif @include('advertisement',['placement'=>'article_bottom'])</article>
+@if(!$english && in_array($article->body_format,['markdown','html'],true))<div class="article-body formatted">{!! \App\Editorial\ArticleText::html($body,$article->body_format) !!}</div>@else<div class="article-body">{{ $body }}</div>@endif @include('advertisement',['placement'=>'article_bottom'])</article>
 @endsection

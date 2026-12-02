@@ -13,12 +13,12 @@ class NewsroomController {
   return view('admin.index',['articles'=>$q->with(['category','user'])->latest('updated_at')->paginate(20)->withQueryString(),'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get()]);
  }
  private function form(Article $article){
-  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(),'outputs'=>$article->exists&&$this->access()->publisher()?$article->outputs()->where('source_hash',$article->sourceHash())->get()->keyBy('kind'):collect(),'assets'=>$this->access()->publisher()?\App\Models\MediaAsset::orderBy('name')->get():collect(),'canPublish'=>$this->access()->publisher(),'events'=>$article->exists?$article->events()->with('actor')->latest('id')->limit(20)->get():collect()]);
+  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(),'outputs'=>$article->exists&&$this->access()->publisher()?$article->outputs()->where('source_hash',$article->sourceHash())->get()->keyBy('kind'):collect(),'assets'=>$this->access()->publisher()?\App\Models\MediaAsset::orderBy('name')->get():collect(),'canPublish'=>$this->access()->publisher(),'authors'=>$this->access()->publisher()?app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']):collect(),'events'=>$article->exists?$article->events()->with('actor')->latest('id')->limit(20)->get():collect()]);
  }
  public function create(){return $this->form(new Article);}
  public function store(Request $r){
   $data=$this->validated($r);$data['user_id']=$r->user()->id;$data['slug']=substr(Str::slug($data['title'])?:'news',0,150).'-'.strtolower(Str::random(10));$data['revision']=1;
-  $article=DB::transaction(function()use($data,$r){$a=Article::create($data);app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});
+  $article=DB::transaction(function()use($data,$r){$a=Article::create($this->assignCategory($data));app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});
   return redirect()->route('admin.edit',$article)->with('notice','Article saved.');
  }
  public function edit(Article $article){$this->access()->editable($article);return $this->form($article);}
@@ -28,25 +28,36 @@ class NewsroomController {
    $current=Article::lockForUpdate()->findOrFail($article->id);$this->access()->editable($current);
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
    $old=$current->status;if($data['status']==='published'&&$old==='published'&&$current->published_at)$data['published_at']=$current->published_at;
-   $data['revision']=$current->revision+1;$current->update($data);
+   $data['revision']=$current->revision+1;$current->update($this->assignCategory($data));
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });
   return redirect()->route('admin.edit',$article)->with('notice','Article saved. AI outputs for older text are hidden.');
  }
  private function validated(Request $r):array{
   $can=$this->access()->publisher();$statuses=$can?'draft,review,scheduled,published,archived':'draft,review';
-  $d=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','body_format'=>'nullable|in:plain,markdown','category_id'=>['required',\Illuminate\Validation\Rule::exists('categories','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'status'=>'required|in:'.$statuses,'scheduled_at'=>'exclude_unless:status,scheduled|required|date|after:now','seo_description'=>'nullable|string|max:320','youtube_id'=>'nullable|regex:/^[A-Za-z0-9_-]{11}$/D','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','media_asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'image_credit'=>'nullable|string|max:255','featured'=>'nullable|boolean']);
-  $d['body_format']=$d['body_format']??'plain';if($can)$d['featured']=$r->boolean('featured');else unset($d['featured'],$d['image_credit']);$d['published_at']=$d['status']==='published'?now():null;$d['scheduled_at']=$d['status']==='scheduled'?$d['scheduled_at']:null;
+  $d=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','body_format'=>'nullable|in:plain,markdown,html','author_name'=>'nullable|string|max:150','new_category_name'=>'nullable|string|max:150','new_category_english'=>'nullable|required_with:new_category_name|string|max:150','category_id'=>['nullable','required_without:new_category_name',\Illuminate\Validation\Rule::exists('categories','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'status'=>'required|in:'.$statuses,'scheduled_at'=>'exclude_unless:status,scheduled|required|date|after:now','seo_description'=>'nullable|string|max:320','youtube_id'=>'nullable|regex:/^[A-Za-z0-9_-]{11}$/D','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','media_asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'image_credit'=>'nullable|string|max:255','featured'=>'nullable|boolean']);
+  $d['body_format']=$d['body_format']??'plain';
+  if(!$can){abort_if(!empty($d['new_category_name']),403);unset($d['author_name']);}
+  if($d['body_format']==='html'){$d['body']=\App\Editorial\ArticleText::sanitize($d['body']);if(trim(\App\Editorial\ArticleText::plain($d['body'],'html'))==='')throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Article body is required.']);}if($can)$d['featured']=$r->boolean('featured');else unset($d['featured'],$d['image_credit']);$d['published_at']=$d['status']==='published'?now():null;$d['scheduled_at']=$d['status']==='scheduled'?$d['scheduled_at']:null;
   if(!$can&&(!empty($d['media_asset_id'])||$r->hasFile('image')))abort(403);
   if(!empty($d['media_asset_id'])){$asset=\App\Models\MediaAsset::findOrFail($d['media_asset_id']);$d['image_path']=$asset->path;if(empty($d['image_credit']))$d['image_credit']=$asset->credit;}
   unset($d['image'],$d['media_asset_id']);
   if($r->hasFile('image')){$path=$r->file('image')->store('sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/articles','local');abort_unless($path,500,'Upload failed.');$d['image_path']=$path;}
   return $d;
  }
+ private function assignCategory(array $data):array{
+  if(!empty($data['new_category_name'])){
+   \App\Models\Website::lockForUpdate()->findOrFail(app(\App\Tenancy\CurrentSite::class)->id());
+   $category=Category::where('name_ne',$data['new_category_name'])->where('name_en',$data['new_category_english'])->first();
+   if(!$category){$slug=substr(Str::slug($data['new_category_english'])?:'category',0,80);if(Category::where('slug',$slug)->exists())$slug.='-'.strtolower(Str::random(8));$category=Category::create(['slug'=>$slug,'name_ne'=>$data['new_category_name'],'name_en'=>$data['new_category_english']]);}
+   $data['category_id']=$category->id;
+  }
+  unset($data['new_category_name'],$data['new_category_english']);return $data;
+ }
  public function generate(Article $article,string $kind,NewsAi $ai){
   $this->access()->requirePublisher();
-  abort_if($article->is_demo,422,'Demo articles do not use paid AI services.');
-  $licence=app(\App\Billing\Entitlements::class)->requireAi($kind);$hash=$article->sourceHash();$lock=Cache::lock('lnn-ai:'.app(\App\Tenancy\CurrentSite::class)->id().':'.$article->id.':'.$kind,150);if(!$lock->get())return back()->withErrors(['ai'=>'Generation already in progress.']);$payload=null;
+  if($article->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))return back()->withErrors(['ai'=>'Demo AI is restricted to local development. Set DEMO_AI_ENABLED=true to test with configured provider credentials.']);
+  try{$licence=app(\App\Billing\Entitlements::class)->requireAi($kind);}catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){return back()->withErrors(['ai'=>'AI is not available for this licence or billing mode. Check Billing & AI settings.']);}$hash=$article->sourceHash();$lock=Cache::lock('lnn-ai:'.app(\App\Tenancy\CurrentSite::class)->id().':'.$article->id.':'.$kind,150);if(!$lock->get())return back()->withErrors(['ai'=>'Generation already in progress.']);$payload=null;
   try {
    if($article->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->exists())return back()->with('notice','This revision already has an AI result.');
    $usage=\App\Models\AiUsage::create(['article_id'=>$article->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'started','input_chars'=>mb_strlen($article->title.$article->body),'billing_mode'=>$licence->ai_mode]);

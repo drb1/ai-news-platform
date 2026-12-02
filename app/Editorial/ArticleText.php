@@ -2,12 +2,40 @@
 namespace App\Editorial;
 use Illuminate\Support\Str;
 class ArticleText {
- public static function html(string $body):string{
-  $html=Str::markdown($body,['html_input'=>'strip','allow_unsafe_links'=>false,'max_nesting_level'=>12]);
-  // Inline remote images are not supported; use tenant-controlled featured media.
-  return preg_replace('/<img\b[^>]*>/i','',$html)??'';
+ public static function html(string $body,string $format='markdown'):string{
+  if($format==='plain')return '<p>'.nl2br(e($body),false).'</p>';
+  if($format==='html')return self::sanitize($body);
+  return self::sanitize(Str::markdown($body,['html_input'=>'strip','allow_unsafe_links'=>false,'max_nesting_level'=>12]));
  }
- public static function plain(string $body):string{
-  return trim(html_entity_decode(strip_tags(self::html($body)),ENT_QUOTES|ENT_HTML5,'UTF-8'));
+ public static function sanitize(string $body):string{
+  $doc=new \DOMDocument('1.0','UTF-8');
+  $doc->loadHTML('<?xml encoding="UTF-8"><!doctype html><html><body>'.$body.'</body></html>',LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
+  $root=$doc->getElementsByTagName('body')->item(0);
+  return $root?self::children($root):'';
+ }
+ private static function children(\DOMNode $node,int $depth=0):string{
+  if($depth>40)return '';
+  $out='';
+  foreach($node->childNodes as $child){
+   if($child instanceof \DOMText){$out.=e($child->nodeValue);continue;}
+   if(!$child instanceof \DOMElement)continue;
+   $tag=strtolower($child->tagName);
+   if(in_array($tag,['script','style','iframe','object','embed','svg','math','template','form','input','img','video','audio','link','meta'],true))continue;
+   $inner=self::children($child,$depth+1);
+   $tag=match($tag){'div'=>'p','b'=>'strong','i'=>'em','strike'=>'s',default=>$tag};
+   if($tag==='br'||$tag==='hr'){$out.='<'.$tag.'>';continue;}
+   if($tag==='a'){
+    $href=trim($child->getAttribute('href'));
+    if(!preg_match('~^https?://[^\s]+$~iD',$href)||!filter_var($href,FILTER_VALIDATE_URL)){$out.=$inner;continue;}
+    $out.='<a href="'.e($href).'" rel="noopener noreferrer">'.$inner.'</a>';continue;
+   }
+   $out.=in_array($tag,['p','h2','h3','h4','strong','em','u','s','ul','ol','li','blockquote','pre','code'],true)?'<'.$tag.'>'.$inner.'</'.$tag.'>':$inner;
+  }
+  return $out;
+ }
+ public static function plain(string $body,string $format='markdown'):string{
+  if($format==='plain')return $body;
+  $html=preg_replace('~</(?:p|h[2-4]|li|blockquote|pre)>|<br\s*/?>~i',"\n",self::html($body,$format));
+  return trim(html_entity_decode(strip_tags($html),ENT_QUOTES|ENT_HTML5,'UTF-8'));
  }
 }
