@@ -44,3 +44,14 @@ Set local DNS/hosts and serve the same application on the configured host. In re
 
 ## Validation
 Run `php artisan test` or `vendor/bin/phpunit` after installing dependencies. Includes prior editorial workflow tests and additional tenant isolation, same-slug and expired-licence tests. In the authoring environment Composer, mbstring, PDO database drivers and XML extensions were unavailable; PHP syntax checking only was performed. Tests have not been executed. Not production-ready; do not provision paying customers until security, billing and deployment tests are complete.
+
+## Phase 3: Super Admin (development)
+After pulling this branch into an existing Phase 2A local environment:
+```sh
+php artisan migrate
+php artisan platform:create-admin platform-admin@example.test
+php artisan config:clear
+php artisan serve --host=127.0.0.1 --port=8000
+```
+Set PLATFORM_ADMIN_HOST=localhost in .env (or use another distinct operator hostname). Keep APP_URL=http://127.0.0.1:8000 for the founding publisher. Open http://localhost:8000/platform-admin for the central dashboard, and http://127.0.0.1:8000/newsroom for publisher operations. Use separate email accounts. If localhost resolves to IPv6 only, use a distinct mapped host and set PLATFORM_ADMIN_HOST accordingly. Production requires a dedicated operator hostname, TLS, host-only cookies, access controls and MFA before customer use.
+Super admin can provision organisations with a fixed-term, lifetime or complimentary licence; configure new versioned plans and GBP/NPR/USD/AUD/EUR catalogue prices; manage site activation after manually verifying ownership and TLS; suspend/renew licences with a reason; view operation counts and audit records. Website and licence limits are checked on site creation. No automatic payments, DNS proof, revenue data, editor onboarding UI, hosting/update enforcement, credit ledger, BYOK or self-hosted licence verification are implemented. Operator CLI actions from Phase 2A are not part of the web audit trail. Run vendor/bin/phpunit before merging. Existing installations should run only the new additive migration, not migrate:fresh.

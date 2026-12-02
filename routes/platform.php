@@ -1,0 +1,24 @@
+<?php
+use App\Http\Controllers\{PlatformAuthController,PlatformController};
+use App\Http\Middleware\RequirePlatformAdmin;
+use Illuminate\Support\Facades\Route;
+Route::prefix('platform-admin')->name('platform.')->group(function(){
+ Route::get('/login',[PlatformAuthController::class,'form'])->name('login');
+ Route::post('/login',[PlatformAuthController::class,'login'])->middleware('throttle:5,1')->name('authenticate');
+ Route::middleware(RequirePlatformAdmin::class)->group(function(){
+  Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
+  Route::get('/',[PlatformController::class,'index'])->name('index');
+  Route::get('/organisations',[PlatformController::class,'organisations'])->name('organisations');
+  Route::post('/organisations',[PlatformController::class,'createOrganisation'])->name('organisations.create');
+  Route::get('/organisations/{organisation}',[PlatformController::class,'organisation'])->name('organisation');
+  Route::post('/organisations/{organisation}/rename',[PlatformController::class,'renameOrganisation'])->name('organisation.rename');
+  Route::post('/organisations/{organisation}/sites',[PlatformController::class,'addSite'])->name('sites.create');
+  Route::post('/organisations/{organisation}/sites/{website}/status',[PlatformController::class,'siteStatus'])->whereNumber('website')->name('sites.status');
+  Route::post('/organisations/{organisation}/licence',[PlatformController::class,'licence'])->name('licence.update');
+  Route::get('/plans',[PlatformController::class,'plans'])->name('plans');
+  Route::post('/plans',[PlatformController::class,'createPlan'])->name('plans.create');
+  Route::post('/plans/{plan}/status',[PlatformController::class,'planStatus'])->name('plans.status');
+  Route::post('/plans/{plan}/prices',[PlatformController::class,'price'])->name('prices.save');
+  Route::get('/audit',[PlatformController::class,'audits'])->name('audit');
+ });
+});

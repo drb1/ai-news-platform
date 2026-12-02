@@ -10,6 +10,14 @@ Artisan::command('lnn:create-editor {email} {--name=News Editor} {--domain=}',fu
 });
 Artisan::command('platform:provision {slug} {domain} {name} {--kind=lifetime} {--days=30}',function(){
  $slug=$this->argument('slug');$domain=strtolower($this->argument('domain'));$kind=$this->option('kind');$days=filter_var($this->option('days'),FILTER_VALIDATE_INT);
- if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$slug)||!preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$domain)||!in_array($kind,['subscription','lifetime','complimentary'],true)||$days===false||$days<1||$days>3660){$this->error('Invalid provisioning inputs.');return 1;}
+ if($domain===strtolower((string)config('lnn.platform_host','localhost'))||!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$slug)||!preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$domain)||!in_array($kind,['subscription','lifetime','complimentary'],true)||$days===false||$days<1||$days>3660){$this->error('Invalid provisioning inputs.');return 1;}
  DB::transaction(function()use($slug,$domain,$kind,$days){$plan=Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>2]);$org=Organisation::create(['slug'=>$slug,'name'=>$this->argument('name')]);$site=Website::create(['organisation_id'=>$org->id,'name'=>$org->name,'domain'=>$domain]);Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$kind,'status'=>'active','starts_at'=>now(),'ends_at'=>$kind==='subscription'?now()->addDays($days):null,'updates_until'=>now()->addYear(),'ai_mode'=>'disabled']);app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));});$this->info('Provisioned publisher. AI access is disabled until billing or keys are configured.');return 0;
+});
+
+Artisan::command('platform:create-admin {email} {--name=Platform Administrator}',function(){
+ $email=$this->argument('email');$password=$this->secret('Password (at least 16 characters)');
+ $v=Validator::make(['email'=>$email,'password'=>$password,'name'=>$this->option('name')],['email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:16|max:72','name'=>'required|string|max:255']);
+ if($v->fails()){$this->error($v->errors()->first());return 1;}
+ User::create(['email'=>$email,'name'=>$this->option('name'),'password'=>$password,'role'=>'platform_admin']);
+ $this->info('Platform administrator created. Use a separate account from the publisher newsroom.');return 0;
 });

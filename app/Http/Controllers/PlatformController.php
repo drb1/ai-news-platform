@@ -1,0 +1,115 @@
+<?php
+namespace App\Http\Controllers;
+use App\Models\{Organisation,Website,Licence,Plan,PlanPrice,PlatformAudit,Category};
+use App\Tenancy\CurrentSite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Auth};
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+class PlatformController {
+ private const FEATURES=['cms','ai.editor','ai.summary','ai.translation','ai.audio'];
+ private function audit(string $action,$model,array $details=[]):void{
+  PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>class_basename($model),'subject_id'=>$model->id,'details'=>$details]);
+ }
+ public function index(){
+  return view('platform.index',[
+   'counts'=>['organisations'=>Organisation::count(),'websites'=>Website::count(),'active_sites'=>Website::where('active',true)->count(),'licences'=>Licence::where('status','active')->where('starts_at','<=',now())->where(fn($q)=>$q->where('ends_at','>',now())->orWhere(fn($q)=>$q->whereNull('ends_at')->whereIn('kind',['lifetime','complimentary'])))->count()],
+   'kinds'=>Licence::select('kind',DB::raw('count(*) as total'))->groupBy('kind')->get(),
+   'usage'=>DB::table('ai_usages')->where('created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get(),
+   'audits'=>PlatformAudit::with('actor')->latest('id')->limit(12)->get(),
+  ]);
+ }
+ public function organisations(Request $r){
+  $q=trim((string)$r->query('q',''));
+  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'q'=>$q]);
+ }
+ private function domainRules():array{
+  return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D','unique:websites,domain',Rule::notIn([strtolower((string)config('lnn.platform_host','localhost'))])];
+ }
+ private function newSite(Organisation $org,string $name,string $domain):Website {
+  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false]);
+  app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));
+  return $site;
+ }
+ public function createOrganisation(Request $r){
+  $r->merge(['domain'=>strtolower(trim((string)$r->input('domain')))]);
+  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today']);
+  $org=DB::transaction(function()use($d){
+   $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
+   $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
+   $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>'disabled']);
+   $site=$this->newSite($org,$d['name'],$d['domain']);
+   $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id]);
+   return $org;
+  });
+  return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Verify domain ownership before enabling its website. AI billing is disabled.');
+ }
+ public function organisation(Organisation $organisation){
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites']),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+ }
+ public function renameOrganisation(Request $r,Organisation $organisation){
+  $d=$r->validate(['name'=>'required|string|max:255']);
+  DB::transaction(function()use($organisation,$d){$org=Organisation::lockForUpdate()->findOrFail($organisation->id);$old=$org->name;$org->update($d);$this->audit('organisation.renamed',$org,['from'=>$old,'to'=>$org->name]);});
+  return back()->with('notice','Organisation updated.');
+ }
+ public function addSite(Request $r,Organisation $organisation){
+  $r->merge(['domain'=>strtolower(trim((string)$r->input('domain')))]);
+  $d=$r->validate(['name'=>'required|string|max:255','domain'=>$this->domainRules()]);
+  DB::transaction(function()use($organisation,$d){
+   $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$lic=$org->licence()->with('plan')->lockForUpdate()->firstOrFail();
+   if(!$lic->isActive()||$org->websites()->count()>=$lic->plan->website_limit)throw ValidationException::withMessages(['domain'=>'Licence inactive or website limit reached.']);
+   $site=$this->newSite($org,$d['name'],$d['domain']);$this->audit('website.created',$site,['organisation_id'=>$org->id,'domain'=>$site->domain]);
+  });
+  return back()->with('notice','Website created inactive. Verify the domain before activation.');
+ }
+ public function siteStatus(Request $r,Organisation $organisation,int $website){
+  $d=$r->validate(['active'=>'required|boolean','verified'=>'required_if:active,1|accepted_if:active,1']);
+  DB::transaction(function()use($organisation,$website,$d){
+   $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$site=$org->websites()->lockForUpdate()->findOrFail($website);
+   if($d['active']&&!$org->licence()->firstOrFail()->isActive())throw ValidationException::withMessages(['active'=>'Activate a valid licence first.']);
+   $site->update(['active'=>(bool)$d['active']]);$this->audit('website.status',$site,['active'=>$site->active,'ownership_attested'=>(bool)$d['active']]);
+  });
+  return back()->with('notice','Website status updated.');
+ }
+ public function licence(Request $r,Organisation $organisation){
+  $lic=$organisation->licence()->firstOrFail();
+  $rules=['status'=>'required|in:active,suspended','reason'=>'required|string|max:500','hosting_until'=>'nullable|date','updates_until'=>'nullable|date'];
+  $rules['ends_at']=$lic->kind==='subscription'?'required|date':'prohibited';
+  $d=$r->validate($rules);
+  DB::transaction(function()use($organisation,$d){
+   $lic=$organisation->licence()->lockForUpdate()->firstOrFail();
+   $old=$lic->only(['status','ends_at','hosting_until','updates_until']);
+   $changes=['status'=>$d['status'],'hosting_until'=>$d['hosting_until']??null,'updates_until'=>$d['updates_until']??null];
+   if($lic->kind==='subscription')$changes['ends_at']=$d['ends_at'];
+   $lic->update($changes);
+   $this->audit('licence.updated',$lic,['before'=>$old,'after'=>$lic->only(array_keys($old)),'reason'=>$d['reason']]);
+  });
+  return back()->with('notice','Licence updated. Hosting and update dates are recorded only; separate enforcement is pending.');
+ }
+ public function plans(){
+  return view('platform.plans',['plans'=>Plan::orderBy('name')->paginate(20),'prices'=>PlanPrice::with('plan')->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
+ }
+ public function createPlan(Request $r){
+  $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
+  if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
+  DB::transaction(function()use($d){$plan=Plan::create($d);$this->audit('plan.created',$plan,$d);});
+  return back()->with('notice','Plan created. Existing licence terms were not changed.');
+ }
+ public function planStatus(Request $r,Plan $plan){
+  $d=$r->validate(['active'=>'required|boolean']);
+  DB::transaction(function()use($plan,$d){$p=Plan::lockForUpdate()->findOrFail($plan->id);$p->update(['active'=>(bool)$d['active']]);$this->audit('plan.status',$p,['active'=>$p->active]);});
+  return back()->with('notice','Plan availability updated; existing licences retain their entitlements.');
+ }
+ public function price(Request $r,Plan $plan){
+  $d=$r->validate(['currency'=>['required',Rule::in(['GBP','NPR','USD','AUD','EUR'])],'period'=>'required|in:monthly,annual,lifetime','amount_minor'=>'required|integer|min:0|max:1000000000']);
+  DB::transaction(function()use($plan,$d){
+   Plan::lockForUpdate()->findOrFail($plan->id);
+   $key=['plan_id'=>$plan->id,'currency'=>$d['currency'],'period'=>$d['period']];
+   $old=PlanPrice::where($key)->first()?->amount_minor;
+   $price=PlanPrice::updateOrCreate($key,['amount_minor'=>$d['amount_minor']]);
+   $this->audit('price.saved',$price,['previous_amount_minor'=>$old,'amount_minor'=>$price->amount_minor,'currency'=>$price->currency,'period'=>$price->period]);
+  });
+  return back()->with('notice','Catalogue price saved. No payment collected.');
+ }
+ public function audits(){return view('platform.audits',['audits'=>PlatformAudit::with('actor')->latest('id')->paginate(30)]);}
+}
