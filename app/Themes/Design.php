@@ -22,8 +22,8 @@ class Design {
   $manual=$d['hero_youtube_id']??null;
   $valid=static fn($id)=>is_string($id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$id);
   if(($d['hero_video_mode']??'latest')==='manual'&&$valid($manual))return ['id'=>$manual,'article'=>null];
-  $article=Article::visible()->whereNotNull('youtube_id')->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id')->cursor()->first(fn($a)=>$valid($a->youtube_id));
-  if($article)return ['id'=>$article->youtube_id,'article'=>$article];
+  $article=Article::visible()->whereNotNull('youtube_id')->latest('published_at')->orderByDesc('id')->lazy(100)->first(fn($a)=>$valid($a->youtube_id));
+  if($article)return ['id'=>$article->youtube_id,'article'=>$article->load(['category','user','outputs'])];
   return ['id'=>$valid($manual)?$manual:null,'article'=>null];
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}
