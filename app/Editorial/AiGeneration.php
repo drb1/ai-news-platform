@@ -1,0 +1,28 @@
+<?php
+namespace App\Editorial;
+use App\Models\{Article,AiUsage,Website};
+use App\Billing\Entitlements;
+use App\Tenancy\CurrentSite;
+use Illuminate\Support\Facades\{DB,Bus};
+use Illuminate\Validation\ValidationException;
+final class AiGeneration{
+ public function enqueue(Article $article,string $kind):string{
+  if($article->is_demo&&(!DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw ValidationException::withMessages(['ai'=>'Demo AI is disabled.']);
+  $lic=app(Entitlements::class)->requireAi($kind);
+  $site=app(CurrentSite::class)->id();
+  return DB::transaction(function()use($article,$kind,$lic,$site){
+   Website::lockForUpdate()->findOrFail($site);
+   $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
+   if($a->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->exists())return 'Already generated. Review the existing result.';
+   // Expire abandoned jobs without automatically retrying a potentially billed request.
+   AiUsage::whereIn('status',['queued','started'])->where('updated_at','<',now()->subHours(2))->update(['status'=>'failed','error_code'=>'stale_job']);
+   if(AiUsage::where(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash])->whereIn('status',['queued','started'])->exists())return 'Generation already queued or processing.';
+   $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
+   if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);
+   if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
+   $usage=AiUsage::create(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'queued','input_chars'=>mb_strlen($a->title.$a->body),'billing_mode'=>$lic->ai_mode]);
+   Bus::dispatch((new \App\Jobs\GenerateNewsAi($site,$usage->id))->onConnection('database')->onQueue('news-ai'));
+   return 'AI generation queued. Refresh the editor after the worker completes; your result requires approval.';
+  });
+ }
+}

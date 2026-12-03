@@ -13,7 +13,7 @@ class NewsroomController {
   return view('admin.index',['articles'=>$q->with(['category','user'])->latest('updated_at')->paginate(20)->withQueryString(),'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get()]);
  }
  private function form(Article $article){
-  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(),'outputs'=>$article->exists&&$this->access()->publisher()?$article->outputs()->where('source_hash',$article->sourceHash())->get()->keyBy('kind'):collect(),'assets'=>$this->access()->publisher()?\App\Models\MediaAsset::orderBy('name')->get():collect(),'canPublish'=>$this->access()->publisher(),'authors'=>$this->access()->publisher()?app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']):collect(),'events'=>$article->exists?$article->events()->with('actor')->latest('id')->limit(20)->get():collect()]);
+  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(),'outputs'=>$article->exists&&$this->access()->publisher()?$article->outputs()->where('source_hash',$article->sourceHash())->get()->keyBy('kind'):collect(),'assets'=>$this->access()->publisher()?\App\Models\MediaAsset::orderBy('name')->get():collect(),'canPublish'=>$this->access()->publisher(),'authors'=>$this->access()->publisher()?app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']):collect(),'aiJobs'=>$article->exists&&$this->access()->publisher()?\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$article->sourceHash())->latest('id')->get()->unique('kind')->keyBy('kind'):collect(),'events'=>$article->exists?$article->events()->with('actor')->latest('id')->limit(20)->get():collect()]);
  }
  public function create(){return $this->form(new Article);}
  public function store(Request $r){
@@ -78,18 +78,12 @@ class NewsroomController {
   }
   unset($data['new_category_name'],$data['new_category_english']);return $data;
  }
- public function generate(Article $article,string $kind,NewsAi $ai){
+ public function generate(Article $article,string $kind){
   $this->access()->requirePublisher();
-  if($article->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))return back()->withErrors(['ai'=>'Demo AI is restricted to local development. Set DEMO_AI_ENABLED=true to test with configured provider credentials.']);
-  try{$licence=app(\App\Billing\Entitlements::class)->requireAi($kind);}catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){return back()->withErrors(['ai'=>'AI is not available for this licence or billing mode. Check Billing & AI settings.']);}$hash=$article->sourceHash();$lock=Cache::lock('lnn-ai:'.app(\App\Tenancy\CurrentSite::class)->id().':'.$article->id.':'.$kind,150);if(!$lock->get())return back()->withErrors(['ai'=>'Generation already in progress.']);$payload=null;
-  try {
-   if($article->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->exists())return back()->with('notice','This revision already has an AI result.');
-   $usage=\App\Models\AiUsage::create(['article_id'=>$article->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'started','input_chars'=>mb_strlen($article->title.$article->body),'billing_mode'=>$licence->ai_mode]);
-   if($licence->ai_mode==='prepaid')app(\App\Billing\Credits::class)->reserve($licence->organisation_id,$kind,'usage:'.$usage->id);
-   $payload=$ai->generate($article,$kind,$licence);$usage->update(['status'=>'generated']);
-   DB::transaction(function()use($article,$kind,$hash,$payload){$fresh=Article::lockForUpdate()->findOrFail($article->id);if($fresh->sourceHash()!==$hash)throw new \RuntimeException('Article changed during generation.');$fresh->outputs()->create(['kind'=>$kind,'source_hash'=>$hash,'payload'=>$payload]);});
-   return back()->with('notice','AI result generated. Review it before approval.');
-  }catch(\Illuminate\Validation\ValidationException $e){if(isset($usage))$usage->update(['status'=>'failed']);return back()->withErrors($e->errors());}catch(Throwable $e){if(isset($usage))$usage->update(['status'=>'failed']);if($kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);Log::warning('AI generation failed',['article_id'=>$article->id,'kind'=>$kind,'exception_type'=>get_class($e)]);return back()->withErrors(['ai'=>'Generation failed. Check provider configuration, limits and article length; no result was approved.']);}finally{$lock->release();}
+  try{return back()->with('notice',app(\App\Editorial\AiGeneration::class)->enqueue($article,$kind));}
+  catch(\Illuminate\Validation\ValidationException $e){return back()->withErrors($e->errors());}
+  catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){return back()->withErrors(['ai'=>'AI is not available for this licence or billing mode.']);}
+  catch(Throwable $e){Log::warning('Could not enqueue AI generation',['article_id'=>$article->id,'exception'=>get_class($e)]);return back()->withErrors(['ai'=>'Unable to queue generation. Check database migration and queue configuration.']);}
  }
  public function applySuggestion(Request $r,Article $article,AiOutput $output){
   $this->access()->requirePublisher();
