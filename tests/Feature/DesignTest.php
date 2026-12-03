@@ -51,4 +51,32 @@ class DesignTest extends TestCase {
  public function test_rejects_invalid_template_and_color():void{
   [$s,$owner]=$this->publisher();$this->actingAs($owner)->post($this->url($s,'/newsroom/design/draft'),array_replace($this->data(),['template'=>'../../bad','accent'=>'red;display:none']))->assertSessionHasErrors(['template','accent']);
  }
+
+ public function test_publisher_logo_upload_is_private_until_published_and_can_be_removed():void{
+  \Illuminate\Support\Facades\Storage::fake('local');
+  [$s,$owner,$editor]=$this->publisher();
+  $s->organisation->update(['slug'=>'london-nepal-news']);
+  $url=$this->url($s,'/newsroom/design');
+  $home=$this->url($s,'/');
+  $this->get($home)->assertOk()->assertDontSee('lnn-round-logo.webp')->assertDontSee('src="/branding/logo"',false);
+  $this->actingAs($editor)->post($url.'/draft',$this->data()+['logo_upload'=>\Illuminate\Http\UploadedFile::fake()->image('logo.png',160,80)])->assertForbidden();
+  $this->actingAs($owner)->get($url)->assertSee('name="logo_upload"',false);
+  $this->post($url.'/draft',$this->data()+['logo_upload'=>\Illuminate\Http\UploadedFile::fake()->image('logo.png',160,80)])->assertRedirect();
+  $record=app(CurrentSite::class)->run($s,fn()=>WebsiteDesign::firstOrFail());
+  $asset=app(CurrentSite::class)->run($s,fn()=>MediaAsset::findOrFail($record->draft['logo_id']));
+  \Illuminate\Support\Facades\Storage::disk('local')->assertExists($asset->path);
+  $this->get($home)->assertDontSee('src="/branding/logo"',false);
+  $this->get($url.'/preview')->assertSee('src="/newsroom/design/logo"',false);
+  $this->get($url.'/logo')->assertOk();
+  $this->get($this->url($s,'/branding/logo'))->assertNotFound();
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $this->get($home)->assertSee('src="/branding/logo"',false)->assertDontSee('lnn-round-logo.webp');
+  $this->get($this->url($s,'/en'))->assertSee('src="/branding/logo"',false);
+  $this->get($url)->assertSee('src="/branding/logo"',false);
+  $this->get($this->url($s,'/branding/logo'))->assertOk();
+  $this->post($url.'/draft',$this->data(2))->assertRedirect();
+  $this->post($url.'/publish',['revision'=>3])->assertRedirect();
+  $this->get($home)->assertDontSee('src="/branding/logo"',false);
+  $this->get($this->url($s,'/branding/logo'))->assertNotFound();
+ }
 }
