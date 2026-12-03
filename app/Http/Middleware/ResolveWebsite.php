@@ -26,11 +26,20 @@ class ResolveWebsite {
   $start=microtime(true);
   $mapping=['google_client_id'=>'services.google.client_id','google_client_secret'=>'services.google.client_secret','facebook_client_id'=>'services.facebook.client_id','facebook_client_secret'=>'services.facebook.client_secret','recaptcha_site_key'=>'reader.captcha_site_key','recaptcha_secret_key'=>'reader.captcha_secret'];
   $previous=[];$secrets=$site->integration_secrets??[];
-  // OAuth configuration must be complete per provider; never mix a publisher's
-  // client ID with another publisher's secret. Environment credentials are founder-only.
-  $founder=$site->organisation->slug==='london-nepal-news';
-  foreach($mapping as $key=>$setting){$previous[$setting]=config($setting);$group=str_starts_with($key,'recaptcha')?'recaptcha':explode('_',$key)[0];$hasOverride=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$group.'_')&&!str_ends_with($k,'_callback'));config([$setting=>$hasOverride?($secrets[$key]??null):(($founder||($group==='recaptcha'&&\App\Tenancy\PlatformDomains::managed($host)))?$previous[$setting]:null)]);}
-  foreach(['google','facebook'] as $provider){$key='services.'.$provider.'.redirect';$previous[$key]=config($key);$override=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$provider.'_')&&!str_ends_with($k,'_callback'));config([$key=>$secrets[$provider.'_callback']??($override?$request->getSchemeAndHttpHost().'/reader/auth/'.$provider.'/callback':($founder?$previous[$key]:null))]);}
+  // OAuth credentials belong only to this publisher. Shared CAPTCHA credentials
+  // are allowed for platform-managed hosts and local/test fixtures.
+  foreach($mapping as $key=>$setting){
+   $previous[$setting]=config($setting);
+   $captcha=str_starts_with($key,'recaptcha');
+   $hasCaptchaOverride=array_key_exists('recaptcha_site_key',$secrets)||array_key_exists('recaptcha_secret_key',$secrets);
+   config([$setting=>$captcha&&!$hasCaptchaOverride&&(\App\Tenancy\PlatformDomains::managed($host)||app()->environment('local','testing'))?$previous[$setting]:($secrets[$key]??null)]);
+  }
+  foreach(['google','facebook'] as $provider){
+   $key='services.'.$provider.'.redirect';$previous[$key]=config($key);
+   $scheme=app()->environment('production')||config('lnn.force_https')?'https':$request->getScheme();
+   $origin=$scheme.'://'.$request->getHttpHost();
+   config([$key=>$secrets[$provider.'_callback']??($origin.'/reader/auth/'.$provider.'/callback')]);
+  }
   try{
    $response=app(CurrentSite::class)->run($site,fn()=>$next($request));$ms=(int)((microtime(true)-$start)*1000);
    if($ms>2000||$response->getStatusCode()>=500)\Illuminate\Support\Facades\Log::warning('Publisher request monitor',['website_id'=>$site->id,'route'=>$request->route()?->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms]);

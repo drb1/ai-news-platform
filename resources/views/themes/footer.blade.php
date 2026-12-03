@@ -11,8 +11,9 @@
                 @if($d['tagline'])
                     <p>{{ $d['tagline'] }}</p>
                 @endif
-                @if($design->founder())
-                    <p>{{ \App\Themes\Edition::say('बेलायत, अस्ट्रेलिया र नेपाली समुदायका समाचार।','News from the UK, Australia and the Nepali community.') }}</p>
+                @php($footerProfile=app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile??[])
+                @if(!empty($footerProfile[$en?'footer_description_en':'footer_description_ne']))
+                    <p>{{ $footerProfile[$en?'footer_description_en':'footer_description_ne'] }}</p>
                 @endif
                 <div class="footer-social-links">@foreach(app(\App\Tenancy\CurrentSite::class)->get()->social_links??[] as $network=>$url)<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ ucfirst($network) }}</a> @endforeach</div>
             </div>
@@ -27,6 +28,8 @@
                 <a href="{{ \App\Themes\Edition::route('about') }}">{{ \App\Themes\Edition::say('हाम्रो बारेमा','About us') }}</a>
                 <a href="{{ \App\Themes\Edition::route('team') }}">{{ \App\Themes\Edition::say('सम्पादकीय टोली','Editorial team') }}</a>
                 <a href="{{ \App\Themes\Edition::route('contact') }}">{{ \App\Themes\Edition::say('सम्पर्क','Contact us') }}</a>
+                <a href="{{ \App\Themes\Edition::route('privacy') }}">{{ \App\Themes\Edition::say('गोपनीयता','Privacy policy') }}</a>
+                <a href="{{ \App\Themes\Edition::route('terms') }}">{{ \App\Themes\Edition::say('प्रयोगका सर्तहरू','Terms of use') }}</a>
                 <a href="{{ route('home') }}" lang="ne">नेपाली</a>
                 <a href="{{ route('home.en') }}" lang="en">English</a>
         @if(app(\App\Tenancy\CurrentSite::class)->get()->newsletter_enabled)

@@ -15,8 +15,8 @@ final class NewsImage{
  public function path(string $source):string{
   $disk=Storage::disk('local');
   $design=app(Design::class);
-  $logo=$design->founder()?public_path('images/lnn-round-logo.webp'):null;
-  if(!$logo){$asset=$design->logo($design->current());if($asset&&$disk->exists($asset->path))$logo=$disk->path($asset->path);}
+  $asset=$design->logo($design->current());
+  $logo=$asset&&$disk->exists($asset->path)?$disk->path($asset->path):$this->textMark($design->current()['name']);
   abort_unless($disk->exists($source),404);
   abort_unless($logo&&is_file($logo),503,'A publisher logo is required for public news images.');
   $full=$disk->path($source);
@@ -44,6 +44,20 @@ final class NewsImage{
   }
  }
 
+ private function textMark(string $name):string{
+  // A site without a logo still receives its own protected image derivative.
+  abort_unless(extension_loaded('gd'),503,'PHP GD required.');
+  $disk=Storage::disk('local');$site=app(CurrentSite::class)->id();
+  $text=mb_substr(\Illuminate\Support\Str::ascii($name),0,32);$text=preg_replace('/[^ -~]/','',$text)?:'Publisher';
+  $key='sites/'.$site.'/watermarked/mark-'.hash('sha256',$text.'|text-v1').'.png';
+  if(!$disk->exists($key)){
+   $w=max(120,strlen($text)*9+24);$im=imagecreatetruecolor($w,48);imagealphablending($im,false);imagesavealpha($im,true);
+   imagefill($im,0,0,imagecolorallocatealpha($im,0,0,0,32));imagestring($im,5,(int)(($w-strlen($text)*9)/2),16,$text,imagecolorallocate($im,255,255,255));
+   ob_start();try{imagepng($im);$bytes=ob_get_contents();}finally{ob_end_clean();}
+   abort_unless(is_string($bytes)&&$disk->put($key,$bytes),503,'Watermark unavailable.');
+  }
+  return $disk->path($key);
+ }
  public static function render(string $source,string $logo):string{
   $info=@getimagesize($source);$logoInfo=@getimagesize($logo);
   if(!$info||!$logoInfo||$info[0]*$info[1]>30000000||$logoInfo[0]*$logoInfo[1]>10000000)throw new \RuntimeException('Invalid or oversized image.');

@@ -14,7 +14,6 @@ class DesignController {
  }
  private function draftSettings(Design $design,?WebsiteDesign $record):array{
   $d=array_replace($design->defaults(),$record?->draft??[]);
-  if($design->founder()&&in_array(strtolower($d['accent']),['#b4232b','#de1d3e'],true))$d['accent']='#de1c3e';
   return $d;
  }
  public function save(Request $r,Access $access,Design $design){

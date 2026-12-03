@@ -43,7 +43,7 @@ Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
  Route::get('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'shorts'])->name('publisher.shorts');
  Route::post('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'saveShort'])->name('publisher.shorts.save');
 });
-foreach(['about','team','contact'] as $page){
+foreach(['about','team','contact','privacy','terms'] as $page){
  Route::get('/'.$page,[\App\Http\Controllers\PublisherToolsController::class,'page'])->defaults('page',$page)->name($page);
  Route::get('/en/'.$page,[\App\Http\Controllers\PublisherToolsController::class,'page'])->defaults('page',$page)->name($page.'.en');
 }
