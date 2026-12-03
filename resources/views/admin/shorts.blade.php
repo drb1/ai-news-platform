@@ -1,7 +1,7 @@
 @extends('admin.layout')
 @section('title','Shorts management')
 @section('content')
-<h1>Shorts management</h1>
+<h1>Shorts management</h1><p class="muted">Published shorts appear in the independent Shorts feed, regardless of category or translation. <a href="{{ route('shorts') }}" target="_blank" rel="noopener">View public Shorts ↗</a></p>
 <form method="post" action="{{ route('publisher.shorts.save') }}" class="card form-grid">
 @csrf
 <h2>Create short</h2>
@@ -15,7 +15,7 @@
 </form>
 <section class="card"><h2>Existing shorts</h2>
 @foreach($shorts as $short)
-<div class="cms-row"><a href="{{ route('admin.edit',$short) }}">{{ $short->title }}</a> · {{ $short->status }} · {{ $short->youtube_id?:'No video' }} · <a href="{{ route('admin.edit',$short) }}#ai-thumbnail">AI thumbnail</a></div>
+<div class="cms-row"><a href="{{ route('publisher.shorts.edit',$short) }}">{{ $short->title }}</a> · {{ $short->status }} · {{ $short->youtube_id?:'No video' }} · <a href="{{ route('publisher.shorts.edit',$short) }}#ai-thumbnail">AI thumbnail</a></div>
 @endforeach
 {{ $shorts->links() }}
 </section>
