@@ -15,7 +15,7 @@
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css?v=4">
-    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=1">
+    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=2">
 @include('themes.captcha')
 @include('themes.session-activity')
 @if(is_file(public_path('build/typography.css')))
