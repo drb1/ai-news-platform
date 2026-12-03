@@ -26,8 +26,8 @@ class PlatformController {
   $q=trim((string)$r->query('q',''));
   return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'q'=>$q]);
  }
- private function domainRules():array{
-  return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D','unique:websites,domain',Rule::notIn(PlatformDomains::reservedHosts())];
+ private function domainRules(?Website $site=null):array{
+  return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
  }
  private function newSite(Organisation $org,string $name,string $domain):Website {
   $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false,'domain_token'=>bin2hex(random_bytes(24)),'domain_verified_at'=>PlatformDomains::managed($domain)?now():null]);
@@ -57,9 +57,24 @@ class PlatformController {
   return back()->with('notice','Organisation updated.');
  }
  public function editSite(Request $r,Organisation $organisation,int $website){
-  $d=$r->validate(['name'=>'required|string|max:150','tagline'=>'nullable|string|max:255']);
-  DB::transaction(function()use($organisation,$website,$d){$site=$organisation->websites()->lockForUpdate()->findOrFail($website);$before=$site->only(['name','tagline']);$site->update($d);$this->audit('website.profile_updated',$site,['before'=>$before,'after'=>$site->only(['name','tagline'])]);});
+  $d=$r->validate(['name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','legal_name'=>'nullable|string|max:255','registration_number'=>'nullable|string|max:100','contact_email'=>'nullable|email|max:254','contact_phone'=>'nullable|string|max:60','contact_address'=>'nullable|string|max:1000']);
+  DB::transaction(function()use($organisation,$website,$d){$site=$organisation->websites()->lockForUpdate()->findOrFail($website);$before=$site->only(['name','tagline']);$profile=collect($d)->except(['name','tagline'])->all();$site->update(collect($d)->only(['name','tagline'])->all()+['publisher_profile'=>array_replace($site->publisher_profile??[],$profile)]);$this->audit('website.profile_updated',$site,['before'=>$before,'after'=>$site->only(['name','tagline']),'profile_fields'=>array_keys($profile)]);});
   return back()->with('notice','Website information updated. Published branding remains controlled by the website design.');
+ }
+ public function changeDomain(Request $r,Organisation $organisation,int $website){
+  $site=$organisation->websites()->findOrFail($website);
+  $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),$organisation->slug)]);
+  $d=$r->validate(['domain'=>$this->domainRules($site),'confirm_domain_change'=>'accepted']);
+  DB::transaction(function()use($organisation,$website,$d){
+   $org=Organisation::lockForUpdate()->findOrFail($organisation->id);
+   $site=$org->websites()->lockForUpdate()->findOrFail($website);
+   if($site->domain===$d['domain'])return;
+   if($site->active)throw ValidationException::withMessages(['domain'=>'Deactivate this website before changing its domain.']);
+   $old=$site->domain;
+   $site->update(['domain'=>$d['domain'],'active'=>false,'domain_token'=>bin2hex(random_bytes(24)),'domain_verified_at'=>PlatformDomains::managed($d['domain'])?now():null]);
+   $this->audit('website.domain_changed',$site,['from'=>$old,'to'=>$site->domain]);
+  });
+  return back()->with('notice','Domain saved. Verify DNS and configure TLS before reactivating. Update OAuth callbacks and any external integrations.');
  }
  public function addSite(Request $r,Organisation $organisation){
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),Str::slug((string)$r->input('name')))]);
