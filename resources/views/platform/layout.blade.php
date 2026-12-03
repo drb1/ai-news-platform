@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@yield('title','Platform administration') | {{ config('lnn.platform_name') }}</title><link rel="stylesheet" href="/css/platform.css">@include('themes.captcha')
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>@yield('title','Platform administration') | {{ config('lnn.platform_name') }}</title><link rel="stylesheet" href="/css/platform.css?v=2">@include('themes.captcha')
 @include('themes.session-activity')
 </head><body>
 <header><strong>{{ config('lnn.platform_name') }}</strong><span>Platform administration</span>@if(auth('platform')->check())<form action="{{ route('platform.logout') }}" method="post">@csrf<button class="secondary">Sign out</button></form>@endif</header>
@@ -6,4 +6,4 @@
 @if(session('notice'))<div class="notice" role="status">{{ session('notice') }}</div>@endif
 @if($errors->any())<div class="error" role="alert"><strong>Check the following:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
 @yield('content')
-</main></div></body></html>
+</main></div><script src="/js/owner-setup.js" defer></script></body></html>

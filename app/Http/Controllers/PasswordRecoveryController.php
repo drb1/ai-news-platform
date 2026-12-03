@@ -10,12 +10,12 @@ final class PasswordRecoveryController{
  private function platform(Request $r):bool{return $r->is('platform-admin/*');}
  private function eligible(Request $r,string $email):?User{
   if($this->platform($r))return User::where('role','platform_admin')->where('email',$email)->first();
-  return app(CurrentSite::class)->get()->members()->where('email',$email)->first();
+  return app(CurrentSite::class)->get()->members()->where('email',$email)->whereNull('suspended_at')->first();
  }
  public function form(Request $r){return view('auth.recovery',['platform'=>$this->platform($r),'token'=>null]);}
  public function requestLink(Request $r){
   $d=$r->validate(['email'=>'required|email|max:254']);$user=$this->eligible($r,$d['email']);
-  if($user)try{Password::broker('users')->sendResetLink(['email'=>$user->email],function($u,$token)use($r){
+  if($user&&!(app()->environment('production')&&config('mail.default')==='log'))try{Password::broker('users')->sendResetLink(['email'=>$user->email],function($u,$token)use($r){
    $url=route($this->platform($r)?'platform.password.reset':'password.reset',['token'=>$token,'email'=>$u->email]);
    Mail::raw("A password reset was requested for your newsroom account. Use this link within 60 minutes:\n".$url."\nIf you did not request this, ignore this message.",fn($m)=>$m->to($u->email)->subject('Reset your newsroom password'));
   });}catch(\Throwable $e){Log::warning('Password reset email unavailable',['exception'=>get_class($e)]);}
@@ -26,7 +26,7 @@ final class PasswordRecoveryController{
   $d=$r->validate(['email'=>'required|email|max:254','token'=>'required|string|max:255','password'=>'required|string|min:12|max:72|confirmed']);
   if(!$this->eligible($r,$d['email']))return back()->withErrors(['email'=>'This reset link is invalid or expired.']);
   $status=Password::broker('users')->reset($d,function(User $user,string $password){
-   $user->forceFill(['password'=>$password,'remember_token'=>Str::random(60)])->save();
+   DB::transaction(function()use($user,$password){$locked=User::lockForUpdate()->findOrFail($user->id);abort_if($locked->suspended_at,403);$locked->forceFill(['password'=>$password,'remember_token'=>Str::random(60),'must_change_password'=>false,'password_setup_pending'=>false,'session_version'=>$locked->session_version+1])->save();});
    if(config('session.driver')==='database')DB::connection(config('session.connection'))->table(config('session.table','sessions'))->where('user_id',$user->id)->delete();
    event(new PasswordReset($user));
   });
