@@ -46,9 +46,32 @@
 @include('themes.share')
 @if($translation)<a class="button secondary edition-article" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
 </div>
-@if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="{{ $headline }}">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
-@if($article->youtube_id)<div class="video-action"><a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a></div>@endif@if($audio)<div class="article-tools"><span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span></div>@endif
-@if($audio)<div class="audio-box"><span class="eyebrow">AI AUDIO • नेपाली</span><audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio><small>AI-generated narration reviewed by the newsroom.</small></div>@endif
+@if($article->image_path)
+    <figure>
+        <img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="{{ $headline }}">
+        @if($article->image_credit)
+            <figcaption>Photo: {{ $article->image_credit }}</figcaption>
+        @endif
+    </figure>
+@endif
+
+@if($article->youtube_id)
+    <div class="video-action">
+        <a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a>
+    </div>
+@endif
+
+@if($audio)
+    <div class="article-tools">
+        <span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>
+    </div>
+    <div class="audio-box">
+        <span class="eyebrow">AI AUDIO • नेपाली</span>
+        <audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio>
+        <small>AI-generated narration reviewed by the newsroom.</small>
+    </div>
+@endif
+
 @if($english && !empty($translation->payload['summary_points']))
 <section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>Article summary</h2><ul>@foreach($translation->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@unless($article->is_demo)<small>Reviewed by the newsroom.</small>@endunless</section>
 @endif

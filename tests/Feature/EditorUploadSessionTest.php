@@ -17,7 +17,7 @@ class EditorUploadSessionTest extends TestCase{
   return [$site,$owner,$writer,$category];
  }
  private function image():UploadedFile{
-  return UploadedFile::fake()->createWithContent('inline.png',base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aNioAAAAASUVORK5CYII='));
+  return UploadedFile::fake()->createWithContent('inline.webp',file_get_contents(public_path('images/lnn-round-logo.webp')));
  }
  public function test_editor_uploads_image_and_preserves_position_caption_and_credit():void{
   [$site,$owner,$writer,$cat]=$this->setupStaff();Storage::fake('local');
@@ -32,7 +32,7 @@ class EditorUploadSessionTest extends TestCase{
   });
   Storage::disk('local')->assertExists($asset->path);
   $this->get($root.'/news/'.$article->slug)->assertOk()->assertSeeInOrder(['Second paragraph.','Inline caption','Third paragraph.'])->assertSee('Photographer');
-  $this->get($root.'/news/'.$article->slug.'/inline-image/'.$asset->id)->assertOk();
+  $this->get($root.'/news/'.$article->slug.'/inline-image/'.$asset->id)->assertStatus(extension_loaded('gd')&&function_exists('imagewebp')?200:503);
   $this->actingAs($writer)->post($root.'/newsroom/articles',array_replace($data,['status'=>'draft','inline_media'=>[['file'=>$this->image(),'after'=>1]]]))->assertForbidden();
  }
  public function test_images_can_be_saved_before_and_between_text_blocks():void{

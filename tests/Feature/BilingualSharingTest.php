@@ -12,7 +12,7 @@ class BilingualSharingTest extends TestCase {
   Storage::fake('local');
   [$cat,$a]=app(CurrentSite::class)->run($site,function()use($owner,$site){
    $cat=Category::firstOrFail();
-   $path='sites/'.$site->id.'/articles/share.jpg';Storage::disk('local')->put($path,'sample');
+   $path='sites/'.$site->id.'/articles/share.jpg';Storage::disk('local')->put($path,file_get_contents(public_path('images/lnn-round-logo.webp')));
    $make=fn($slug,$title)=>Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>$slug,'title'=>$title,'body'=>'नमुना लेख','status'=>'published','published_at'=>now()->subMinute(),'image_path'=>$path]);
    $a=$make('bilingual-approved','स्वीकृत नेपाली शीर्षक');
    $a->outputs()->create(['kind'=>'translation','source_hash'=>$a->sourceHash(),'payload'=>['title'=>'Approved English headline','body'=>'Approved English body.'],'approved_at'=>now()]);
@@ -32,7 +32,7 @@ class BilingualSharingTest extends TestCase {
   $this->get($root.'/en/news/bilingual-pending')->assertNotFound();
   $this->get($root.'/news/bilingual-approved')->assertOk()->assertSee('१ मिनेट पढाइ')->assertSee('class="article-byline-date"',false);
   $this->get($root.'/en/news/bilingual-approved')->assertOk()->assertSee('Approved English body.')->assertSee('1 min read')->assertSee('class="page-scroll-progress"',false)->assertSee('property="og:image"',false)->assertSee('name="twitter:image"',false)->assertSee($root.'/news/bilingual-approved/image',false)->assertSee('data-share-url="'.$root.'/en/news/bilingual-approved"',false)->assertSee('Share on Facebook')->assertSee('Share on WhatsApp')->assertDontSee('Newsroom ↗');
-  $this->get($root.'/news/bilingual-approved/image')->assertOk();
+  $this->get($root.'/news/bilingual-approved/image')->assertStatus(extension_loaded('gd')&&function_exists('imagewebp')?200:503);
   app(CurrentSite::class)->run($site,fn()=>$a->outputs()->where('kind','translation')->firstOrFail()->update(['approved_at'=>null]));
   $this->get($root.'/en')->assertOk()->assertDontSee('Approved English headline');
  }
