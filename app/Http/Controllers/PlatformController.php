@@ -45,7 +45,7 @@ class PlatformController {
     $owner=User::create(['name'=>$d['owner_name'],'email'=>$d['owner_email'],'password'=>Str::random(64),'role'=>'editor']);
     $site->members()->attach($owner->id,['role'=>'owner']);
    }
-   $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id]);
+   $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null]);
    return $org;
   });
   return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Configure DNS and TLS before activation. If an owner was created, they can set their password using the publisher website password reset after activation. AI billing is disabled.');
@@ -59,7 +59,7 @@ class PlatformController {
   return back()->with('notice','Organisation updated.');
  }
  public function addSite(Request $r,Organisation $organisation){
-  $r->merge(['domain'=>strtolower(trim((string)$r->input('domain')))]);
+  $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),Str::slug((string)$r->input('name')))]);
   $d=$r->validate(['name'=>'required|string|max:255','domain'=>$this->domainRules()]);
   DB::transaction(function()use($organisation,$d){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$lic=$org->licence()->with('plan')->lockForUpdate()->firstOrFail();
