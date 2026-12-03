@@ -29,7 +29,7 @@ class ResolveWebsite {
   // OAuth configuration must be complete per provider; never mix a publisher's
   // client ID with another publisher's secret. Environment credentials are founder-only.
   $founder=$site->organisation->slug==='london-nepal-news';
-  foreach($mapping as $key=>$setting){$previous[$setting]=config($setting);$group=str_starts_with($key,'recaptcha')?'recaptcha':explode('_',$key)[0];$hasOverride=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$group.'_')&&!str_ends_with($k,'_callback'));config([$setting=>$hasOverride?($secrets[$key]??null):($founder?$previous[$setting]:null)]);}
+  foreach($mapping as $key=>$setting){$previous[$setting]=config($setting);$group=str_starts_with($key,'recaptcha')?'recaptcha':explode('_',$key)[0];$hasOverride=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$group.'_')&&!str_ends_with($k,'_callback'));config([$setting=>$hasOverride?($secrets[$key]??null):(($founder||($group==='recaptcha'&&\App\Tenancy\PlatformDomains::managed($host)))?$previous[$setting]:null)]);}
   foreach(['google','facebook'] as $provider){$key='services.'.$provider.'.redirect';$previous[$key]=config($key);$override=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$provider.'_')&&!str_ends_with($k,'_callback'));config([$key=>$secrets[$provider.'_callback']??($override?$request->getSchemeAndHttpHost().'/reader/auth/'.$provider.'/callback':($founder?$previous[$key]:null))]);}
   try{
    $response=app(CurrentSite::class)->run($site,fn()=>$next($request));$ms=(int)((microtime(true)-$start)*1000);
