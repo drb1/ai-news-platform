@@ -4,7 +4,7 @@
 <section class="card login"><h1>{{ $token?'Set a new password':'Forgot password?' }}</h1>
 @if(session('recovery_notice'))<p role="status">{{ session('recovery_notice') }}</p>@endif
 @if($errors->any())<p role="alert">{{ $errors->first() }}</p>@endif
-<form method="post" action="{{ route(($platform?'platform.':'').($token?'password.update':'password.email')) }}" class="form-grid">
+<form method="post" action="{{ route(($platform?'platform.':'').($token?'password.update':'password.email'),[],false) }}" class="form-grid">
 @csrf
 <label>Email<input type="email" name="email" value="{{ old('email',request('email')) }}" required autocomplete="email"></label>
 @if($token)
