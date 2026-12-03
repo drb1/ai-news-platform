@@ -73,3 +73,7 @@ Artisan::command('news:vector-sync {--domain=}',function(){abort_unless(app(\App
 
 Artisan::command('news:recover-ai-jobs',function(){ $count=0;foreach(Website::where('active',true)->lazyById(100) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\AiGeneration::expire());$this->info('Marked '.$count.' expired AI jobs as failed; no automatic paid retry.');});
 \Illuminate\Support\Facades\Schedule::command('news:recover-ai-jobs')->everyMinute()->withoutOverlapping();
+
+Artisan::command('platform:verify-domains {--limit=20}',function(){foreach(Website::whereNull('domain_verified_at')->whereNotNull('domain_token')->where('active',false)->limit(max(1,min(100,(int)$this->option('limit'))))->get() as $site)app(\App\Editorial\DomainVerification::class)->verify($site);});
+\Illuminate\Support\Facades\Schedule::command('platform:verify-domains')->hourly()->withoutOverlapping();
+\Illuminate\Support\Facades\Schedule::call(fn()=>\Illuminate\Support\Facades\DB::table('editor_recoveries')->where('updated_at','<',now()->subDays(30))->delete())->daily();

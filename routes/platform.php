@@ -14,6 +14,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::get('/organisations/{organisation}',[PlatformController::class,'organisation'])->name('organisation');
   Route::post('/organisations/{organisation}/rename',[PlatformController::class,'renameOrganisation'])->name('organisation.rename');
   Route::post('/organisations/{organisation}/sites',[PlatformController::class,'addSite'])->name('sites.create');
+  Route::post('/organisations/{organisation}/sites/{website}/verify',[PlatformController::class,'verifySite'])->whereNumber('website')->middleware('throttle:5,1')->name('sites.verify');
   Route::post('/organisations/{organisation}/sites/{website}/status',[PlatformController::class,'siteStatus'])->whereNumber('website')->name('sites.status');
   Route::post('/organisations/{organisation}/licence',[PlatformController::class,'licence'])->name('licence.update');
   Route::get('/plans',[PlatformController::class,'plans'])->name('plans');
@@ -23,4 +24,11 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::get('/orders',[\App\Http\Controllers\PlatformBillingController::class,'index'])->name('orders');
   Route::get('/audit',[PlatformController::class,'audits'])->name('audit');
  });
+});
+
+Route::prefix('platform-admin')->name('platform.')->middleware('throttle:5,1')->group(function(){
+ Route::get('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'form'])->name('password.request');
+ Route::post('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'requestLink'])->name('password.email');
+ Route::get('/reset-password/{token}',[\App\Http\Controllers\PasswordRecoveryController::class,'resetForm'])->name('password.reset');
+ Route::post('/reset-password',[\App\Http\Controllers\PasswordRecoveryController::class,'reset'])->name('password.update');
 });

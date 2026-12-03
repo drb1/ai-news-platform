@@ -83,3 +83,18 @@ Route::prefix('newsroom')->middleware(['auth','editor','throttle:30,1'])->group(
  Route::post('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'save']);
  Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard']);
 });
+
+Route::prefix('')->name('')->middleware('throttle:5,1')->group(function(){
+ Route::get('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'form'])->name('password.request');
+ Route::post('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'requestLink'])->name('password.email');
+ Route::get('/reset-password/{token}',[\App\Http\Controllers\PasswordRecoveryController::class,'resetForm'])->name('password.reset');
+ Route::post('/reset-password',[\App\Http\Controllers\PasswordRecoveryController::class,'reset'])->name('password.update');
+});
+
+Route::post('/newsletter/subscribe',[\App\Http\Controllers\NewsletterController::class,'subscribe'])->middleware('throttle:3,1')->name('newsletter.subscribe');
+Route::get('/newsletter/confirm/{token}',[\App\Http\Controllers\NewsletterController::class,'confirmForm'])->where('token','[a-f0-9]{64}')->name('newsletter.confirm');
+Route::post('/newsletter/confirm/{token}',[\App\Http\Controllers\NewsletterController::class,'confirm'])->where('token','[a-f0-9]{64}')->middleware('throttle:10,1')->name('newsletter.confirm.submit');
+Route::get('/newsletter/unsubscribe/{token}',[\App\Http\Controllers\NewsletterController::class,'unsubscribeForm'])->where('token','[a-f0-9]{64}')->name('newsletter.unsubscribe');
+Route::post('/newsletter/unsubscribe/{token}',[\App\Http\Controllers\NewsletterController::class,'unsubscribe'])->where('token','[a-f0-9]{64}')->middleware('throttle:10,1')->name('newsletter.unsubscribe.submit');
+Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){Route::get('/reader-settings',[\App\Http\Controllers\NewsletterController::class,'index'])->name('publisher.readerSettings');Route::post('/reader-settings',[\App\Http\Controllers\NewsletterController::class,'settings'])->name('publisher.readerSettings.save');});
+Route::get('/robots.txt',function(){ $site=app(\App\Tenancy\CurrentSite::class)->get();$allow=app()->environment('production')&&$site->search_indexing;return response($allow?"User-agent: *\nDisallow: /newsroom/\nDisallow: /platform-admin/\nDisallow: /reader/\nDisallow: /newsletter/\nDisallow: /login\nDisallow: /forgot-password\nDisallow: /reset-password/\nSitemap: ".route('sitemap')."\n":"User-agent: *\nDisallow: /\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);})->name('robots');

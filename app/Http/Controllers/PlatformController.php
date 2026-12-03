@@ -27,7 +27,7 @@ class PlatformController {
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D','unique:websites,domain',Rule::notIn([strtolower((string)config('lnn.platform_host','localhost'))])];
  }
  private function newSite(Organisation $org,string $name,string $domain):Website {
-  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false]);
+  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false,'domain_token'=>bin2hex(random_bytes(24))]);
   app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));
   return $site;
  }
@@ -62,11 +62,13 @@ class PlatformController {
   });
   return back()->with('notice','Website created inactive. Verify the domain before activation.');
  }
+ public function verifySite(Organisation $organisation,int $website){$site=$organisation->websites()->findOrFail($website);$verified=app(\App\Editorial\DomainVerification::class)->verify($site);$this->audit('website.dns_verification',$site,['verified'=>$verified]);return back()->with('notice',$verified?'DNS ownership verified. Configure TLS before activation.':'TXT record not found or not propagated yet.');}
  public function siteStatus(Request $r,Organisation $organisation,int $website){
   $d=$r->validate(['active'=>'required|boolean','verified'=>'required_if:active,1|accepted_if:active,1']);
   DB::transaction(function()use($organisation,$website,$d){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$site=$org->websites()->lockForUpdate()->findOrFail($website);
    if($d['active']&&!$org->licence()->firstOrFail()->isActive())throw ValidationException::withMessages(['active'=>'Activate a valid licence first.']);
+   if($d['active']&&!$site->domain_verified_at)throw ValidationException::withMessages(['active'=>'Verify DNS ownership first.']);
    $site->update(['active'=>(bool)$d['active']]);$this->audit('website.status',$site,['active'=>$site->active,'ownership_attested'=>(bool)$d['active']]);
   });
   return back()->with('notice','Website status updated.');

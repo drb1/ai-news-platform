@@ -29,6 +29,7 @@
             $groups['Community']=[['reader.moderate','Comments','reader.moderate','◫']];
         }
         if($role==='owner'){
+            $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
             $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
             $groups['Administration']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.monitoring','Monitoring','publisher.monitoring','≋']];
             if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Administration'][]=['billing.index','Billing & AI','billing.*','◈'];
