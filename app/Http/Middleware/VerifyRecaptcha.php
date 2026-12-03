@@ -13,7 +13,7 @@ final class VerifyRecaptcha{
    || (in_array('auth',$middleware,true)&&(in_array('editor',$middleware,true)||in_array(RequirePublisherOwner::class,$middleware,true)));
  }
  public function handle(Request $r,Closure $next){
-  if($r->isMethodSafe()||$r->routeIs('billing.webhook','metrics.impression','reader.share','reader.logout','logout','platform.logout','reader.activity','newsletter.confirm.submit','newsletter.unsubscribe.submit')||self::protectedStaffRoute($r))return $next($r);
+  if($r->isMethodSafe()||$r->routeIs('billing.webhook','metrics.impression','reader.share','reader.reaction','reader.logout','logout','platform.logout','reader.activity','newsletter.confirm.submit','newsletter.unsubscribe.submit')||self::protectedStaffRoute($r))return $next($r);
   if(!app()->environment('production')&&!config('reader.captcha_enabled'))return $next($r);
   if(!config('reader.captcha_site_key')||!config('reader.captcha_secret'))abort(503,'Spam protection is not configured.');
   $token=$r->input('_recaptcha');$action=$r->routeIs('reader.comment')?'comment':'form_submit';$valid=false;
