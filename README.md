@@ -158,3 +158,6 @@ Build self-hosted Noto Sans / Noto Sans Devanagari font bundles with npm run bui
 
 ## Validation gate
 The feature branch adds CI for SQLite and PostgreSQL, compiled Blade linting, PHP/JS syntax checks, dependency audits and Chromium desktop/mobile tests. See docs/quality-gate.md. Merge after green checks. Production data and deployment remain unchanged. Generate and commit lockfiles following successful installs.
+
+## Staging UI follow-up
+Build the structured editor with npm install and npm run build. A visible Tiptap engine status and asset cache bust distinguish the actual editor from fallback; saves are blocked if initialization fails. Newsletter signup replaces footer search when enabled in Newsletter & SEO. Google/Facebook callback overrides use the existing encrypted publisher settings and must match the publisher domain/path (HTTPS in production). Latest news cards use natural content height, larger text and responsive widths. Revision restoration normalizes legacy null boolean fields.

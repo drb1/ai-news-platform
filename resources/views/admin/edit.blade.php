@@ -4,7 +4,10 @@
 <div class="section-heading"><div><a class="small-link" href="{{ route('admin.index') }}">← All articles</a><h1>{{ $article->exists?'Edit article':'New article' }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ route($article->sourceLanguage()==='en'?'article.en':'article',$article->slug) }}">View live article ↗</a>@endif</div>
 <div class="editor-grid"><section class="card"><h2>Article details</h2><form id="news-article-form" data-draft-key="{{ app(\App\Tenancy\CurrentSite::class)->id().':'.auth()->id().':'.($article->id??'new') }}" data-draft-revision="{{ $article->revision??0 }}" data-server-draft="{{ route('admin.autosave') }}" data-article-id="{{ $article->id??'' }}" data-upload-url="{{ route('admin.editorUpload') }}" data-cleared-draft="{{ session('cleared_draft','') }}" method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
 <label>Original article language<select name="source_language"><option value="ne" @selected(old('source_language',$article->sourceLanguage())==='ne')>Nepali</option><option value="en" @selected(old('source_language',$article->sourceLanguage())==='en')>English</option></select></label><label>Headline<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field"><div id="draft-recovery" class="notice" hidden><span id="draft-recovery-status"></span> <button type="button" id="restore-draft">Restore draft</button> <button type="button" id="discard-draft">Discard</button></div><small id="draft-save-status" class="muted" role="status"></small>
- <label for="visual-body">News content</label>
+ <div class="structured-editor-heading"><label for="visual-body">News content</label><span id="editor-engine" role="status">Loading Tiptap…</span></div>
+@if(!is_file(public_path('build/news-editor.js')))
+<div class="editor-build-warning" role="alert">The Tiptap bundle is missing. Run <code>npm install &amp;&amp; npm run build</code> in the project directory, then refresh. The article is preserved in the fallback field below.</div>
+@endif
  <div id="visual-toolbar" class="visual-toolbar" hidden>
   <select aria-label="Paragraph style" data-command="formatBlock"><option value="p">Paragraph</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="h4">Heading 4</option><option value="blockquote">Quote</option></select>
   <button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
@@ -32,7 +35,7 @@
  <p id="editor-image-error" role="status"></p><button type="button" id="editor-image-confirm" class="button">Insert image</button>
  </div></dialog>
  @endif
- <small class="muted" id="editor-help">Build the structured editor using npm install and npm run build if the toolbar is unavailable. Plain text editing remains available.</small>
+ <small class="muted" id="editor-help">Structured editor loading. If it does not load, rebuild frontend assets before saving.</small>
 </div>
 @if($canPublish)
 <label>Author / byline<input name="author_name" list="article-authors" maxlength="150" value="{{ old('author_name',$article->author_name??$article->user?->name??auth()->user()->name) }}" placeholder="Select a staff name or type a byline"></label>
@@ -53,5 +56,5 @@
 </div>
 </section>@endforeach
 @endif</aside>@endif</div>@if($article->exists)<section class="card cms-panel"><h2>Editorial activity</h2><a class="button secondary" href="{{ route('admin.revisions',$article) }}">Revision history</a><div class="table-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Status</th><th>Revision</th></tr></thead><tbody>@foreach($events as $event)<tr><td>{{ $event->created_at }}</td><td>{{ $event->actor?->name ?? "Scheduler" }}</td><td>{{ $event->action }}</td><td>{{ $event->from_status }} → {{ $event->to_status }}</td><td>{{ $event->revision }}</td></tr>@endforeach</tbody></table></div></section>@endif
-@if(is_file(public_path('build/news-editor.js')))<script src="/build/news-editor.js" defer></script>@endif<script src="/js/article-draft.js?v=4" defer></script><script src="/js/ai-job-status.js?v=3" defer></script>
+@if(is_file(public_path('build/news-editor.js')))<script src="{{ asset('build/news-editor.js') }}?v={{ filemtime(public_path('build/news-editor.js')) }}" defer></script>@endif<script src="/js/editor-health.js?v=1" defer></script><script src="/js/article-draft.js?v=4" defer></script><script src="/js/ai-job-status.js?v=3" defer></script>
 @endsection

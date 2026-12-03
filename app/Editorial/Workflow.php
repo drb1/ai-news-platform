@@ -4,7 +4,7 @@ use App\Models\{Article,EditorialEvent};
 use Illuminate\Support\Facades\DB;
 class Workflow {
  public function record(Article $a,?string $old,?int $actor,string $action):void{
-  \App\Models\ArticleRevision::firstOrCreate(['article_id'=>$a->id,'revision'=>$a->revision],['user_id'=>$actor,'snapshot'=>$a->only(\App\Models\ArticleRevision::FIELDS)]);
+  \App\Models\ArticleRevision::firstOrCreate(['article_id'=>$a->id,'revision'=>$a->revision],['user_id'=>$actor,'snapshot'=>$a->only(\App\Models\ArticleRevision::FIELDS)+['is_short'=>false,'featured'=>false]]);
   EditorialEvent::create(['article_id'=>$a->id,'user_id'=>$actor,'action'=>$action,'from_status'=>$old,'to_status'=>$a->status,'revision'=>$a->revision]);
  }
  public function publishDue():int{

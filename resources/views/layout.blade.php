@@ -34,7 +34,7 @@
 @if(is_file(public_path('build/typography.css')))
 <link rel="stylesheet" href="/build/typography.css">
 @endif
-<link rel="stylesheet" href="/css/editorial-quality.css?v=1">
+<link rel="stylesheet" href="/css/editorial-quality.css?v=2">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($design->preview())

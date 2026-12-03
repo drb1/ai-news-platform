@@ -13,11 +13,13 @@ final class PublisherSettingsController{
   $access->requireOwner();
   $rules=[];foreach(self::SOCIAL as $key)$rules['social_'.$key]='nullable|url:https|max:500';
   foreach(self::SECRETS as $key){$rules[$key]='nullable|string|max:1024';$rules['clear_'.$key]='nullable|boolean';}
-  $v=Validator::make($r->only(array_keys($rules)),$rules);if($v->fails())return back()->withErrors($v);
+  foreach(['google','facebook'] as $provider)$rules[$provider.'_callback']='nullable|string|max:1024|url:http,https';
+  $v=Validator::make($r->only(array_keys($rules)),$rules);$v->after(function($v)use($r){$site=app(CurrentSite::class)->get();foreach(['google','facebook'] as $provider){$field=$provider.'_callback';if(!$r->filled($field))continue;$u=parse_url($r->input($field));if(!is_array($u)||strtolower($u['host']??'')!==strtolower($site->domain)||($u['path']??'')!=='/reader/auth/'.$provider.'/callback'||isset($u['user'])||isset($u['pass'])||isset($u['query'])||isset($u['fragment'])||(app()->environment('production')&&($u['scheme']??'')!=='https'))$v->errors()->add($field,'Use the exact callback path on this publisher domain (HTTPS in production).');}});if($v->fails())return back()->withErrors($v);
   $d=$v->validated();DB::transaction(function()use($d){
    $site=Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());$secrets=$site->integration_secrets??[];$links=[];
    foreach(self::SOCIAL as $key)if(!empty($d['social_'.$key]))$links[$key]=$d['social_'.$key];
    foreach(self::SECRETS as $key){if(!empty($d['clear_'.$key]))unset($secrets[$key]);elseif(!empty($d[$key]))$secrets[$key]=$d[$key];}
+   foreach(['google','facebook'] as $provider){$key=$provider.'_callback';if(array_key_exists($key,$d)){if(!empty($d[$key]))$secrets[$key]=$d[$key];else unset($secrets[$key]);}}
    $site->update(['social_links'=>$links,'integration_secrets'=>$secrets]);
   });
   return back()->with('notice','Publisher settings saved. Secrets are encrypted.');

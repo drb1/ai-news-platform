@@ -16,7 +16,7 @@
 @if(is_file(public_path('build/typography.css')))
 <link rel="stylesheet" href="/build/typography.css">
 @endif
-<link rel="stylesheet" href="/css/editorial-quality.css?v=1">
+<link rel="stylesheet" href="/css/editorial-quality.css?v=2">
 </head>
 <body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
     @php
