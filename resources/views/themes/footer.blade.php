@@ -19,7 +19,8 @@
             </div>
             <div class="footer-links">
                 <h3>{{ \App\Themes\Edition::say('समाचार','Explore news') }}</h3>
-                @foreach($design->menu($d)->take(8) as $cat)
+                <a href="{{ \App\Themes\Edition::route('shorts') }}">{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>
+                @foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true))->take(8) as $cat)
                     <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>
                 @endforeach
             </div>
