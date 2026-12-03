@@ -21,7 +21,11 @@ class NewsController {
   $article=$this->getPublic($article);$translation=$article->publicTranslation();abort_unless($article->hasEdition($english),404);
   if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->toBase()->increment('views');
   $related=app(\App\Editorial\ReaderRecommendations::class)->choose($article,$english);
-  $comments=\App\Models\ReaderComment::where('article_id',$article->id)->where('status','approved')->whereNull('parent_id')->with(['reader','replies'=>fn($q)=>$q->where('status','approved')->where('article_id',$article->id)->with('reader')->oldest()])->latest()->limit(30)->get();
+  $reader=auth('reader')->user();
+  $all=\App\Models\ReaderComment::where('article_id',$article->id)->where('status','approved')->with('reader')->withCount(['reactions as likes_count'=>fn($q)=>$q->where('reaction','like'),'reactions as dislikes_count'=>fn($q)=>$q->where('reaction','dislike')])->when($reader,fn($q)=>$q->with(['reactions'=>fn($b)=>$b->where('reader_account_id',$reader->id)]))->orderBy('id')->limit(500)->get();
+  $groups=$all->groupBy(fn($c)=>$c->parent_id??0);
+  $tree=function($parent,$depth)use(&$tree,$groups){return ($groups->get($parent)??collect())->map(function($c)use(&$tree,$depth){$c->setRelation('replies',$depth<\App\Models\ReaderComment::MAX_DEPTH?$tree($c->id,$depth+1):collect());return $c;});};
+  $comments=$tree(0,1)->reverse()->values();
   return view('article',compact('article','english','translation','related','comments'));
  }
  public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(Storage::disk('local')->exists($media->path),404);return response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($media->path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);}
