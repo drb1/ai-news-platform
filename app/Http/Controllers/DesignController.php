@@ -20,19 +20,22 @@ class DesignController {
  public function save(Request $r,Access $access,Design $design){
   $access->requireOwner();$site=app(CurrentSite::class)->id();
   $category=Rule::exists('categories','id')->where('website_id',$site);
-  $d=$r->validate(['revision'=>'required|integer|min:0','template'=>['required',Rule::in(array_keys(Design::TEMPLATES))],'name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','accent'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','header'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','logo_id'=>['nullable',Rule::exists('media_assets','id')->where('website_id',$site)],'menu_mode'=>'required|in:all,custom','menu'=>'nullable|array|max:12','menu.*'=>['nullable','integer',$category],'sections'=>'nullable|array|max:8','sections.*.category_id'=>['nullable','integer',$category],'sections.*.layout'=>['required',Rule::in(array_keys(Design::LAYOUTS))],'sections.*.title'=>'nullable|string|max:100','sections.*.title_en'=>'nullable|string|max:100','slots'=>'nullable|array|max:21','slots.*'=>['distinct',Rule::in(Design::SLOTS)],'reader_slots'=>'nullable|array|max:4','reader_slots.*'=>['distinct',Rule::in(Design::READER_SLOTS)],'square_slots'=>'nullable|array|max:2','square_slots.*'=>['distinct',Rule::in(Design::SQUARE_SLOTS)],'category_slots'=>'nullable|array|max:5','category_slots.*'=>['distinct',Rule::in(Design::CATEGORY_SLOTS)],'footer'=>'nullable|string|max:300','show_date'=>'nullable|boolean','hero_youtube_id'=>'nullable|string|regex:/^[A-Za-z0-9_-]{11}$/D']);
+  $d=$r->validate(['revision'=>'required|integer|min:0','template'=>['required',Rule::in(array_keys(Design::TEMPLATES))],'name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','accent'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','header'=>'required|regex:/^#[0-9a-fA-F]{6}$/D','logo_id'=>['nullable',Rule::exists('media_assets','id')->where('website_id',$site)],'logo_upload'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120|dimensions:max_width=4096,max_height=4096','menu_mode'=>'required|in:all,custom','menu'=>'nullable|array|max:12','menu.*'=>['nullable','integer',$category],'sections'=>'nullable|array|max:8','sections.*.category_id'=>['nullable','integer',$category],'sections.*.layout'=>['required',Rule::in(array_keys(Design::LAYOUTS))],'sections.*.title'=>'nullable|string|max:100','sections.*.title_en'=>'nullable|string|max:100','slots'=>'nullable|array|max:21','slots.*'=>['distinct',Rule::in(Design::SLOTS)],'reader_slots'=>'nullable|array|max:4','reader_slots.*'=>['distinct',Rule::in(Design::READER_SLOTS)],'square_slots'=>'nullable|array|max:2','square_slots.*'=>['distinct',Rule::in(Design::SQUARE_SLOTS)],'category_slots'=>'nullable|array|max:5','category_slots.*'=>['distinct',Rule::in(Design::CATEGORY_SLOTS)],'footer'=>'nullable|string|max:300','show_date'=>'nullable|boolean','hero_youtube_id'=>'nullable|string|regex:/^[A-Za-z0-9_-]{11}$/D']);
   $revision=(int)$d['revision'];unset($d['revision']);
   $d['menu']=array_values(array_unique(array_map('intval',array_filter($d['menu']??[]))));
   $d['sections']=array_values(array_map(fn($s)=>['category_id'=>(int)$s['category_id'],'layout'=>$s['layout'],'title'=>$s['title']??'','title_en'=>$s['title_en']??''],array_filter($d['sections']??[],fn($s)=>!empty($s['category_id']))));
   $d['hero_youtube_id']=$d['hero_youtube_id']??null;
   $d['slots']=array_values($d['slots']??[]);$d['category_slots']=array_values($d['category_slots']??[]);$d['reader_slots']=array_values($d['reader_slots']??[]);$d['square_slots']=array_values($d['square_slots']??[]);$d['show_date']=$r->boolean('show_date');$d['logo_id']=isset($d['logo_id'])?(int)$d['logo_id']:null;
   foreach(['footer','tagline'] as $k)$d[$k]=$d[$k]??'';
-  DB::transaction(function()use($site,$revision,$d,$design){
+  $upload=$r->file('logo_upload');unset($d['logo_upload']);$path=null;
+  if($upload){$path=$upload->store('sites/'.$site.'/library','local');abort_unless($path,500,'Logo upload failed.');}
+  try{DB::transaction(function()use($site,$revision,$d,$design,$path,$r){
    Website::lockForUpdate()->findOrFail($site);$row=WebsiteDesign::lockForUpdate()->first();
    abort_if(($row?->revision??0)!==$revision,409,'Design changed; reload before saving.');
+   if($path){$asset=MediaAsset::create(['user_id'=>$r->user()->id,'name'=>'Website logo','path'=>$path,'alt_text'=>$d['name']]);$d['logo_id']=$asset->id;}
    if(!$row)WebsiteDesign::create(['draft'=>$d,'published'=>$design->defaults(),'revision'=>1]);
    else $row->update(['draft'=>$d,'revision'=>$revision+1]);
-  },3);
+  },3);}catch(\Throwable $e){if($path)Storage::disk('local')->delete($path);throw $e;}
   return back()->with('notice','Draft saved. Public settings are unchanged.');
  }
  public function publish(Request $r,Access $access){return $this->transition($r,$access,true);}
