@@ -39,7 +39,8 @@ class VisualNewsroomTest extends TestCase {
   });
   $this->app->instance('env','local');config(['lnn.demo_ai_enabled'=>true,'lnn.openai_key'=>'fake']);
   $this->mock(NewsAi::class,fn($mock)=>$mock->shouldReceive('generate')->once()->andReturn(['title'=>'Sample','body'=>'Sample article']));
-  $this->actingAs($owner)->post('http://'.$site->domain.'/newsroom/articles/'.$article->id.'/ai/translation')->assertRedirect();
+  $token=\Illuminate\Support\Str::random(40);
+  $this->actingAs($owner)->withSession(['_token'=>$token])->post('http://'.$site->domain.'/newsroom/articles/'.$article->id.'/ai/translation',['_token'=>$token])->assertRedirect();
   $usage=\App\Models\AiUsage::withoutGlobalScopes()->where('website_id',$site->id)->where('article_id',$article->id)->where('kind','translation')->firstOrFail();(new \App\Jobs\GenerateNewsAi($site->id,$usage->id))->handle();$this->assertDatabaseHas('ai_outputs',['article_id'=>$article->id,'kind'=>'translation']);
  }
 }
