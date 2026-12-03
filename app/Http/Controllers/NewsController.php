@@ -15,11 +15,11 @@ class NewsController {
   return view('home',['articles'=>$query->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
  }
  public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);return view('home',['articles'=>$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
- public function shorts(){return view('shorts',['shorts'=>Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->paginate(24)]);}
+ public function shorts(){return view('shorts',['shorts'=>Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id')->paginate(24)]);}
  public function show(Article $article){return $this->detail($article,false);}
  public function english(Article $article){return $this->detail($article,true);}
  private function detail(Article $article,bool $english){
-  $article=$this->getPublic($article);if($article->isShortFormat())return redirect(route($english?'shorts.en':'shorts').'#short-'.$article->id);$translation=$article->publicTranslation();abort_unless($article->hasEdition($english),404);
+  $article=$this->getPublic($article);if($article->isShortFormat()){$before=Article::visible()->shorts()->where(fn($q)=>$q->where('published_at','>',$article->published_at)->orWhere(fn($b)=>$b->where('published_at',$article->published_at)->where('id','>',$article->id)))->count();return redirect(route($english?'shorts.en':'shorts',['page'=>intdiv($before,24)+1]).'#short-'.$article->id);}$translation=$article->publicTranslation();abort_unless($article->hasEdition($english),404);
   if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->toBase()->increment('views');
   $related=app(\App\Editorial\ReaderRecommendations::class)->choose($article,$english);
   $reader=auth('reader')->user();
