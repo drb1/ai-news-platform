@@ -58,7 +58,7 @@
             <div class="wrap lead-masthead">
                 <div class="masthead-start"><button class="mobile-menu-toggle" type="button" aria-controls="lead-drawer" aria-expanded="false" aria-label="Open menu" hidden><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="masthead-date">
                     @if($d['show_date'])
-                        <time datetime="{{ now()->setTimezone('Europe/London')->toDateString() }}">{{ \App\Themes\Edition::date(now(),true) }}</time>
+                        <time datetime="{{ now()->setTimezone(\App\Themes\Edition::timezone())->toDateString() }}">{{ \App\Themes\Edition::date(now(),true) }}</time>
                     @endif
                 </div></div>
                 <a class="center-brand" href="{{ \App\Themes\Edition::route('home') }}" aria-label="{{ $d['name'] }} home">
