@@ -8,7 +8,9 @@
     $readingLabel=$english?$readingMinutes.' min read':strtr((string)$readingMinutes,array_combine(str_split('0123456789'),['०','१','२','३','४','५','६','७','८','९'])).' मिनेट पढाइ';
     $summary=$article->approved('summary');
     $summaryPoints=$original?($summary?->payload['points']??[]):($translation?->payload['summary_points']??[]);
-    $audio=$article->hasEdition(false)?$article->approved('audio'):null;
+    $audioKind=$english?'audio_en':'audio';
+    $audio=$article->approved($audioKind);
+    if($audio&&!\App\Editorial\Narration::matches($article,$audioKind,$audio->payload))$audio=null;
     $shareUrl=route($english?'article.en':'article',$article->slug);
     $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
     $editionImage=$article->editionImage($english);$editionCredit=$article->editionCredit($english);
@@ -77,12 +79,12 @@
 
 @if($audio)
     <div class="article-tools">
-        <span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>
+        <span class="audio-label">{{ $english?'Listen to this article':'समाचार सुन्नुहोस्' }}</span>
     </div>
     <div class="audio-box">
-        <span class="eyebrow">AI AUDIO • नेपाली</span>
-        <audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio>
-        <small>AI-generated narration reviewed by the newsroom.</small>
+        <span class="eyebrow">{{ $english?'AI AUDIO • ENGLISH':'एआई अडियो • नेपाली' }}</span>
+        <audio controls preload="none" src="{{ route('article.audio',['article'=>$article->slug,'edition'=>$english?'en':'ne']) }}">Audio is not supported by your browser.</audio>
+        <small>{{ $english?'AI-generated narration reviewed by the newsroom.':'सम्पादकीय समीक्षा गरिएको एआई आवाज।' }}</small>
     </div>
 @endif
 
