@@ -19,5 +19,5 @@
 <p>{{ \App\Themes\Edition::say('अहिलेसम्म प्रतिक्रिया छैन।','No approved comments yet.') }}</p>
 @endforelse
 @guest('reader')@include('themes.reader-modal')@endguest
-<script src="/js/comment-discussion.js?v=1" defer></script>
+<script src="/js/comment-discussion.js?v=2" defer></script>
 </section>
