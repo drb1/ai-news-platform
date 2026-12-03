@@ -35,11 +35,12 @@ final class PlatformOwnerController {
    $user=User::lockForUpdate()->findOrFail($member->id);
    abort_if($user->role==='platform_admin',403);
    if(DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('website_members.user_id',$user->id)->where('websites.organisation_id','!=',$organisation->id)->exists())throw ValidationException::withMessages(['owner_email'=>'This identity is shared with another publisher; account details cannot be changed here.']);
+   if(User::whereRaw('LOWER(email) = ?',[$d['owner_email']])->where('id','!=',$user->id)->exists())throw ValidationException::withMessages(['owner_email'=>'This email address is already in use.']);
    $changed=$user->email!==$d['owner_email'];
    if($changed){
     // Invalidate old-email tokens before changing the identity. Do not allow the previous mailbox/password to retain access.
     $accounts->revoke($user);
-    $user->forceFill(['email'=>$d['owner_email'],'password'=>Str::random(64),'password_setup_pending'=>true,'must_change_password'=>false,'email_verified_at'=>null]);
+    $user->forceFill(['email'=>$d['owner_email'],'password'=>Str::random(64),'password_setup_pending'=>true,'must_change_password'=>false]);
    }
    $user->name=$d['owner_name'];$user->save();
    $accounts->audit($changed?'owner.email_changed':'owner.name_changed',$site,$user);
