@@ -87,7 +87,7 @@ class NewsroomController {
  }
  public function aiJobs(Request $r,Article $article){
   $this->access()->requirePublisher();
-  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:11','ids.*'=>'integer|min:1']);
+  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:12','ids.*'=>'integer|min:1']);
   if(!hash_equals($article->sourceHash(),$d['source']))return response()->json(['changed'=>true],409);
   $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$d['source'])->whereIn('id',$d['ids'])->get();
   $outputs=$article->outputs()->where('source_hash',$d['source'])->get()->keyBy('kind');
