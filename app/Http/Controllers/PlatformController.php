@@ -1,13 +1,15 @@
 <?php
 namespace App\Http\Controllers;
 use App\Models\{Organisation,Website,Licence,Plan,PlanPrice,PlatformAudit,Category};
-use App\Tenancy\CurrentSite;
+use App\Tenancy\{CurrentSite,PlatformDomains};
+use App\Models\User;
+use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Auth};
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 class PlatformController {
- private const FEATURES=['cms','ai.editor','ai.summary','ai.translation','ai.audio'];
+ private const FEATURES=['cms','ai.editor','ai.summary','ai.translation','ai.audio','ai.categorise','ai.seo','ai.duplicate','ai.factcheck','ai.social','ai.embedding','ai.moderation'];
  private function audit(string $action,$model,array $details=[]):void{
   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>class_basename($model),'subject_id'=>$model->id,'details'=>$details]);
  }
@@ -24,25 +26,29 @@ class PlatformController {
   return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'q'=>$q]);
  }
  private function domainRules():array{
-  return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D','unique:websites,domain',Rule::notIn([strtolower((string)config('lnn.platform_host','localhost'))])];
+  return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D','unique:websites,domain',Rule::notIn(PlatformDomains::reservedHosts())];
  }
  private function newSite(Organisation $org,string $name,string $domain):Website {
-  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false,'domain_token'=>bin2hex(random_bytes(24))]);
+  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false,'domain_token'=>bin2hex(random_bytes(24)),'domain_verified_at'=>PlatformDomains::managed($domain)?now():null]);
   app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));
   return $site;
  }
  public function createOrganisation(Request $r){
-  $r->merge(['domain'=>strtolower(trim((string)$r->input('domain')))]);
-  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today']);
+  $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
+  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today','owner_name'=>'nullable|required_with:owner_email|string|max:255','owner_email'=>'nullable|email|max:254|unique:users,email']);
   $org=DB::transaction(function()use($d){
    $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
    $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>'disabled']);
    $site=$this->newSite($org,$d['name'],$d['domain']);
+   if(!empty($d['owner_email'])){
+    $owner=User::create(['name'=>$d['owner_name'],'email'=>$d['owner_email'],'password'=>Str::random(64),'role'=>'editor']);
+    $site->members()->attach($owner->id,['role'=>'owner']);
+   }
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id]);
    return $org;
   });
-  return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Verify domain ownership before enabling its website. AI billing is disabled.');
+  return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Configure DNS and TLS before activation. If an owner was created, they can set their password using the publisher website password reset after activation. AI billing is disabled.');
  }
  public function organisation(Organisation $organisation){
   return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites']),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
