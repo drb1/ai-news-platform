@@ -22,6 +22,10 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=2">
+@if(request()->routeIs('publisher.password.*'))
+<script src="/js/reader-theme.js?v=2"></script>
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1">
+@endif
 <style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
 </head>
 <body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
