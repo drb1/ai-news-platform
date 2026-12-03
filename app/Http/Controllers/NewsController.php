@@ -7,14 +7,14 @@ class NewsController {
  public function search(\Illuminate\Http\Request $r){
   $d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);$en=Edition::english();
   $ids=app(\App\Services\SemanticNews::class)->search($q,$en);
-  $query=Article::visible()->forEdition($en)->with(['category','user'])->where(function($a)use($q,$en,$ids){
+  $query=Article::visible()->newsOnly()->forEdition($en)->with(['category','user'])->where(function($a)use($q,$en,$ids){
    $language=$en?'en':'ne';$a->where(fn($b)=>$b->where('source_language',$language)->where('title','like','%'.$q.'%'))->orWhere(fn($b)=>$b->where('source_language','<>',$language)->whereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash')->where('payload->title','like','%'.$q.'%')))->orWhere(fn($b)=>$b->where('source_language','<>',$language)->where('retained_translation->payload->title','like','%'.$q.'%'));
    if($ids)$a->orWhereIn('articles.id',$ids);
   });
   if($ids){$case='CASE articles.id ';foreach($ids as $i=>$id)$case.='WHEN '.(int)$id.' THEN '.(int)$i.' ';$query->orderByRaw($case.'ELSE 1001 END');}
   return view('home',['articles'=>$query->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
  }
- public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);return view('home',['articles'=>$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
+ public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);if(in_array($category->slug,['shorts','demo-shorts'],true))return redirect(Edition::route('shorts'));return view('home',['articles'=>$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
  public function shorts(){return view('shorts',['shorts'=>Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id')->paginate(24)]);}
  public function show(Article $article){return $this->detail($article,false);}
  public function english(Article $article){return $this->detail($article,true);}
