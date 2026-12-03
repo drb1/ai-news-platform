@@ -18,7 +18,9 @@ class AppServiceProvider extends ServiceProvider {
    $seconds=max(1,(int)($headers['Retry-After']??60));
    $message=$r->input('edition')==='en'?'Too many requests. Please try again in '.$seconds.' seconds.':'धेरै अनुरोध भए। कृपया '.$seconds.' सेकेन्डपछि फेरि प्रयास गर्नुहोस्।';
    if($r->expectsJson())return response()->json(['message'=>$message,'retry_after'=>$seconds],429,$headers);
-   return redirect()->back()->withInput($r->only(['body','parent_id','edition']))->with('reader_rate_notice',$message)->withHeaders($headers);
+   $input=array_filter($r->only(['body','parent_id','edition']),fn($v)=>is_string($v)||is_int($v));
+   if(isset($input['body']))$input['body']=mb_substr((string)$input['body'],0,1500);
+   return redirect()->back()->withInput($input)->with('reader_rate_notice',$message)->withHeaders($headers);
   };
   RateLimiter::for('reader-comments',fn(Request $r)=>Limit::perMinute(12)->by($key($r))->response($response));
   RateLimiter::for('reader-reactions',fn(Request $r)=>Limit::perMinute(60)->by($key($r))->response($response));
