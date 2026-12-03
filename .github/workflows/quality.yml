@@ -1,0 +1,106 @@
+name: Quality gate
+on:
+  push:
+    branches: [staging, main, "phase-7*"]
+  pull_request:
+    branches: [staging, main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pgsql]
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: news_test
+          POSTGRES_USER: news_test
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U news_test -d news_test"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+    env:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      APP_KEY: "base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      APP_URL: http://127.0.0.1:8000
+      PLATFORM_ADMIN_HOST: localhost
+      DB_CONNECTION: ${{ matrix.database }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: news_test
+      DB_PASSWORD: ci-only-password
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: database
+      MAIL_MAILER: array
+      RECAPTCHA_ENABLED: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          extensions: mbstring, dom, gd, pdo_sqlite, pdo_pgsql, curl, pcntl
+          coverage: none
+          tools: composer:v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: |
+          composer validate --no-check-publish
+          composer install --prefer-dist --no-interaction
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+          npm run build
+      - name: Configure disposable database
+        run: |
+          if [ "$DB_CONNECTION" = sqlite ]; then
+            touch database/ci.sqlite
+            echo "DB_DATABASE=$PWD/database/ci.sqlite" >> "$GITHUB_ENV"
+          else
+            echo "DB_DATABASE=news_test" >> "$GITHUB_ENV"
+          fi
+      - name: PHP and Blade syntax
+        run: |
+          find app config database/migrations database/seeders routes tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php artisan view:cache
+          find storage/framework/views -name '*.php' -print0 | xargs -0 -n1 php -l
+          php artisan view:clear
+          find public/js -name '*.js' -print0 | xargs -0 -n1 node --check
+          php artisan route:list
+      - name: Fresh migration and feature tests
+        run: |
+          php artisan migrate:fresh --force
+          php artisan migrate:status
+          vendor/bin/phpunit
+      - name: Security dependency checks
+        run: |
+          composer audit
+          npm audit --audit-level=high
+      - name: pgvector schema smoke
+        if: matrix.database == 'pgsql'
+        run: php artisan news:vector-setup
+      - name: Browser smoke tests
+        if: matrix.database == 'sqlite'
+        env:
+          SESSION_DRIVER: database
+          CACHE_STORE: file
+        run: |
+          php artisan migrate:fresh --seed --force
+          php tests/Browser/seed.php
+          npx playwright install --with-deps chromium
+          npm run test:browser
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: diagnostics-${{ matrix.database }}
+          path: |
+            storage/logs
+            playwright-report
+            test-results
+          if-no-files-found: ignore

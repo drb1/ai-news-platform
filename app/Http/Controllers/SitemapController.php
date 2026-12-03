@@ -23,7 +23,7 @@ class SitemapController{
  public function news(){
   $xml='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">';$name=$this->esc(app(Design::class)->current()['name']);
   foreach($this->query()->where('published_at','>=',now()->subDays(2))->latest('published_at')->with(['outputs'=>fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')])->limit(500)->get() as $a){
-   foreach([false,true] as $en){if(!$a->hasEdition($en))continue;$xml.='<url><loc>'.$this->esc(route($en?'article.en':'article',$a->slug)).'</loc><news:news><news:publication><news:name>'.$name.'</news:name><news:language>'.($en?'en':'ne').'</news:language></news:publication><news:publication_date>'.$a->published_at->toAtomString().'</news:publication_date><news:title>'.$this->esc($a->editionTitle($en)).'</news:title></news:news></url>';}
+   foreach([false,true] as $en){if(!$a->hasEdition($en)||$a->retainedEdition($en))continue;$xml.='<url><loc>'.$this->esc(route($en?'article.en':'article',$a->slug)).'</loc><news:news><news:publication><news:name>'.$name.'</news:name><news:language>'.($en?'en':'ne').'</news:language></news:publication><news:publication_date>'.$a->published_at->toAtomString().'</news:publication_date><news:title>'.$this->esc($a->editionTitle($en)).'</news:title></news:news></url>';}
   }
   return $this->xml($xml.'</urlset>');
  }

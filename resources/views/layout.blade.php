@@ -16,7 +16,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>@yield('title',$d['name'])</title>
     <meta name="description" content="@yield('description',$d['tagline']?:$d['name'])">
-    @if($design->preview() || $demo)
+    @if($design->preview() || $demo || !app(\App\Tenancy\CurrentSite::class)->get()->search_indexing || !app()->environment('production'))
         <meta name="robots" content="noindex,nofollow">
     @endif
     @if($logoUrl)
@@ -31,6 +31,10 @@
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
 <script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=2"><link rel="stylesheet" href="/css/reader-community.css?v=8">@include('themes.captcha')
 @include('themes.session-activity')
+@if(is_file(public_path('build/typography.css')))
+<link rel="stylesheet" href="/build/typography.css">
+@endif
+<link rel="stylesheet" href="/css/editorial-quality.css?v=1">
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($design->preview())
@@ -114,5 +118,5 @@
     <script src="/js/hero-player.js?v=1" defer></script>
     <script src="/js/shorts-player.js?v=1" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
-<script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script></body>
+<script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/media-quality.js?v=1" defer></script></body>
 </html>

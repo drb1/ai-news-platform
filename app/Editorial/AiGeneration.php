@@ -26,7 +26,7 @@ final class AiGeneration{
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
    if($kind==='audio'&&!$a->hasEdition(false))throw ValidationException::withMessages(['ai'=>'Approve the Nepali translation before generating Nepali audio.']);
    $existing=$a->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->first();
-   $replaceLegacy=$replaceLegacy&&$kind==='translation'&&$existing&&!isset($existing->payload['body_html']);
+   $replaceLegacy=$replaceLegacy&&$kind==='translation'&&$existing&&!isset($existing->payload['body_html'])&&!$existing->pending_payload;
    if($existing&&!$replaceLegacy)return 'Already generated. Review the existing result.';
    // Expire abandoned jobs without automatically retrying a potentially billed request.
    self::expire();

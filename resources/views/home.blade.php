@@ -6,6 +6,11 @@
     request()->attributes->set('demo.has_articles',\App\Editorial\DemoNews::allowed() && \App\Models\Article::visible()->where('is_demo',true)->exists());
 @endphp
 @section('title',($search??'')!==''?\App\Themes\Edition::say('खोजी | ','Search | ').$d['name']:($category?\App\Themes\Edition::category($category).' | '.$d['name']:$d['name']))
+@section('meta')
+@if($category)
+@include('themes.breadcrumbs-json',['crumbs'=>[['name'=>$en?'Home':'गृहपृष्ठ','url'=>route($en?'home.en':'home')],['name'=>\App\Themes\Edition::category($category),'url'=>route($en?'category.en':'category',$category->slug)]]])
+@endif
+@endsection
 @section('content')
 @if($category || ($search??'')!=='' || $articles->currentPage()>1)
     @include('themes.category-list',['shortsListing'=>$category && collect($d['sections'])->contains(fn($section)=>(int)$section['category_id']===(int)$category->id && $section['layout']==='shorts')])
@@ -84,7 +89,7 @@
             </div>
         @endif
     @else
-        <div class="empty"><span class="eyebrow">{{ $d['name'] }}</span><h2>{{ \App\Themes\Edition::say('समाचार चाँडै प्रकाशित हुनेछन्','English news coming soon') }}</h2><p>{{ \App\Themes\Edition::say('हाल प्रकाशित समाचार छैनन्।','Only approved English translations appear here. Check the Nepali edition for more news.') }}</p></div>
+        <div class="empty reader-empty"><span class="eyebrow">{{ $d['name'] }}</span><h2>{{ \App\Themes\Edition::say('समाचार चाँडै प्रकाशित हुनेछन्','English news coming soon') }}</h2><p>{{ \App\Themes\Edition::say('हाल प्रकाशित समाचार छैनन्।','English stories will appear here when published or approved. Explore the Nepali edition for more news.') }}</p></div>
     @endif
     @include('themes.most-read')
     @include('advertisement',['placement'=>'home_bottom'])

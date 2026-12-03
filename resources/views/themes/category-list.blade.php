@@ -10,7 +10,7 @@
         $split=$items->count()>3?min($items->count(),(int)ceil($items->count()/6)*3):$items->count();
     @endphp
     @if($items->isEmpty())
-        <div class="empty"><h2>{{ \App\Themes\Edition::say('समाचार भेटिएन','No stories found') }}</h2><p>{{ \App\Themes\Edition::say('प्रकाशित समाचार भेटिएन।','No approved English stories found.') }}</p></div>
+        <div class="empty reader-empty"><h2>{{ \App\Themes\Edition::say('समाचार भेटिएन','No stories found') }}</h2><p>{{ \App\Themes\Edition::say('प्रकाशित समाचार भेटिएन।','No stories match your selection. Try another search or browse the latest news.') }}</p><a class="button secondary" href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Browse latest news') }}</a></div>
     @else
         <div class="category-card-grid">
             @foreach($items->take($split) as $item)
