@@ -20,13 +20,13 @@ final class AiGeneration{
   if($article->is_demo&&(!DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw ValidationException::withMessages(['ai'=>'Demo AI is disabled.']);
   $lic=app(Entitlements::class)->requireAi($kind);
   $site=app(CurrentSite::class)->id();
-  if($lic->ai_mode==='platform'&&!config('lnn.openai_key')&&$kind!=='audio')throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
+  if($lic->ai_mode==='platform'&&!config('lnn.openai_key')&&!Narration::isAudio($kind))throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
   return DB::transaction(function()use($article,$kind,$lic,$site,$replaceLegacy){
    Website::lockForUpdate()->findOrFail($site);
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
-   if($kind==='audio'&&!$a->hasEdition(false))throw ValidationException::withMessages(['ai'=>'Approve the Nepali translation before generating Nepali audio.']);
+   if(Narration::isAudio($kind)){if(!Narration::available($a,Narration::english($kind)))throw ValidationException::withMessages(['ai'=>'Approve the current translation before generating this narration.']);[$title,$body]=Narration::text($a,Narration::english($kind));if(mb_strlen($title.$body)>8000)throw ValidationException::withMessages(['ai'=>'Narration supports up to 8,000 characters per edition.']);}
    $existing=$a->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->first();
-   $replaceLegacy=$replaceLegacy&&$kind==='translation'&&$existing&&!isset($existing->payload['body_html'])&&!$existing->pending_payload;
+   $replaceLegacy=$replaceLegacy&&$existing&&(Narration::isAudio($kind)||($kind==='translation'&&!isset($existing->payload['body_html'])&&!$existing->pending_payload));
    if($existing&&!$replaceLegacy)return 'Already generated. Review the existing result.';
    // Expire abandoned jobs without automatically retrying a potentially billed request.
    self::expire();
