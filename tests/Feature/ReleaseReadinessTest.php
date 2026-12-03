@@ -14,6 +14,7 @@ final class ReleaseReadinessTest extends TestCase{
   \Illuminate\Support\Facades\Http::fake(['https://www.google.com/recaptcha/api/siteverify'=>\Illuminate\Support\Facades\Http::response(['success'=>true,'action'=>'form_submit','hostname'=>'localhost','score'=>0.9])]);
   $u=User::create(['name'=>'Operator','email'=>'release-mfa@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
   $base='http://localhost/platform-admin';
+  $this->get($base.'/login')->assertOk()->assertSee('name="recaptcha-site-key" content="test-site"',false)->assertSee('/js/form-captcha.js?v=2',false)->assertDontSee("@include('themes.captcha')",false);
   $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456','_recaptcha'=>'test-token'])->assertRedirect($base.'/mfa');
   $this->get($base)->assertRedirect($base.'/mfa');
   $this->get($base.'/mfa')->assertOk()->assertSee('Setup key:')->assertDontSee('recaptcha-site-key',false)->assertDontSee('form-captcha.js',false);
