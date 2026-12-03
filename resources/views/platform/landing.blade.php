@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ config('lnn.platform_name') }} — News publishing platform</title><meta name="description" content="A multi-tenant editorial publishing platform with AI-assisted workflows and independent publisher websites."><link rel="stylesheet" href="/css/platform-landing.css"></head>
+<body><header><strong>{{ config('lnn.platform_name') }}</strong><a href="#features">Platform features</a></header>
+<main><section class="hero"><p class="eyebrow">Independent journalism. Shared technology.</p><h1>Build and manage your own news website.</h1><p>Publish in multiple languages, manage editorial teams and use AI-assisted tools while retaining control of your brand and content.</p><a class="button" href="#features">Explore the platform</a></section>
+<section id="features"><h2>Built for independent publishers</h2><div class="features">
+@foreach([['Your own website','Custom domain, individual branding and configurable editorial layouts.'],['Editorial newsroom','Article editing, revision history, media library and scheduled publishing.'],['AI-assisted publishing','Reviewable translation, summaries and editorial assistance, according to your plan.'],['Team management','Publisher-specific newsroom access, roles and permissions.'],['Reader engagement','Newsletter, reader accounts, comments and SEO tools.'],['Flexible licensing','Subscription and lifetime licensing managed by the platform operator.']] as [$title,$description])
+<article><h3>{{ $title }}</h3><p>{{ $description }}</p></article>
+@endforeach
+</div></section><section class="next"><h2>Publisher onboarding</h2><p>New publisher accounts and domains are provisioned by the platform operator. If you already have a publisher account, sign in on your own website.</p></section></main><footer>{{ config('lnn.platform_name') }}</footer></body></html>
