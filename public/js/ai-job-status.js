@@ -54,7 +54,7 @@
     if(kind==='thumbnail'&&d.image_url){let img=document.getElementById('current-featured-image');if(!img){img=document.createElement('img');img.id='current-featured-image';img.className='editor-image';img.alt='Current featured image';field('image').closest('label').after(img)}img.src=d.image_url;}
    }
    render(p,d.html);badge(p,d.generated,d.approved);say(d.notice);started=Date.now();failures=0;
-   if(kind==='translation'){say(d.notice+' Audio eligibility may change after translation approval; save or reopen before generating audio if its control is unavailable.');}
+   for(const related of d.related||[]){const target=panels.find(x=>x.dataset.aiKind===related.kind);if(target){render(target,related.html);badge(target,related.generated,related.approved)}}
   }catch(err){say(err.message||'Unable to complete AI action.');}
   finally{busy=false;buttons.forEach(b=>b.disabled=false);schedule(1000)}
  });
