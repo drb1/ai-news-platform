@@ -7,6 +7,7 @@
 <p class="notice" role="alert">{{ $errors->first() }}</p>
 @endif
 @if(auth('reader')->check())
+<p>{{ \App\Themes\Edition::say('लगइन भएको खाता:','Signed in as:') }} <strong>{{ auth('reader')->user()->name }}</strong></p><form method="post" action="{{ route('reader.logout',[],false) }}">@csrf<input type="hidden" name="return" value="{{ request()->getPathInfo() }}"><button class="button secondary">{{ \App\Themes\Edition::say('लगआउट','Sign out') }}</button></form>
 <form method="post" action="{{ route('reader.comment',$article) }}" data-captcha-action="comment" class="comment-form">@csrf
 <label>{{ \App\Themes\Edition::say('प्रतिक्रिया लेख्नुहोस्','Write a comment') }}<textarea name="body" required maxlength="1500" rows="4"></textarea></label>
 <button class="button">{{ \App\Themes\Edition::say('पठाउनुहोस्','Post comment') }}</button>
