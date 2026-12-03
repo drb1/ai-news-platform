@@ -3,6 +3,7 @@ namespace App\Http\Controllers;
 use App\Models\{Organisation,Website,Licence,Plan,PlanPrice,PlatformAudit,Category};
 use App\Tenancy\{CurrentSite,PlatformDomains};
 use App\Models\User;
+use App\Editorial\OwnerAccounts;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Auth};
@@ -35,23 +36,20 @@ class PlatformController {
  }
  public function createOrganisation(Request $r){
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
-  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today','owner_name'=>'nullable|required_with:owner_email|string|max:255','owner_email'=>'nullable|email|max:254|unique:users,email']);
+  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules()]);
   $org=DB::transaction(function()use($d){
    $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
    $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>'disabled']);
    $site=$this->newSite($org,$d['name'],$d['domain']);
-   if(!empty($d['owner_email'])){
-    $owner=User::create(['name'=>$d['owner_name'],'email'=>$d['owner_email'],'password'=>Str::random(64),'role'=>'editor']);
-    $site->members()->attach($owner->id,['role'=>'owner']);
-   }
+   if(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null]);
    return $org;
   });
-  return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Configure DNS and TLS before activation. If an owner was created, they can set their password using the publisher website password reset after activation. AI billing is disabled.');
+  return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI billing is disabled.');
  }
  public function organisation(Organisation $organisation){
-  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites']),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members']),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
  }
  public function renameOrganisation(Request $r,Organisation $organisation){
   $d=$r->validate(['name'=>'required|string|max:255']);
@@ -77,7 +75,9 @@ class PlatformController {
    if($d['active']&&!$site->domain_verified_at)throw ValidationException::withMessages(['active'=>'Verify DNS ownership first.']);
    $site->update(['active'=>(bool)$d['active']]);$this->audit('website.status',$site,['active'=>$site->active,'ownership_attested'=>(bool)$d['active']]);
   });
-  return back()->with('notice','Website status updated.');
+  $notice='Website status updated.';
+  if($d['active']){$site=$organisation->websites()->findOrFail($website);foreach($site->members()->wherePivot('role','owner')->where('password_setup_pending',true)->get() as $owner){$accounts=app(OwnerAccounts::class);$sent=$accounts->sendSetup($site,$owner);$accounts->audit($sent?'owner.setup_email_sent':'owner.setup_email_unavailable',$site,$owner);$notice.=$sent?' Owner setup email sent.':' Owner setup email pending; configure SMTP and resend from owner management.';}}
+  return back()->with('notice',$notice);
  }
  public function licence(Request $r,Organisation $organisation){
   $lic=$organisation->licence()->firstOrFail();
