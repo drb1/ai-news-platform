@@ -49,6 +49,7 @@ class IndependentPlatformTest extends TestCase {
   }
   $this->get('https://'.$a->domain.'/news/same-slug')->assertOk()->assertSee('Alpha exclusive')->assertDontSee('Beta exclusive');
   $this->get('https://'.$b->domain.'/news/same-slug')->assertOk()->assertSee('Beta exclusive')->assertDontSee('Alpha exclusive');
+  $ownerA->forceFill(['password_setup_pending'=>false])->save(); // Simulate completed email setup for isolation assertions.
   $this->actingAs($ownerA,'web')->get('https://'.$b->domain.'/newsroom')->assertForbidden();
   $this->get('https://'.$a->domain.'/newsroom')->assertOk();
  }
