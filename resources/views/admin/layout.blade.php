@@ -1,1 +1,107 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>@yield('title','Newsroom') | {{ app(\App\Tenancy\CurrentSite::class)->get()->name }}</title><link rel="stylesheet" href="{{ asset('css/news.css') }}"></head><body class="admin-body"><header class="admin-header"><div class="wrap admin-nav"><a class="brand" href="{{ route('admin.index') }}"><span class="brand-mark">{{ strtoupper(substr(app(\App\Tenancy\CurrentSite::class)->get()->name,0,1)) }}</span><b>NEWSROOM</b></a><div class="admin-links"><a href="{{ route('admin.index') }}">Articles</a><a href="{{ route('home') }}">View website ↗</a><form method="post" action="{{ route('logout') }}">@csrf<button class="button secondary">Sign out</button></form></div></div></header><main class="wrap main">@if(session('notice'))<div class="notice" role="status">{{ session('notice') }}</div>@endif @if($errors->any())<div class="error" role="alert"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif @yield('content')</main></body></html>
+@php
+    $brandDesign=app(\App\Themes\Design::class);
+    $brandLogo=$brandDesign->logo($brandDesign->current());
+    $brandLogoUrl=$brandLogo?route('design.logo',[],false):null;
+@endphp
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
+    <title>@yield('title','Newsroom') | {{ app(\App\Tenancy\CurrentSite::class)->get()->name }}</title>
+    @if($brandLogoUrl)
+        <link rel="icon" href="{{ $brandLogoUrl }}">
+    @endif
+    <link rel="stylesheet" href="{{ asset('css/news.css') }}">
+    <link rel="stylesheet" href="/css/themes.css?v=4">
+    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=2">
+@include('themes.captcha')
+@include('themes.session-activity')
+@if(is_file(public_path('build/typography.css')))
+<link rel="stylesheet" href="/build/typography.css">
+@endif
+<link rel="stylesheet" href="/css/editorial-quality.css?v=2">
+<style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
+</head>
+<body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
+    @php
+        $site = app(\App\Tenancy\CurrentSite::class)->get();
+        $access = app(\App\Editorial\Access::class);
+        $role = $access->role();
+    @endphp
+    @php
+        $groups=['Content'=>[['admin.index','Articles','admin.index','▤'],['admin.create','New article','admin.create','＋']]];
+        if(in_array($role,['owner','editor'],true)){
+            $groups['Content'][]=['editorial.categories','Categories','editorial.categories*','▦'];
+            $groups['Content'][]=['editorial.media','Media library','editorial.media*','▧'];
+            $groups['Content'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
+            $groups['Community']=[['reader.moderate','Comments','reader.moderate','◫']];
+        }
+        if($role==='owner'){
+            $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
+            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
+            $groups['Administration']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.monitoring','Monitoring','publisher.monitoring','≋'],['publisher.password.change','Change password','publisher.password.*','⚿']];
+            if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Administration'][]=['billing.index','Billing & AI','billing.*','◈'];
+        }
+    @endphp
+    <div class="newsroom-shell">
+        <aside class="newsroom-sidebar" id="newsroom-sidebar" aria-label="Newsroom navigation">
+            <a class="newsroom-brand" href="{{ route('admin.index') }}">
+                @if($brandLogoUrl)
+                    <img class="admin-brand-logo" src="{{ $brandLogoUrl }}" alt="">
+                @else
+                    <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
+                @endif
+                <span><strong>Newsroom</strong><small>{{ $site->name }}</small></span>
+            </a>
+            <nav class="newsroom-menu">
+                @foreach($groups as $label=>$links)
+                    <section class="newsroom-menu-group">
+                        <h2>{{ $label }}</h2>
+                        @foreach($links as [$name,$title,$pattern,$symbol])
+                            @php
+                                $selected=request()->routeIs($pattern)||($name==='admin.index'&&request()->routeIs('admin.edit','admin.revisions'));
+                            @endphp
+                            <a href="{{ route($name) }}" class="newsroom-menu-link{{ $selected?' active':'' }}" @if($selected) aria-current="page" @endif><span aria-hidden="true" class="newsroom-menu-symbol">{{ $symbol }}</span><span>{{ $title }}</span></a>
+                        @endforeach
+                    </section>
+                @endforeach
+            </nav>
+        </aside>
+        <button class="newsroom-backdrop" type="button" aria-label="Close navigation" hidden></button>
+        <div class="newsroom-workspace">
+            <header class="newsroom-topbar">
+                <div class="newsroom-topbar-title">
+                    <button type="button" class="newsroom-menu-toggle" aria-label="Toggle navigation" aria-controls="newsroom-sidebar" aria-expanded="false">☰</button>
+                    <span>@yield('title','Newsroom')</span>
+                </div>
+                <div class="newsroom-account">
+                    <a href="{{ route('home') }}" target="_blank" rel="noopener">View website ↗</a>
+                    <span class="newsroom-user">{{ auth()->user()?->name }}</span>
+                    <form method="post" action="{{ route('logout') }}">
+                        @csrf
+                        <button class="button secondary">Sign out</button>
+                    </form>
+                </div>
+            </header>
+    <main class="wrap main">
+        @if(session('notice'))
+            <div class="notice" role="status">{{ session('notice') }}</div>
+        @endif
+        @if($errors->any())
+            <div class="error" role="alert">
+                <ul>
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+        @yield('content')
+    </main>
+        </div>
+    </div>
+    <script src="/js/newsroom-sidebar.js?v=1" defer></script>
+</body>
+</html>

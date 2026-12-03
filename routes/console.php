@@ -8,8 +8,88 @@ Artisan::command('lnn:create-editor {email} {--name=News Editor} {--domain=}',fu
  if($v->fails()){$this->error($v->errors()->first());return 1;}
  DB::transaction(function()use($site,$email,$password){$licence=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();if(!$licence->isActive())throw new RuntimeException('Licence is inactive.');$count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();if($count >= $licence->plan->editor_limit)throw new RuntimeException('Editor seat limit reached.');$user=User::create(['email'=>$email,'name'=>$this->option('name'),'password'=>$password]);$site->members()->attach($user->id,['role'=>'owner']);});$this->info('Editor created.');return 0;
 });
-Artisan::command('platform:provision {slug} {domain} {name} {--kind=lifetime} {--days=30}',function(){
- $slug=$this->argument('slug');$domain=strtolower($this->argument('domain'));$kind=$this->option('kind');$days=filter_var($this->option('days'),FILTER_VALIDATE_INT);
- if(!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$slug)||!preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$domain)||!in_array($kind,['subscription','lifetime','complimentary'],true)||$days===false||$days<1||$days>3660){$this->error('Invalid provisioning inputs.');return 1;}
- DB::transaction(function()use($slug,$domain,$kind,$days){$plan=Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>2]);$org=Organisation::create(['slug'=>$slug,'name'=>$this->argument('name')]);$site=Website::create(['organisation_id'=>$org->id,'name'=>$org->name,'domain'=>$domain]);Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$kind,'status'=>'active','starts_at'=>now(),'ends_at'=>$kind==='subscription'?now()->addDays($days):null,'updates_until'=>now()->addYear(),'ai_mode'=>'disabled']);app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));});$this->info('Provisioned publisher. AI access is disabled until billing or keys are configured.');return 0;
+Artisan::command('platform:initialize',function(){
+ $public=\App\Tenancy\PlatformDomains::publicHost();$admin=strtolower((string)config('lnn.platform_host'));$base=\App\Tenancy\PlatformDomains::baseDomain();
+ if($public===''||$public===$admin||$public===$base||$admin===$base||!\App\Tenancy\PlatformDomains::validHost($public)||!\App\Tenancy\PlatformDomains::validHost($admin)||($base!==''&&!\App\Tenancy\PlatformDomains::validHost($base))){$this->error('Configure distinct valid PLATFORM_PUBLIC_HOST, PLATFORM_ADMIN_HOST and optional PUBLISHER_BASE_DOMAIN.');return 1;}
+ if(Website::whereIn('domain',\App\Tenancy\PlatformDomains::reservedHosts())->exists()){$this->error('A reserved platform hostname is already assigned to a publisher.');return 1;}
+ app(\Database\Seeders\PlatformSeeder::class)->run();$this->info('Platform catalogue initialized. No publisher or licence created.');return 0;
 });
+Artisan::command('platform:configure-captcha {domain}',function(){
+ $site=Website::where('domain',strtolower((string)$this->argument('domain')))->firstOrFail();
+ $key=$this->ask('Publisher reCAPTCHA site key');$secret=$this->secret('Publisher reCAPTCHA secret key');
+ $v=Validator::make(['key'=>$key,'secret'=>$secret],['key'=>'required|string|max:1024','secret'=>'required|string|max:1024']);
+ if($v->fails()){$this->error('Both reCAPTCHA credentials are required.');return 1;}
+ DB::transaction(function()use($site,$key,$secret){$s=Website::lockForUpdate()->findOrFail($site->id);$values=$s->integration_secrets??[];$values['recaptcha_site_key']=$key;$values['recaptcha_secret_key']=$secret;$s->update(['integration_secrets'=>$values]);});
+ $this->info('Encrypted publisher reCAPTCHA credentials saved.');return 0;
+});
+Artisan::command('platform:provision {slug} {domain} {name} {--kind=lifetime} {--days=30}',function(){
+ $slug=$this->argument('slug');$domain=\App\Tenancy\PlatformDomains::domainFor((string)$this->argument('domain'),(string)$slug);$kind=$this->option('kind');$days=filter_var($this->option('days'),FILTER_VALIDATE_INT);
+ if($domain===strtolower((string)config('lnn.platform_host','localhost'))||!preg_match('/^[a-z0-9]+(?:-[a-z0-9]+)*$/D',$slug)||!preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$domain)||!in_array($kind,['subscription','lifetime','complimentary'],true)||$days===false||$days<1||$days>3660){$this->error('Invalid provisioning inputs.');return 1;}
+ DB::transaction(function()use($slug,$domain,$kind,$days){$plan=Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>2]);$org=Organisation::create(['slug'=>$slug,'name'=>$this->argument('name')]);$site=Website::create(['organisation_id'=>$org->id,'name'=>$org->name,'domain'=>$domain,'active'=>false,'domain_verified_at'=>\App\Tenancy\PlatformDomains::managed($domain)?now():null]);Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$kind,'status'=>'active','starts_at'=>now(),'ends_at'=>$kind==='subscription'?now()->addDays($days):null,'updates_until'=>now()->addYear(),'ai_mode'=>'disabled']);app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));});$this->info('Provisioned inactive publisher. Verify its DNS TXT record and TLS in Platform Admin before activation. AI access is disabled.');return 0;
+});
+
+Artisan::command('platform:create-admin {email} {--name=Platform Administrator}',function(){
+ $email=$this->argument('email');$password=$this->secret('Password (at least 16 characters)');
+ $v=Validator::make(['email'=>$email,'password'=>$password,'name'=>$this->option('name')],['email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:16|max:72','name'=>'required|string|max:255']);
+ if($v->fails()){$this->error($v->errors()->first());return 1;}
+ User::create(['email'=>$email,'name'=>$this->option('name'),'password'=>$password,'role'=>'platform_admin']);
+ $this->info('Platform administrator created. Use a separate account from the publisher newsroom.');return 0;
+});
+
+Artisan::command('news:publish-due',function(){
+ $count=0;
+ foreach(Website::where('active',true)->lazyById(100) as $site){
+  $count+=app(CurrentSite::class)->run($site,function(){
+   if(!app(\App\Billing\Entitlements::class)->permits('cms'))return 0;
+   return app(\App\Editorial\Workflow::class)->publishDue();
+  });
+ }
+ $this->info('Published '.$count.' scheduled articles.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('news:publish-due')->everyMinute()->withoutOverlapping();
+
+Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section configuration and publish the demo layout} {--archive : Archive demo articles only}',function(){
+ if(!app()->environment('local')){$this->error('Demo command is restricted to APP_ENV=local.');return 1;}
+ $domain=strtolower((string)($this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST)));
+ if(!in_array($domain,['127.0.0.1','localhost','::1'],true)){$this->error('Use a local loopback publisher.');return 1;}
+ $site=Website::where('domain',$domain)->where('active',true)->firstOrFail();
+ $demo=app(\App\Editorial\DemoNews::class);
+ $count=$this->option('archive')?$demo->archive($site):$demo->seed($site,$this->option('layout'));
+ $this->info(($this->option('archive')?'Archived ':'Created ').$count.' demo articles. Existing articles were not overwritten.');return 0;
+});
+
+Artisan::command('news:auto-translate',function(){
+ $count=0;
+ foreach(Website::where('active',true)->where('auto_translation',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run());
+ $this->info('Queued '.$count.' translations for editorial review.');
+});
+\Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(10);
+
+Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
+ $site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();
+ $count=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\SemanticNews::class)->index(max(1,min(100,(int)$this->option('limit')))));
+ $this->info('Indexed '.$count.' articles.');
+});
+
+Artisan::command('news:screen-comments',function(){
+ if(!config('lnn.auto_comment_screening'))return 0;
+ $count=0;foreach(Website::where('active',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
+  try{$lic=app(\App\Billing\Entitlements::class)->requireAi('moderation');}catch(\Throwable){return 0;}
+  if($lic->ai_mode==='prepaid')return 0;$n=0;
+  foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('ai_screen')->oldest()->limit(10)->get() as $c){if(!app(\App\Editorial\CommentScreening::class)->screen($c))break;$n++;}
+  return $n;
+ });$this->info('Screened '.$count.' comments. Editorial approval still required.');
+});
+\Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyFiveMinutes()->withoutOverlapping(10);
+
+Artisan::command('news:vector-setup',function(){app(\App\Services\VectorIndex::class)->setup();$this->info('pgvector table and HNSW index ready.');});
+Artisan::command('news:vector-sync {--domain=}',function(){abort_unless(app(\App\Services\VectorIndex::class)->enabled(),422,'Enable pgvector backend first.');$site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();$n=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\VectorIndex::class)->sync());$this->info('Synced '.$n.' existing vectors.');});
+
+Artisan::command('news:recover-ai-jobs',function(){ $count=0;foreach(Website::where('active',true)->lazyById(100) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\AiGeneration::expire());$this->info('Marked '.$count.' expired AI jobs as failed; no automatic paid retry.');});
+\Illuminate\Support\Facades\Schedule::command('news:recover-ai-jobs')->everyMinute()->withoutOverlapping();
+
+Artisan::command('platform:verify-domains {--limit=20}',function(){foreach(Website::whereNull('domain_verified_at')->whereNotNull('domain_token')->where('active',false)->limit(max(1,min(100,(int)$this->option('limit'))))->get() as $site)app(\App\Editorial\DomainVerification::class)->verify($site);});
+\Illuminate\Support\Facades\Schedule::command('platform:verify-domains')->hourly()->withoutOverlapping();
+\Illuminate\Support\Facades\Schedule::call(fn()=>\Illuminate\Support\Facades\DB::table('editor_recoveries')->where('updated_at','<',now()->subDays(30))->delete())->daily();
+
+Artisan::command('news:sqlite-to-postgres {--source= : Path to a migrated SQLite backup} {--execute : Write to an empty PostgreSQL database}',function(){try{app(\App\Console\SqliteToPostgres::class)->run((string)$this->option('source'),(bool)$this->option('execute'),fn($line)=>$this->line($line));return 0;}catch(\Throwable $e){$this->error('Transfer stopped: '.$e->getMessage());return 1;}})->purpose('Preflight or copy a SQLite backup into a fresh PostgreSQL schema');

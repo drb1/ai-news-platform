@@ -1,0 +1,62 @@
+<?php
+namespace App\Http\Controllers;
+use App\Editorial\Access;
+use App\Models\{Category,MediaAsset,Advertisement,User,Organisation,Licence};
+use App\Tenancy\CurrentSite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{DB,Storage,Validator};
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+class EditorialController {
+ public function categories(Access $access){$access->requirePublisher();return view('admin.categories',['categories'=>Category::withCount('articles')->orderBy('name_en')->paginate(30)]);}
+ public function saveCategory(Request $r,Access $access,?Category $category=null){
+  $access->requirePublisher();$site=app(CurrentSite::class)->id();
+  $d=$r->validate(['slug'=>['required','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D','max:100',Rule::unique('categories','slug')->where('website_id',$site)->ignore($category?->id)],'name_ne'=>'required|string|max:150','name_en'=>'required|string|max:150']);
+  if($category?->exists){if($category->slug!==$d['slug']&&$category->articles()->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
+  return back()->with('notice','Category saved.');
+ }
+ public function media(Request $r,Access $access){$access->requirePublisher();$d=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($d['q']??'');return view('admin.media',['assets'=>MediaAsset::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('credit','like','%'.$q.'%')->orWhere('alt_text','like','%'.$q.'%')))->latest('id')->paginate(24)->withQueryString(),'q'=>$q]);}
+ public function updateMedia(Request $r,MediaAsset $asset,Access $access){$access->requirePublisher();$asset->update($r->validate(['name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']));return back()->with('notice','Media details updated.');}
+ public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePublisher();abort_unless(Storage::disk('local')->exists($asset->path),404);return Storage::disk('local')->download($asset->path);}
+ public function upload(Request $r,Access $access){
+  $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
+  $path=$r->file('image')->store('sites/'.app(CurrentSite::class)->id().'/library','local');abort_unless($path,500,'Upload failed.');
+  unset($d['image']);try{MediaAsset::create($d+['path'=>$path,'user_id'=>$r->user()->id]);}catch(\Throwable $e){Storage::disk('local')->delete($path);throw $e;}
+  return back()->with('notice','Image uploaded to the private media library.');
+ }
+ public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();abort_unless(Storage::disk('local')->exists($asset->path),404);return response()->file(Storage::disk('local')->path($asset->path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function ads(Access $access){$access->requireOwner();return view('admin.ads',['ads'=>Advertisement::with('media')->latest('id')->paginate(25),'assets'=>MediaAsset::orderBy('name')->get()]);}
+ public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
+  $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(\App\Themes\Design::allSlots())],'media_asset_id'=>['required',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean']);
+  $d['active']=$r->boolean('active');if($ad?->exists)$ad->update($d);else Advertisement::create($d);
+  return back()->with('notice','Advertisement saved.');
+ }
+ public function adImage(Advertisement $advertisement){
+  $ad=Advertisement::visible()->with('media')->findOrFail($advertisement->id);
+  abort_unless(Storage::disk('local')->exists($ad->media->path),404);
+  return response()->file(Storage::disk('local')->path($ad->media->path),['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);
+ }
+ public function staff(Access $access){$access->requireOwner();return view('admin.staff',['members'=>app(CurrentSite::class)->get()->members()->orderBy('name')->get()]);}
+ public function addStaff(Request $r,Access $access){
+  $access->requireOwner();$site=app(CurrentSite::class)->get();
+  $v=Validator::make($r->only('name','email','password','role'),['name'=>'required|string|max:200','email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:16|max:72','role'=>'required|in:editor,contributor']);
+  if($v->fails())return back()->withErrors($v);$d=$v->validated();
+  DB::transaction(function()use($site,$d){
+   Organisation::lockForUpdate()->findOrFail($site->organisation_id);$lic=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();
+   abort_unless($lic->isActive(),403);
+   $count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();
+   if($count>=$lic->plan->editor_limit)throw ValidationException::withMessages(['role'=>'Organisation seat limit reached.']);
+   $u=User::create(['name'=>$d['name'],'email'=>$d['email'],'password'=>$d['password'],'role'=>'editor']);$site->members()->attach($u->id,['role'=>$d['role']]);
+  },3);
+  return back()->with('notice','Staff account created. Share credentials securely outside the platform.');
+ }
+ public function staffRole(Request $r,Access $access,int $member){
+  $access->requireOwner();$d=$r->validate(['role'=>'required|in:editor,contributor,remove']);$site=app(CurrentSite::class)->get();
+  DB::transaction(function()use($site,$member,$d){
+   Organisation::lockForUpdate()->findOrFail($site->organisation_id);$u=$site->members()->where('users.id',$member)->firstOrFail();
+   abort_if($u->pivot->role==='owner'||$u->id===auth()->id(),403);
+   if($d['role']==='remove')$site->members()->detach($member);else $site->members()->updateExistingPivot($member,['role'=>$d['role']]);
+  });
+  return back()->with('notice','Staff access updated.');
+ }
+}

@@ -1,0 +1,1 @@
+(()=>{const form=document.getElementById('translation-form');if(!form)return;form.addEventListener('submit',()=>{const fields=[...form.querySelectorAll('textarea[name^="segments["]')];document.getElementById('segments-json').value=JSON.stringify(fields.map(f=>f.value));fields.forEach(f=>f.removeAttribute('name'))})})();

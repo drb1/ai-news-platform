@@ -1,13 +1,31 @@
 <?php
 namespace App\Http\Controllers;
-use App\Models\{Article,Category};use Illuminate\Support\Facades\Storage;
+use App\Models\{Article,Category};use App\Themes\Edition;use Illuminate\Support\Facades\Storage;
 class NewsController {
  private function getPublic(Article $article): Article{return Article::visible()->with(['category','user','outputs'])->findOrFail($article->id);}
- public function home(){return view('home',['articles'=>Article::visible()->with('category')->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
- public function category(Category $category){return view('home',['articles'=>$category->articles()->visible()->with('category')->latest('published_at')->paginate(12),'category'=>$category]);}
- public function show(Article $article){$article=$this->getPublic($article);return view('article',['article'=>$article,'english'=>false,'translation'=>$article->approved('translation')]);}
- public function english(Article $article){$article=$this->getPublic($article);$translation=$article->approved('translation');abort_unless($translation,404);return view('article',['article'=>$article,'english'=>true,'translation'=>$translation]);}
- public function image(Article $article){$article=$this->getPublic($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);}
- public function audio(Article $article){$article=$this->getPublic($article);$output=$article->approved('audio');abort_unless($output,404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-cache']);}
- public function legacy(int $legacy){$article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();return redirect()->route('article',$article->slug,301);}
+ public function home(){return view('home',['articles'=>Article::visible()->forEdition(Edition::english())->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
+ public function search(\Illuminate\Http\Request $r){
+  $d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);$en=Edition::english();
+  $ids=app(\App\Services\SemanticNews::class)->search($q,$en);
+  $query=Article::visible()->forEdition($en)->with(['category','user'])->where(function($a)use($q,$en,$ids){
+   $language=$en?'en':'ne';$a->where(fn($b)=>$b->where('source_language',$language)->where('title','like','%'.$q.'%'))->orWhere(fn($b)=>$b->where('source_language','<>',$language)->whereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash')->where('payload->title','like','%'.$q.'%')))->orWhere(fn($b)=>$b->where('source_language','<>',$language)->where('retained_translation->payload->title','like','%'.$q.'%'));
+   if($ids)$a->orWhereIn('articles.id',$ids);
+  });
+  if($ids){$case='CASE articles.id ';foreach($ids as $i=>$id)$case.='WHEN '.(int)$id.' THEN '.(int)$i.' ';$query->orderByRaw($case.'ELSE 1001 END');}
+  return view('home',['articles'=>$query->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
+ }
+ public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);return view('home',['articles'=>$category->articles()->visible()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
+ public function show(Article $article){return $this->detail($article,false);}
+ public function english(Article $article){return $this->detail($article,true);}
+ private function detail(Article $article,bool $english){
+  $article=$this->getPublic($article);$translation=$article->publicTranslation();abort_unless($article->hasEdition($english),404);
+  if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->toBase()->increment('views');
+  $related=app(\App\Editorial\ReaderRecommendations::class)->choose($article,$english);
+  $comments=\App\Models\ReaderComment::where('article_id',$article->id)->where('status','approved')->whereNull('parent_id')->with(['reader','replies'=>fn($q)=>$q->where('status','approved')->where('article_id',$article->id)->with('reader')->oldest()])->latest()->limit(30)->get();
+  return view('article',compact('article','english','translation','related','comments'));
+ }
+ public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(Storage::disk('local')->exists($media->path),404);return response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($media->path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);}
+ public function image(Article $article){$article=$this->getPublic($article);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path&&Storage::disk('local')->exists($path),404);$response=response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);$response->isNotModified(request());return $response;}
+ public function audio(Article $article){$article=$this->getPublic($article);$output=$article->approved('audio');abort_unless($output&&$article->hasEdition(false),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-cache']);}
+ public function legacy(int $legacy){$article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();return redirect()->route($article->sourceLanguage()==='en'?'article.en':'article',$article->slug,301);}
 }

@@ -10,3 +10,6 @@
 /bootstrap/cache/*.php
 /.phpunit.cache/
 /public/storage
+
+/node_modules/
+/public/build/

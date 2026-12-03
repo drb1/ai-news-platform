@@ -1,0 +1,13 @@
+(()=>{const panels=[...document.querySelectorAll('.site-menu,.site-search')];panels.forEach(p=>p.addEventListener('toggle',()=>{if(p.open)panels.filter(o=>o!==p).forEach(o=>o.open=false)}));document.addEventListener('click',e=>panels.forEach(p=>{if(p.open&&!p.contains(e.target))p.open=false}));document.addEventListener('keydown',e=>{if(e.key==='Escape')panels.forEach(p=>{if(p.open){p.open=false;p.querySelector('summary').focus()}})});})();
+(()=>{document.querySelectorAll('.latest-carousel').forEach(carousel=>{const track=carousel.querySelector('.latest-scroll');if(!track)return;carousel.querySelectorAll('[data-scroll]').forEach(button=>button.addEventListener('click',()=>track.scrollBy({left:Number(button.dataset.scroll)*Math.max(track.clientWidth*.75,140),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})));});})();
+(()=>{const bar=document.querySelector('.breaking-bar'),stories=Array.from(bar?.querySelectorAll('.ticker-story')||[]),button=bar?.querySelector('.ticker-pause');if(stories.length<2||!button)return;let current=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;const update=()=>{button.textContent=paused?'▶':'Ⅱ';button.setAttribute('aria-pressed',String(paused));button.setAttribute('aria-label',paused?'Resume news ticker':'Pause news ticker')};update();button.addEventListener('click',()=>{paused=!paused;update()});setInterval(()=>{if(paused||document.hidden||bar.matches(':hover')||(bar.contains(document.activeElement)&&document.activeElement!==button))return;stories[current].hidden=true;current=(current+1)%stories.length;stories[current].hidden=false},4500)})();
+
+
+(()=>{const toggle=document.querySelector('.mobile-menu-toggle'),drawer=document.getElementById('lead-drawer');if(!toggle||!drawer||typeof drawer.showModal!=='function')return;
+const close=drawer.querySelector('.drawer-close');let previousOverflow='';
+toggle.hidden=false;
+toggle.addEventListener('click',()=>{if(drawer.open)return;previousOverflow=document.body.style.overflow;drawer.showModal();document.body.style.overflow='hidden';toggle.setAttribute('aria-expanded','true');close.focus()});
+close.addEventListener('click',()=>drawer.close());
+drawer.addEventListener('click',e=>{if(e.target===drawer){const r=drawer.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)drawer.close()}});
+drawer.addEventListener('close',()=>{document.body.style.overflow=previousOverflow;toggle.setAttribute('aria-expanded','false');toggle.focus()});
+})();

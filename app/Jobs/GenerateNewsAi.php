@@ -1,0 +1,49 @@
+<?php
+namespace App\Jobs;
+use App\Models\{Article,AiUsage,Website};
+use App\Tenancy\CurrentSite;
+use App\Billing\{Entitlements,Credits};
+use App\Services\NewsAi;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Support\Facades\{DB,Cache,Storage,Log};
+final class GenerateNewsAi implements ShouldQueue{
+ use Queueable;
+ public int $tries=1;
+ public int $timeout=150;
+ public bool $failOnTimeout=true;
+ public bool $replaceLegacy=false;
+ public function __construct(public int $siteId,public int $usageId,bool $replaceLegacy=false){$this->replaceLegacy=$replaceLegacy;}
+ public function handle():void{
+  $site=Website::where('active',true)->findOrFail($this->siteId);
+  app(CurrentSite::class)->run($site,function(){
+   $usage=AiUsage::findOrFail($this->usageId);
+   if($usage->status!=='queued')return;
+   $lock=Cache::lock('lnn-ai:'.$this->siteId.':'.$usage->article_id.':'.$usage->kind,200);
+   if(!$lock->get()){$usage->update(['status'=>'failed','error_code'=>'busy']);return;}
+   $start=microtime(true);$payload=null;
+   try{
+    $a=Article::findOrFail($usage->article_id);$lic=app(Entitlements::class)->requireAi($usage->kind);
+    if($lic->ai_mode!==$usage->billing_mode||$a->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source_or_licence');
+    if($a->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw new \RuntimeException('demo_disabled');
+    $existing=$a->outputs()->where(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash])->first();
+    $upgrade=$this->replaceLegacy&&$usage->kind==='translation'&&$existing&&!isset($existing->payload['body_html']);
+    if($existing&&!$upgrade){$usage->update(['status'=>'skipped']);return;}
+    if(!AiUsage::whereKey($usage->id)->where('status','queued')->update(['status'=>'started']))return;
+    $usage->refresh();
+    if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000))){$usage->update(['status'=>'failed','error_code'=>'daily_token_threshold']);return;}
+    if($lic->ai_mode==='prepaid')app(Credits::class)->reserve($lic->organisation_id,$usage->kind,'usage:'.$usage->id);
+    $payload=app(NewsAi::class)->generate($a,$usage->kind,$lic,$usage);
+    DB::transaction(function()use($a,$usage,$payload,$upgrade){$fresh=Article::lockForUpdate()->findOrFail($a->id);$active=AiUsage::lockForUpdate()->findOrFail($usage->id);if($active->status!=='started')throw new \RuntimeException('Job no longer active.');if($fresh->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source');if($upgrade){$old=$fresh->outputs()->where(['kind'=>'translation','source_hash'=>$usage->source_hash])->lockForUpdate()->firstOrFail();if(isset($old->payload['body_html']))throw new \RuntimeException('Translation already upgraded.');if($old->approved_at)$old->update(['pending_payload'=>$payload]);else $old->update(['payload'=>$payload,'approved_at'=>null]);}else{$fresh->outputs()->create(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash,'payload'=>$payload]);}$usage->update(['status'=>'generated']);});
+    if($usage->kind==='embedding'){try{app(\App\Services\VectorIndex::class)->put($a,$payload['vector']);}catch(\Throwable $e){Log::warning('Vector sync failed',['website_id'=>$this->siteId]);}}
+   }catch(\Throwable $e){
+    if(in_array($usage->kind,['audio','thumbnail'],true)&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);
+    $code=$e instanceof \Illuminate\Http\Client\RequestException?'provider_http_'.$e->response->status():($e instanceof \Illuminate\Http\Client\ConnectionException?'provider_timeout_or_connection':(in_array($e->getMessage(),['provider_response_incomplete','invalid_summary_output','missing_translation_or_text','translation_layout_mismatch'],true)?$e->getMessage():'generation_failed'));
+    $usage->update(['status'=>'failed','error_code'=>$code]);Log::warning('News AI job failed',['website_id'=>$this->siteId,'usage_id'=>$usage->id,'code'=>$code]);
+   }finally{$usage->update(['duration_ms'=>(int)((microtime(true)-$start)*1000)]);$lock->release();}
+  });
+ }
+ public function failed(?\Throwable $e):void{
+  $site=Website::find($this->siteId);if($site)app(CurrentSite::class)->run($site,fn()=>AiUsage::whereKey($this->usageId)->whereIn('status',['queued','started'])->update(['status'=>'failed','error_code'=>'worker_failed']));
+ }
+}

@@ -1,0 +1,43 @@
+<?php
+namespace App\Editorial;
+use App\Models\{Article,AiUsage,Website};
+use App\Billing\Entitlements;
+use App\Tenancy\CurrentSite;
+use Illuminate\Support\Facades\{DB,Bus};
+use Illuminate\Validation\ValidationException;
+final class AiGeneration{
+ // A running job has a 150-second timeout and 240-second queue retry window.
+ // Never retry automatically: a request might already have been billed.
+ public static function effectiveStatus(AiUsage $usage):string{
+  if($usage->status==='started'&&$usage->updated_at->lte(now()->subMinutes(5)))return 'failed';
+  if($usage->status==='queued'&&$usage->updated_at->lte(now()->subMinutes(30)))return 'failed';
+  return $usage->status;
+ }
+ public static function expire():int{
+  return AiUsage::where(function($q){$q->where(fn($b)=>$b->where('status','started')->where('updated_at','<=',now()->subMinutes(5)))->orWhere(fn($b)=>$b->where('status','queued')->where('updated_at','<=',now()->subMinutes(30)));})->update(['status'=>'failed','error_code'=>'stale_job']);
+ }
+ public function enqueue(Article $article,string $kind,bool $replaceLegacy=false):string{
+  if($article->is_demo&&(!DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw ValidationException::withMessages(['ai'=>'Demo AI is disabled.']);
+  $lic=app(Entitlements::class)->requireAi($kind);
+  $site=app(CurrentSite::class)->id();
+  if($lic->ai_mode==='platform'&&!config('lnn.openai_key')&&$kind!=='audio')throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
+  return DB::transaction(function()use($article,$kind,$lic,$site,$replaceLegacy){
+   Website::lockForUpdate()->findOrFail($site);
+   $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
+   if($kind==='audio'&&!$a->hasEdition(false))throw ValidationException::withMessages(['ai'=>'Approve the Nepali translation before generating Nepali audio.']);
+   $existing=$a->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->first();
+   $replaceLegacy=$replaceLegacy&&$kind==='translation'&&$existing&&!isset($existing->payload['body_html'])&&!$existing->pending_payload;
+   if($existing&&!$replaceLegacy)return 'Already generated. Review the existing result.';
+   // Expire abandoned jobs without automatically retrying a potentially billed request.
+   self::expire();
+   if(AiUsage::where(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash])->whereIn('status',['queued','started'])->exists())return 'Generation already queued or processing.';
+   if($kind==='thumbnail'&&AiUsage::where('kind','thumbnail')->where('created_at','>=',now()->startOfDay())->count()>=10)throw ValidationException::withMessages(['ai'=>'Daily thumbnail attempt limit reached (10).']);
+   $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
+   if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);
+   if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
+   $usage=AiUsage::create(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'queued','input_chars'=>mb_strlen($a->title.$a->body),'billing_mode'=>$lic->ai_mode]);
+   Bus::dispatch((new \App\Jobs\GenerateNewsAi($site,$usage->id,$replaceLegacy))->onConnection('database')->onQueue('news-ai'));
+   return 'AI generation queued. Refresh the editor after the worker completes; your result requires approval.';
+  });
+ }
+}

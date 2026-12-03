@@ -1,0 +1,54 @@
+name: Container smoke test
+on:
+  push:
+    branches: [staging, main]
+  pull_request:
+    branches: [staging, main]
+permissions:
+  contents: read
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build -t news-platform:ci .
+      - name: Start isolated PostgreSQL
+        run: |
+          docker network create news-ci
+          docker run -d --name news-db --network news-ci -e POSTGRES_USER=news_ci -e POSTGRES_PASSWORD=ci-only-password -e POSTGRES_DB=news_ci postgres:16
+          for i in $(seq 1 60); do
+            if docker exec news-db pg_isready -U news_ci -d news_ci; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Start production image against disposable database
+        run: |
+          docker run -d --name news-app --network news-ci -p 127.0.0.1:18080:80 \
+            -e APP_ENV=production -e APP_DEBUG=false -e APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+            -e APP_URL=http://platform.example.test -e PLATFORM_PUBLIC_HOST=platform.example.test -e PLATFORM_ADMIN_HOST=admin.example.test -e PUBLISHER_BASE_DOMAIN=sites.example.test \
+            -e DB_CONNECTION=pgsql -e DB_HOST=news-db -e DB_PORT=5432 -e DB_DATABASE=news_ci -e DB_USERNAME=news_ci -e DB_PASSWORD=ci-only-password \
+            -e CACHE_STORE=file -e SESSION_DRIVER=database -e QUEUE_CONNECTION=database -e LOG_CHANNEL=stderr \
+            -e RECAPTCHA_ENABLED=false -e DEMO_AI_ENABLED=false -e RUN_MIGRATIONS=true news-platform:ci
+          for i in $(seq 1 90); do
+            if curl -fsS -H 'Host: publisher.example.test' http://127.0.0.1:18080/up >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          exit 1
+      - name: Verify web, assets, worker and scheduler
+        run: |
+          docker exec -u www-data news-app php artisan platform:initialize
+          curl -fsS -H 'Host: platform.example.test' http://127.0.0.1:18080/ | grep -q 'Build and manage your own news website'
+          curl -fsS -H 'Host: admin.example.test' http://127.0.0.1:18080/platform-admin/login >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: unknown.example.test' http://127.0.0.1:18080/)" = 404
+          curl -fsS -H 'Host: publisher.example.test' http://127.0.0.1:18080/build/news-editor.js >/dev/null
+          curl -fsS -H 'Host: publisher.example.test' http://127.0.0.1:18080/build/typography.css >/dev/null
+          docker exec -u www-data news-app php artisan migrate:status
+          docker exec -u www-data news-app php artisan schedule:list
+          docker exec news-app supervisorctl status
+      - name: Container diagnostics
+        if: always()
+        run: |
+          docker logs news-app || true
+          docker logs news-db || true
