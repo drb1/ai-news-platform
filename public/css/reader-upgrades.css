@@ -7,3 +7,31 @@
 [data-reader-theme=light] .theme-lead :is(.center-brand,.drawer-brand,.footer-brand){color:#142539}
 .theme-lead .center-brand{min-width:0;max-width:100%}.theme-lead .center-brand>b{display:block;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:clamp(13px,2.2vw,28px)}
 .theme-lead .drawer-brand>b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+
+/* Authentication headings are UI labels, not editorial headlines. Keep them
+   compact even when editorial-grid.css applies its global important H1 rule. */
+.public-site .login h1{
+ font-size:clamp(20px,3.5vw,28px)!important;
+ line-height:1.25;margin:8px 0 20px;letter-spacing:normal;
+ white-space:nowrap;overflow-wrap:normal;
+}
+.public-site .login .eyebrow{color:var(--muted);display:block;margin-bottom:4px}
+.public-site .login{min-width:0;max-width:460px}
+@media(max-width:360px){
+ .public-site .login{padding-inline:14px}
+ .public-site .login h1{font-size:19px!important}
+}
+/* Preserve the existing hover transitions/animations; adapt the foreground
+   to a white surface instead of inheriting the dark theme's white text. */
+[data-reader-theme=light] .theme-lead :is(.center-brand,.drawer-brand,.footer-brand,.footer-brand strong,.footer-links a,.drawer-links a,.section-more,.header-action,.site-search>summary,.drawer-close,.drawer-search button,.mobile-menu-toggle,.reader-theme-toggle):is(:hover,:focus-visible),
+[data-reader-theme=light] .theme-lead .footer-brand:is(:hover,:focus-visible) strong{
+ color:var(--accent-text);
+}
+[data-reader-theme=light] .theme-lead :is(.mobile-menu-toggle:hover,.mobile-menu-toggle[aria-expanded=true]){
+ background:var(--soft);color:var(--accent-text);
+}
+[data-reader-theme=light] .theme-lead .drawer-links a[aria-current=page]{color:var(--accent-text)}
+[data-reader-theme=light] .theme-lead :is(.story:hover h2 a,.story h2 a:focus-visible,.headline-stack a:hover,.headline-stack a:focus-visible,.short-title-trigger:hover,.short-title-trigger:focus-visible){color:var(--accent-text)}
+/* Latest-news tiles retain their dark image overlay in both modes. */
+[data-reader-theme=light] .theme-lead .latest-tile:is(:hover,:focus-visible) strong{color:#fff}
+[data-reader-theme=light] .theme-lead .button.secondary:is(:hover,:focus-visible){color:var(--accent-text);border-color:var(--red)}
