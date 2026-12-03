@@ -12,5 +12,5 @@
 @empty
 <p>Social sign-in is currently unavailable. Please contact this publisher.</p>
 @endforelse
-<p><a href="{{ $returnPath }}">Return to news</a></p></section>
+<p><a href="{{ route('privacy.en') }}">Privacy policy</a> · <a href="{{ route('terms.en') }}">Terms of use</a></p><p><a href="{{ $returnPath }}">Return to news</a></p></section>
 @endsection
