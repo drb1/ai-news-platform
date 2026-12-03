@@ -41,7 +41,7 @@
             $groups['Content'][]=['editorial.categories','Categories','editorial.categories*','▦'];
             $groups['Content'][]=['editorial.media','Media library','editorial.media*','▧'];
             $groups['Content'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
-            $groups['Community']=[['reader.moderate','Comments','reader.moderate','◫']];
+            $groups['Community']=[['reader.moderate','Comments & moderation','reader.moderate','◫']];
         }
         if($role==='owner'){
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
