@@ -8,7 +8,7 @@ use Illuminate\Validation\ValidationException;
 
 final class OwnerAccounts {
  public static function rules(bool $required=false):array{
-  return ['owner_name'=>($required?'required':'nullable|required_with:owner_email').'|string|max:255','owner_email'=>($required?'required':'nullable|required_with:owner_name').'|email|max:254|unique:users,email','password_setup'=>'nullable|in:manual,email','password'=>'nullable|required_if:password_setup,manual|prohibited_unless:password_setup,manual|string|min:16|max:72|confirmed'];
+  return ['owner_name'=>($required?'required':'nullable|required_with:owner_email|required_if:password_setup,manual').'|string|max:255','owner_email'=>($required?'required':'nullable|required_with:owner_name|required_if:password_setup,manual').'|email|max:254|unique:users,email','password_setup'=>'nullable|in:manual,email','password'=>'nullable|required_if:password_setup,manual|prohibited_unless:password_setup,manual|string|min:16|max:72|confirmed'];
  }
  public function create(Website $site,array $data):User{
   $manual=($data['password_setup']??'email')==='manual';
