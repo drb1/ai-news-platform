@@ -2,7 +2,7 @@
 namespace App\Security;
 final class PlatformTotp{
  private const ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
- public static function required():bool{return (bool)(config('lnn.platform_mfa_required')??app()->environment('production'));}
+ public static function required():bool{return app()->environment('production')||(bool)config('lnn.platform_mfa_required');}
  public static function secret():string{
   $bits='';foreach(str_split(random_bytes(20)) as $c)$bits.=str_pad(decbin(ord($c)),8,'0',STR_PAD_LEFT);
   $out='';foreach(str_split($bits,5) as $b)$out.=self::ALPHABET[bindec($b)];return $out;
