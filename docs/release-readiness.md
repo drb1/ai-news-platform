@@ -10,7 +10,7 @@ Run php artisan platform:release-check in each environment. Check both GitHub CI
 
 ## Administrator MFA
 
-Production-mode admin accounts now require a time-based authenticator. Sign out, sign in with password, manually add the displayed setup key to an authenticator app (6 digits, 30 seconds), enter current password and code. Subsequent logins need a new code. Do not share the setup key. Password reset does not disable MFA. If locked out, trusted server operator can use php artisan platform:reset-mfa ADMIN_EMAIL --confirm interactively. This revokes verified sessions and reset tokens. Do not disable MFA to bypass enrollment. Restrict server access, synchronize clocks and keep emergency server access secure.
+Production-mode admin accounts require a time-based authenticator by default. An explicit PLATFORM_MFA_REQUIRED=false disables the challenge, including in APP_ENV=production. This is intended for controlled testing; keep MFA enabled before a public launch. The release check still reports disabled MFA as a launch blocker. Existing enrollment is retained so MFA can be re-enabled without resetting the authenticator. Sign out, sign in with password, manually add the displayed setup key to an authenticator app (6 digits, 30 seconds), enter current password and code. Subsequent logins need a new code. Do not share the setup key. Password reset does not disable MFA. If locked out, trusted server operator can use php artisan platform:reset-mfa ADMIN_EMAIL --confirm interactively. This revokes verified sessions and reset tokens. For a public production deployment, use operator recovery rather than disabling MFA. Restrict server access, synchronize clocks and keep emergency server access secure.
 
 ## Legacy import
 
