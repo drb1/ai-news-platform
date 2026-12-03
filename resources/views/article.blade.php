@@ -47,8 +47,8 @@
 @if($english && !empty($translation->payload['summary_points']))
 <section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>Article summary</h2><ul>@foreach($translation->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>{{ $article->is_demo?'Sample content for testing.':'Reviewed by the newsroom.' }}</small></section>
 @endif
-@if(!$english && $summary)<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
-@if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
+@if(!$english && $summary)<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>{{ $article->is_demo?'वेबसाइट परीक्षणका लागि नमुना सारांश।':'एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।' }}</small></section>@endif
+@if($english)<p class="disclosure">{{ $article->is_demo?'Fictional English demo edition.':'AI-assisted English translation reviewed by the newsroom.' }}</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
 <div class="article-body formatted">
 @foreach(app(\App\Editorial\ArticleBlocks::class)->build($article,$body,$english) as $block)

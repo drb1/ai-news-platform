@@ -10,7 +10,7 @@ final class ArticleBlocks{
   $root=$doc->getElementsByTagName('body')->item(0);$nodes=[];foreach($root?->childNodes??[] as $n){if($n instanceof \DOMElement||($n instanceof \DOMText&&trim($n->nodeValue)!==''))$nodes[]=$doc->saveHTML($n);}
   $total=count($nodes);if(!$total)return [];
   $media=$article->inline_media??[];$assets=MediaAsset::whereIn('id',array_column($media,'asset_id'))->get()->keyBy('id');
-  $blocks=[];$adPositions=$total>=4?[max(1,(int)floor($total/3))=>'article_inline_1',max(2,(int)floor(2*$total/3))=>'article_inline_2']:($total>=2?[1=>'article_inline_1']:[]);
+  $blocks=[];$adPositions=$total>=3?[max(1,(int)floor($total/3))=>'article_inline_1',max(2,(int)floor(2*$total/3))=>'article_inline_2']:($total>=2?[1=>'article_inline_1']:[]);
   foreach($nodes as $i=>$html){$pos=$i+1;$blocks[]=['type'=>'text','html'=>$html];foreach($media as $m){if(min($total,(int)$m['after'])!==$pos||!$assets->has((int)$m['asset_id']))continue;$asset=$assets->get((int)$m['asset_id']);$blocks[]=['type'=>'image','asset'=>$asset,'caption'=>$english?($m['caption_en']??''):($m['caption']??'')];}if(isset($adPositions[$pos]))$blocks[]=['type'=>'ad','slot'=>$adPositions[$pos]];}
   return $blocks;
  }

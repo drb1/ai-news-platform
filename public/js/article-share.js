@@ -3,3 +3,4 @@ const count=()=>{const token=document.querySelector('meta[name=csrf-token]')?.co
 if(navigator.clipboard&&window.isSecureContext){copy.hidden=false;copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(url);count();status.textContent=en?'Link copied.':'लिङ्क प्रतिलिपि भयो।'}catch{status.textContent=en?'Could not copy link.':'लिङ्क प्रतिलिपि गर्न सकिएन।'}})}
 if(navigator.share){native.hidden=false;native.addEventListener('click',async()=>{try{await navigator.share({title,url});count()}catch(e){if(e.name!=='AbortError')status.textContent=en?'Sharing unavailable.':'सेयर गर्न सकिएन।'}})}
 })();
+(()=>{const share=document.querySelector('[data-demo-published]');if(!share)return;const label=share.querySelector('[data-share-count]'),start=Number(share.dataset.demoPublished)*1000;const update=()=>{label.textContent=String(100+Math.min(288,Math.max(0,Math.floor((Date.now()-start)/300000))))};update();setInterval(update,30000)})();

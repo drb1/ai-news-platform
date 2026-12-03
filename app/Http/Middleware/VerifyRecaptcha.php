@@ -16,7 +16,7 @@ final class VerifyRecaptcha{
    }catch(\Throwable){$valid=false;}
   }
   $r->request->remove('_recaptcha');
-  if(!$valid)throw ValidationException::withMessages(['captcha'=>'Spam verification failed. Please try again.']);
+  if(!$valid){$message='Spam verification failed. Please try again.';if($r->expectsJson())return response()->json(['message'=>$message,'errors'=>['captcha'=>[$message]]],422);return back()->withErrors(['captcha'=>$message]);}
   return $next($r);
  }
 }

@@ -6,7 +6,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
 final class ReaderAuthController{
- private function configured(string $provider):bool{return in_array($provider,['google','facebook'],true)&&config('services.'.$provider.'.client_id')&&config('services.'.$provider.'.client_secret')&&config('services.'.$provider.'.redirect');}
+ private function configured(string $provider):bool{
+  if(!in_array($provider,['google','facebook'],true)||!config('services.'.$provider.'.client_id')||!config('services.'.$provider.'.client_secret'))return false;
+  $redirect=parse_url((string)config('services.'.$provider.'.redirect'));
+  return is_array($redirect)&&strtolower($redirect['host']??'')===strtolower(request()->getHost())&&($redirect['path']??'')==='/reader/auth/'.$provider.'/callback'&&(!app()->environment('production')||($redirect['scheme']??'')==='https');
+ }
  public function form(){return view('themes.reader-login',['providers'=>array_values(array_filter(['google','facebook'],fn($p)=>$this->configured($p)))]);}
  public function start(Request $r,string $provider){abort_unless($this->configured($provider),503,'Social sign-in is not configured.');$r->session()->put('reader.oauth',['site'=>app(CurrentSite::class)->id(),'provider'=>$provider,'return'=>$this->returnPath($r->input('return'))]);return Socialite::driver($provider)->redirect();}
  public function callback(Request $r,string $provider){
