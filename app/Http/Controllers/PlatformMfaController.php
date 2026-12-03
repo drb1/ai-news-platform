@@ -12,16 +12,16 @@ final class PlatformMfaController{
  }
  public function form(Request $r){
   $u=$this->user($r);if(PlatformTotp::verified($r,$u))return redirect()->route('platform.index');
-  $secret=null;if(!$u->platform_totp_secret){$secret=$r->session()->get('platform.enrollment');if(!$secret){$secret=PlatformTotp::secret();$r->session()->put('platform.enrollment',$secret);}}
+  $secret=null;if(!$u->platform_totp_secret){$stored=$r->session()->get('platform.enrollment');$secret=$stored?\Illuminate\Support\Facades\Crypt::decryptString($stored):null;if(!$secret){$secret=PlatformTotp::secret();$r->session()->put('platform.enrollment',\Illuminate\Support\Facades\Crypt::encryptString($secret));}}
   return response()->view('platform.mfa',['secret'=>$secret,'email'=>$u->email])->header('Cache-Control','private, no-store');
  }
  public function verify(Request $r){
-  $u=$this->user($r);$data=$r->validate(['code'=>'required|regex:/^[0-9]{6}$/D','password'=>'required|string|max:1024']);
+  $u=$this->user($r);$validator=\Illuminate\Support\Facades\Validator::make($r->only('code','password'),['code'=>'required|regex:/^[0-9]{6}$/D','password'=>'required|string|max:1024']);if($validator->fails())return back()->withErrors(['code'=>'Enter the current password and six-digit code.']);$data=$validator->validated();
   if(!Hash::check($data['password'],$u->password))return back()->withErrors(['code'=>'Verification failed.']);
   $ok=DB::transaction(function()use($r,$u,$data){
    $fresh=User::lockForUpdate()->findOrFail($u->id);
    if($fresh->suspended_at||$fresh->role!=='platform_admin'||$fresh->session_version!==$u->session_version)return false;
-   $secret=$fresh->platform_totp_secret??$r->session()->get('platform.enrollment');
+   $stored=$r->session()->get('platform.enrollment');$secret=$fresh->platform_totp_secret??($stored?\Illuminate\Support\Facades\Crypt::decryptString($stored):null);
    if(!is_string($secret))return false;
    $step=PlatformTotp::match($secret,$data['code'],$fresh->platform_totp_step);
    if($step===null)return false;
