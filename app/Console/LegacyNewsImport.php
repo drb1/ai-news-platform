@@ -36,13 +36,13 @@ final class LegacyNewsImport{
     $d['body']=ArticleText::html($d['body'],$d['body_format']);
     if(trim(ArticleText::plain($d['body'],'html'))==='')throw new \RuntimeException('Empty sanitized content: '.$slug);
     $d['published_at']=\Illuminate\Support\Carbon::parse($d['published_at'])->utc();
-    if($publish&&$d['published_at']->isFuture())throw new \RuntimeException('Future publication date: '.$slug);
+    if($d['published_at']->isFuture())throw new \RuntimeException('Future publication date: '.$slug);
     $d['_image']=null;
     if(!empty($d['image'])){
      $path=realpath($root.DIRECTORY_SEPARATOR.$d['image']);
      if(!$path||!str_starts_with($path,$root.DIRECTORY_SEPARATOR)||!is_file($path)||filesize($path)>10*1024*1024)throw new \RuntimeException('Missing or unsafe image: '.$slug);
      $info=@getimagesize($path);$ext=match($info[2]??null){IMAGETYPE_JPEG=>'jpg',IMAGETYPE_PNG=>'png',IMAGETYPE_WEBP=>'webp',default=>null};
-     if(!$ext||$info[0]>12000||$info[1]>12000||$info[0]*$info[1]>40000000)throw new \RuntimeException('Unsupported image: '.$slug);
+     if(!$ext||$info[0]>12000||$info[1]>12000||$info[0]*$info[1]>30000000)throw new \RuntimeException('Unsupported image: '.$slug);
      $d['_image']=[$path,$ext,hash_file('sha256',$path)];
     }
     $rows[]=$d;
@@ -56,7 +56,7 @@ final class LegacyNewsImport{
      $cat=Category::firstOrCreate(['slug'=>$d['category_slug']],['name_ne'=>$d['category_ne'],'name_en'=>$d['category_en']]);
      $path=null;if($d['_image']){[$src,$ext,$hash]=$d['_image'];$bytes=file_get_contents($src);if(hash('sha256',$bytes)!==$hash)throw new \RuntimeException('Source image changed during import.');$path='sites/'.$site->id.'/articles/import-'.Str::uuid().'.'.$ext;$written[]=$path;Storage::disk('local')->put($path,$bytes);}
      $a=Article::create(['legacy_id'=>$d['legacy_id'],'slug'=>$d['slug'],'title'=>$d['title'],'body'=>$d['body'],'body_format'=>'html','source_language'=>$d['source_language'],'category_id'=>$cat->id,'user_id'=>$owner->id,'author_name'=>$d['author_name']??null,'status'=>$publish?'published':'draft','published_at'=>$d['published_at'],'image_path'=>$path,'image_credit'=>$d['image_credit']??null,'seo_description'=>$d['seo_description']??null,'youtube_id'=>$d['youtube_id']??null,'is_short'=>$d['is_short']??false,'revision'=>1]);
-     $a->forceFill(['views'=>$d['views']??0,'share_actions'=>$d['share_actions']??0])->save();
+     $a->forceFill(['views'=>$d['views']??0,'share_actions'=>$d['share_actions']??0])->save();app(\App\Editorial\Workflow::class)->record($a,null,$owner->id,'legacy_import');
      if(!empty($d['translation'])){$t=$d['translation'];$html=ArticleText::html($t['body'],$t['body_format']);$a->outputs()->create(['kind'=>'translation','source_hash'=>$a->sourceHash(),'payload'=>['title'=>$t['title'],'body_html'=>$html,'body'=>ArticleText::plain($html,'html'),'language'=>$a->targetLanguage(),'summary_points'=>[]]]);}
     }
    });}catch(\Throwable $e){foreach($written as $path)Storage::disk('local')->delete($path);throw $e;}
