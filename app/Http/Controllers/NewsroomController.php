@@ -86,7 +86,7 @@ class NewsroomController {
  }
  public function aiJobs(Request $r,Article $article){
   $this->access()->requirePublisher();
-  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:10','ids.*'=>'integer|min:1']);
+  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:11','ids.*'=>'integer|min:1']);
   if(!hash_equals($article->sourceHash(),$d['source']))return response()->json(['changed'=>true],409);
   $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$d['source'])->whereIn('id',$d['ids'])->get();
   $outputs=$article->outputs()->where('source_hash',$d['source'])->get()->keyBy('kind');
@@ -108,8 +108,11 @@ class NewsroomController {
   $this->access()->requirePublisher();
   DB::transaction(function()use($r,$article,$output){
    $fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);
-   abort_unless($result->source_hash===$fresh->sourceHash(),409);abort_unless(in_array($result->kind,['categorise','seo'],true),422);
-   $data=$result->kind==='categorise'?['category_id'=>Category::where('slug',$result->payload['category_slug'])->firstOrFail()->id]:['seo_description'=>mb_substr($result->payload['seo_description'],0,320)];
+   abort_unless($result->source_hash===$fresh->sourceHash(),409);abort_unless(in_array($result->kind,['categorise','seo','thumbnail'],true),422);
+   if($result->kind==='thumbnail'){
+    $path=$result->payload['path']??null;abort_unless(is_string($path)&&Storage::disk('local')->exists($path),404);
+    $data=['image_path'=>$path,'image_credit'=>'AI-generated illustration'];
+   }else $data=$result->kind==='categorise'?['category_id'=>Category::where('slug',$result->payload['category_slug'])->firstOrFail()->id]:['seo_description'=>mb_substr($result->payload['seo_description'],0,320)];
    $fresh->update($data+['revision'=>$fresh->revision+1]);app(\App\Editorial\Workflow::class)->record($fresh,$fresh->status,$r->user()->id,'ai_'.$result->kind.'_applied');
   });
   return back()->with('notice','Reviewed suggestion applied.');
@@ -123,5 +126,11 @@ class NewsroomController {
    }
    $result->approved_at=$approve?now():null;$result->save();});}
  public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function previewThumbnail(Article $article,AiOutput $output){
+  $this->access()->requirePublisher();
+  abort_unless((int)$output->article_id===(int)$article->id&&$output->kind==='thumbnail'&&$output->source_hash===$article->sourceHash(),404);
+  $path=$output->payload['path']??null;abort_unless(is_string($path)&&Storage::disk('local')->exists($path),404);
+  return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'image/jpeg','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+ }
  public function previewAudio(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless($output->article_id===$article->id&&$output->kind==='audio'&&$output->source_hash===$article->sourceHash(),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-store']);}
 }
