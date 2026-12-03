@@ -25,6 +25,8 @@ class PlatformAdminTest extends TestCase {
   $this->assertNull($lic->ends_at);$this->assertTrue($lic->isActive());$this->assertFalse($site->active);$this->assertSame('disabled',$lic->ai_mode);
   $this->post($this->url('/organisations/'.$org->id.'/sites'),['name'=>'Extra','domain'=>'extra.example.test'])->assertSessionHasErrors('domain');
   $this->post($this->url('/organisations/'.$org->id.'/sites/'.$site->id.'/status'),['active'=>1])->assertSessionHasErrors('verified');
+  $this->post($this->url('/organisations/'.$org->id.'/sites/'.$site->id.'/status'),['active'=>1,'verified'=>1])->assertSessionHasErrors('active');
+  $site->update(['domain_verified_at'=>now()]);
   $this->post($this->url('/organisations/'.$org->id.'/sites/'.$site->id.'/status'),['active'=>1,'verified'=>1])->assertRedirect();
   $this->assertTrue($site->fresh()->active);
   $this->post($this->url('/organisations/'.$org->id.'/licence'),['status'=>'active','reason'=>'test','ends_at'=>'2030-01-01'])->assertSessionHasErrors('ends_at');

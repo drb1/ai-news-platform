@@ -11,7 +11,8 @@
     $audio=$article->hasEdition(false)?$article->approved('audio'):null;
     $shareUrl=route($english?'article.en':'article',$article->slug);
     $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
-    $shareImage=$article->image_path?route('article.image',$article->slug):null;
+    $editionImage=$article->editionImage($english);$editionCredit=$article->editionCredit($english);
+    $shareImage=$editionImage?route('article.image',$article->retainedEdition($english)?['article'=>$article->slug,'edition'=>$english?'en':'ne']:$article->slug):null;
     $shareSite=app(\App\Themes\Design::class)->current()['name'];
 @endphp
 @section('lang', $english?'en':'ne')
@@ -55,11 +56,14 @@
 @include('themes.share')
 @if($translation)<a class="button secondary edition-article" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
 </div>
-@if($article->image_path)
+@if($article->retainedEdition($english))
+    <p class="edition-notice" role="note">{{ $english?'You are reading an earlier approved English edition. The updated translation is awaiting editorial review.':'यो पहिले स्वीकृत नेपाली संस्करण हो। नयाँ अनुवाद सम्पादकीय समीक्षामा छ।' }}</p>
+@endif
+@if($editionImage)
     <figure>
-        <img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="{{ $headline }}">
-        @if($article->image_credit)
-            <figcaption>Photo: {{ $article->image_credit }}</figcaption>
+        <img class="article-image" src="{{ $shareImage }}" alt="{{ $headline }}">
+        @if($editionCredit)
+            <figcaption>Photo: {{ $editionCredit }}</figcaption>
         @endif
     </figure>
 @endif

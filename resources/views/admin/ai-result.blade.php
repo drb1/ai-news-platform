@@ -20,12 +20,21 @@
 @if(in_array($kind,['categorise','seo'],true))
 <form method="post" action="{{ route('admin.applySuggestion',[$article,$out]) }}">@csrf<button class="button secondary">{{ $kind==='categorise'?'Apply suggested category':'Apply SEO description' }}</button></form>
 @endif
+@if($kind==='translation')
+    <a class="button secondary" href="{{ route('admin.translationEdit',[$article,$out]) }}">Edit translation</a>
+    @if($out->pending_payload)
+        <p class="muted">A replacement is awaiting review. The previous approved version remains live.</p>
+        <p>{{ $out->pending_payload['title'] }}</p>
+        <div class="formatted">{!! \App\Editorial\ArticleText::sanitize($out->pending_payload['body_html']??e($out->pending_payload['body'])) !!}</div>
+        <form method="post" action="{{ route('admin.approve',[$article,$out]) }}">@csrf<button class="button">Approve replacement</button></form>
+    @endif
+@endif
 @if(in_array($kind,['summary','translation','audio'],true))<form method="post" action="{{ route($out->approved_at?'admin.revoke':'admin.approve',[$article,$out]) }}">@csrf<button class="button {{ $out->approved_at?'secondary':'' }}">{{ $out->approved_at?'Revoke approval':'Approve for publication' }}</button></form>@endif
-@if($kind==='translation' && !isset($out->payload['body_html']))
+@if($kind==='translation' && !isset($out->payload['body_html']) && !$out->pending_payload)
     @if($state==='failed')
         <p class="muted">Formatting update failed: {{ $job->error_code??'stale_job' }}. Previous translation retained.</p>
     @endif
-    <form method="post" action="{{ route('admin.generate',[$article,$kind]) }}" onsubmit="return confirm('Generate a new formatted translation? The previous version stays available until successful generation. The replacement requires approval before publication.')">
+    <form method="post" action="{{ route('admin.generate',[$article,$kind]) }}" onsubmit="return confirm('Generate a new formatted translation? The previous version stays available until successful generation. The replacement requires approval before publication; the old approved version stays live.')">
         @csrf
         <input type="hidden" name="replace_legacy" value="1">
         <button class="button secondary" type="submit">Regenerate with original formatting</button>

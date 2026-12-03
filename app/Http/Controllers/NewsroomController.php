@@ -32,8 +32,10 @@ class NewsroomController {
   try{DB::transaction(function()use($data,$article,$r,&$uploaded){
    $current=Article::lockForUpdate()->findOrFail($article->id);$this->access()->editable($current);
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
-   $old=$current->status;if($data['status']==='published'&&$old==='published'&&$current->published_at)$data['published_at']=$current->published_at;
+   $old=$current->status;$previous=$current->approved('translation');$oldHash=$current->sourceHash();$oldLanguage=$current->sourceLanguage();$snapshot=$previous?['language'=>$current->targetLanguage(),'payload'=>$previous->payload,'source_hash'=>$oldHash,'approved_at'=>$previous->approved_at->toIso8601String(),'inline_media'=>$current->inline_media??[],'image_path'=>$current->image_path,'image_credit'=>$current->image_credit]:$current->retained_translation;
+   if($data['status']==='published'&&$old==='published'&&$current->published_at)$data['published_at']=$current->published_at;
    $data['revision']=$current->revision+1;$current->update($this->assignCategory($this->storeImages($data,$r,$uploaded)));
+   if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>$article->id])->delete();
@@ -114,7 +116,12 @@ class NewsroomController {
  }
  public function approve(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->review($article,$output,true);return back()->with('notice','Result approved. It will be visible only for the current published revision.');}
  public function revoke(Article $article,AiOutput $output){$this->access()->requirePublisher();$this->review($article,$output,false);return back()->with('notice','Approval removed.');}
- private function review(Article $article,AiOutput $output,bool $approve):void{DB::transaction(function()use($article,$output,$approve){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);$result->update(['approved_at'=>$approve?now():null]);});}
+ private function review(Article $article,AiOutput $output,bool $approve):void{DB::transaction(function()use($article,$output,$approve){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);if($result->kind==='translation'){
+    if($approve&&$result->pending_payload){$result->payload=$result->pending_payload;$result->pending_payload=null;}
+    $fresh->update(['retained_translation'=>null]);
+    if($approve&&$fresh->sourceLanguage()==='en')$fresh->outputs()->where('kind','audio')->where('source_hash',$fresh->sourceHash())->delete();
+   }
+   $result->approved_at=$approve?now():null;$result->save();});}
  public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function previewAudio(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless($output->article_id===$article->id&&$output->kind==='audio'&&$output->source_hash===$article->sourceHash(),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-store']);}
 }

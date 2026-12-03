@@ -14,7 +14,7 @@ final class RevisionController{
   if(!empty($data['image_path'])&&!Storage::disk('local')->exists($data['image_path']))abort(422,'The historical featured image is missing.');
   foreach($data['inline_media']??[] as $m){$asset=MediaAsset::findOrFail($m['asset_id']);abort_unless(Storage::disk('local')->exists($asset->path),422,'A historical inline image is missing.');}
   if(($data['body_format']??'plain')==='html')$data['body']=ArticleText::sanitize($data['body']);
-  $old=$a->status;$a->update($data+['revision'=>$a->revision+1,'status'=>'draft','published_at'=>null,'scheduled_at'=>null]);
+  $old=$a->status;$a->update($data+['revision'=>$a->revision+1,'status'=>'draft','published_at'=>null,'scheduled_at'=>null,'retained_translation'=>null]);
   $a->outputs()->update(['approved_at'=>null]);app(Workflow::class)->record($a,$old,$r->user()->id,'revision_restored');
  });
  return redirect()->route('admin.edit',$article)->with('notice','Revision restored as a new draft. Review before publishing.');
