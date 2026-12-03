@@ -1,7 +1,7 @@
 @extends('layout')
 @section('title','Reader sign-in')
 @section('content')
-<section class="reader-community"><h1>Reader sign-in</h1><p>Sign in to join the discussion.</p>
+<section class="reader-community auth-card"><h1>Reader sign-in</h1><p>Sign in to join the discussion.</p>
 @if($errors->any())
 <div class="notice">{{ $errors->first() }}</div>
 @endif
