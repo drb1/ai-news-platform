@@ -34,7 +34,7 @@ class NewsroomController {
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
    $old=$current->status;$previous=$current->approved('translation');$oldHash=$current->sourceHash();$oldLanguage=$current->sourceLanguage();$snapshot=$previous?['language'=>$current->targetLanguage(),'payload'=>$previous->payload,'source_hash'=>$oldHash,'approved_at'=>$previous->approved_at->toIso8601String(),'inline_media'=>$current->inline_media??[],'image_path'=>$current->image_path,'image_credit'=>$current->image_credit]:$current->retained_translation;
    if($data['status']==='published'&&$old==='published'&&$current->published_at)$data['published_at']=$current->published_at;
-   $data['revision']=$current->revision+1;$current->update($this->assignCategory($this->storeImages($data,$r,$uploaded)));
+   $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);
    if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
