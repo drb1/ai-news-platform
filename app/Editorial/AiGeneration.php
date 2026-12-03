@@ -31,6 +31,7 @@ final class AiGeneration{
    // Expire abandoned jobs without automatically retrying a potentially billed request.
    self::expire();
    if(AiUsage::where(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash])->whereIn('status',['queued','started'])->exists())return 'Generation already queued or processing.';
+   if($kind==='thumbnail'&&AiUsage::where('kind','thumbnail')->where('created_at','>=',now()->startOfDay())->count()>=10)throw ValidationException::withMessages(['ai'=>'Daily thumbnail attempt limit reached (10).']);
    $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
    if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);
    if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
