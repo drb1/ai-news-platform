@@ -1,4 +1,4 @@
-# Dokploy deployment: London Nepal News
+# Dokploy deployment: AI News Platform
 Deploy this repository separately from any existing NepalUK.com application. First use an isolated staging database, storage volume and test hostname, even when running on the production VPS. Only promote main once both Quality gate and Container smoke test pass and live acceptance is complete.
 
 ## Prepare
@@ -11,11 +11,14 @@ Deploy this repository separately from any existing NepalUK.com application. Fir
 Set in Dokploy (replace placeholders; never commit actual secrets):
 
 ```dotenv
-APP_NAME="London Nepal News"
+APP_NAME="AI News Platform"
+PLATFORM_NAME="AI News Platform"
 APP_ENV=production
 APP_DEBUG=false
-APP_URL=https://YOUR-PUBLISHER-HOST
+APP_URL=https://YOUR-PLATFORM-HOST
+PLATFORM_PUBLIC_HOST=YOUR-PLATFORM-HOST
 PLATFORM_ADMIN_HOST=YOUR-ADMIN-HOST
+PUBLISHER_BASE_DOMAIN=sites.YOUR-PLATFORM-HOST
 APP_KEY=base64:YOUR_PERSISTENT_KEY
 TRUSTED_PROXIES=YOUR_INTERNAL_PROXY_CIDR
 DB_CONNECTION=pgsql
@@ -44,13 +47,12 @@ Generate a new key for a completely fresh environment only, e.g. `openssl rand -
 2. For a completely fresh test environment only, run in the application terminal:
 ```sh
 php artisan migrate:status
-php artisan db:seed --force
-php artisan lnn:create-editor YOUR_EDITOR_EMAIL
+php artisan platform:initialize
 php artisan platform:create-admin YOUR_SEPARATE_ADMIN_EMAIL
 supervisorctl status
 php artisan schedule:list
 ```
-For transferred data do not seed. Follow docs/database-upgrade.md for the SQLite transfer and preserve APP_KEY and media files. The source database and target must have identical migration sets. Update the founder's registered hostname in a controlled migration if moving environments; APP_URL alone does not change an existing website domain.
+Do not run the legacy founder seeder for a new platform. Provision London Nepal News and other publishers from Platform Admin. Set up wildcard DNS and a matching wildcard TLS/router for the dedicated publisher namespace; managed sites still require explicit activation. Custom sites require TXT ownership verification and manual routing/TLS. For new owner accounts configure SMTP and CAPTCHA before activation; use the publisher password reset form to set their password. Use platform:configure-captcha DOMAIN to set custom-domain CAPTCHA credentials before the first owner login. Managed subdomains may inherit the platform CAPTCHA keys if their hostname is registered with the provider; OAuth credentials remain tenant-specific. For transferred data do not seed. Follow docs/database-upgrade.md for the SQLite transfer and preserve APP_KEY and media files. The source database and target must have identical migration sets. Update the founder's registered hostname in a controlled migration if moving environments; APP_URL alone does not change an existing website domain.
 3. Disable RUN_MIGRATIONS after initial setup. Keep one app replica initially because scheduler, local cache and media storage are colocated. Ensure that the news-ai and scheduler supervisor processes are RUNNING and the queue and scheduling tests pass.
 
 ## Acceptance and rollback
