@@ -3,7 +3,7 @@ namespace App\Http\Controllers;
 use App\Models\{Article,ReaderComment,ReaderCommentReaction};
 use App\Tenancy\CurrentSite;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,DB,Bus,Log};
+use Illuminate\Support\Facades\{Auth,DB};
 use App\Editorial\Access;
 final class ReaderCommunityController{
  private function reader(){
@@ -22,7 +22,7 @@ final class ReaderCommunityController{
   // Screen before responding to the reader. Never expose the comment until approved.
   app(\App\Editorial\CommentScreening::class)->screen($comment);
   $comment->refresh();
-  $target=back()->getTargetUrl();$target=preg_replace('/#.*$/','',$target);
+  $target=route($r->input('edition')==='en'&&$article->hasEdition(true)?'article.en':($article->hasEdition(false)?'article':'article.en'),$article->slug);
   if($comment->status==='approved')return redirect($target.'#comment-'.$comment->id);
   return redirect($target.'#comments')->with('reader_notice','Your comment is awaiting editorial review.');
  }
