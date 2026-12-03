@@ -1,6 +1,7 @@
 @php
     $brandDesign=app(\App\Themes\Design::class);
-    $brandLogo=$brandDesign->logo($brandDesign->current());
+    $brandSettings=$brandDesign->current();
+    $brandLogo=$brandDesign->logo($brandSettings);
     $brandLogoUrl=$brandLogo?route('design.logo',[],false):null;
 @endphp
 <!doctype html>
@@ -28,7 +29,7 @@
 @endif
 <style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
 </head>
-<body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
+<body class="admin-body" style="--red:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--deep:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--navy:{{ \App\Themes\Design::color($brandSettings['header'],'#142539') }};--admin-accent-ink:{{ \App\Themes\Design::ink($brandSettings['accent']) }}">
     @php
         $site = app(\App\Tenancy\CurrentSite::class)->get();
         $access = app(\App\Editorial\Access::class);
