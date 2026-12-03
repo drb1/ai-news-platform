@@ -1,7 +1,7 @@
 @extends('admin.layout')
 @section('title','Shorts management')
 @section('content')
-<h1>Shorts management</h1>
+<h1>Shorts management</h1><p class="muted">Published shorts appear in the independent Shorts feed, regardless of category or translation. <a href="{{ route('shorts') }}" target="_blank" rel="noopener">View public Shorts ↗</a></p>
 <form method="post" action="{{ route('publisher.shorts.save') }}" class="card form-grid">
 @csrf
 <h2>Create short</h2>
@@ -10,12 +10,12 @@
 <label>Caption / description<textarea name="body" required rows="4">{{ old('body') }}</textarea></label>
 <label>Shorts category<select name="category_id" required>@foreach($categories as $cat)<option value="{{ $cat->id }}">{{ $cat->name_ne }} / {{ $cat->name_en }}</option>@endforeach</select></label>
 <label>Thumbnail<select name="media_asset_id"><option value="">None</option>@foreach(\App\Models\MediaAsset::orderBy('name')->get() as $asset)<option value="{{ $asset->id }}">{{ $asset->name }}</option>@endforeach</select></label>
-<label>Status<select name="status"><option value="draft">Draft</option><option value="review">Review</option><option value="published">Published</option></select></label>
+<label class="checkbox"><input type="checkbox" name="generate_thumbnail" value="1" @checked(old('generate_thumbnail'))> AI generate a 9:14 thumbnail (save as draft first for review)</label><label>Status<select name="status"><option value="draft">Draft</option><option value="review">Review</option><option value="published">Published</option></select></label>
 <button class="button">Create short</button>
 </form>
 <section class="card"><h2>Existing shorts</h2>
 @foreach($shorts as $short)
-<div class="cms-row"><a href="{{ route('admin.edit',$short) }}">{{ $short->title }}</a> · {{ $short->status }} · {{ $short->youtube_id?:'No video' }}</div>
+<div class="cms-row"><a href="{{ route('publisher.shorts.edit',$short) }}">{{ $short->title }}</a> · {{ $short->status }} · {{ $short->youtube_id?:'No video' }} · <a href="{{ route('publisher.shorts.edit',$short) }}#ai-thumbnail">AI thumbnail</a></div>
 @endforeach
 {{ $shorts->links() }}
 </section>

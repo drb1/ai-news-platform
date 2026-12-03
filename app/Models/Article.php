@@ -6,6 +6,9 @@ class Article extends Model {use \App\Tenancy\BelongsToWebsite;
  protected $attributes=['source_language'=>'ne','is_short'=>false,'featured'=>false];
  protected $fillable=['retained_translation','source_language','category_id','user_id','slug','legacy_id','title','body','status','published_at','image_path','image_credit','featured','body_format','revision','scheduled_at','seo_description','youtube_id','author_name','is_short','inline_media'];
  protected static function booted():void{static::saving(function(Article $a){$a->current_source_hash=$a->sourceHash();});}
+ public function isShortFormat():bool{return (bool)$this->is_short||$this->demo_media_type==='shorts'||($this->youtube_id&&in_array($this->category?->slug,['shorts','demo-shorts'],true));}
+ public function scopeShorts(Builder $q):Builder{return $q->where(fn($b)=>$b->where('is_short',true)->orWhere('demo_media_type','shorts')->orWhere(fn($v)=>$v->whereNotNull('youtube_id')->whereHas('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts']))));}
+ public function scopeNewsOnly(Builder $q):Builder{return $q->where('is_short',false)->where(fn($b)=>$b->whereNull('demo_media_type')->orWhere('demo_media_type','<>','shorts'))->where(fn($b)=>$b->whereNull('youtube_id')->orWhereDoesntHave('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts'])));}
  public function sourceLanguage():string{return $this->source_language==='en'?'en':'ne';}
  public function targetLanguage():string{return $this->sourceLanguage()==='en'?'ne':'en';}
  public function publicTranslation():?AiOutput{

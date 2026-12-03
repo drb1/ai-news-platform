@@ -18,7 +18,7 @@ class MediaLeadTest extends TestCase {
    WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1]);
   });
   $this->app->instance('env','local');
-  $this->get('http://'.$site->domain.'/')->assertOk()->assertSee('Demo layout story')->assertSee('DEMO ADVERTISEMENT')->assertSee('latest-carousel')->assertSee('block-wide')->assertSee('--red:#de1c3e',false)->assertDontSee('class="lead-nav"',false);
+  $this->get('http://'.$site->domain.'/')->assertOk()->assertSee('Demo layout story')->assertSee('DEMO ADVERTISEMENT')->assertSee('latest-carousel')->assertSee('block-wide')->assertSee('--red:#de1d3e',false)->assertDontSee('class="lead-nav"',false);
   $this->app->instance('env','testing');
   $this->get('http://'.$site->domain.'/')->assertOk()->assertDontSee('Demo layout story')->assertDontSee('DEMO ADVERTISEMENT');
  }

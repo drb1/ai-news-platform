@@ -4,7 +4,7 @@ use App\Models\{Article,Category,AiOutput};use App\Services\NewsAi;use Illuminat
 class NewsroomController {
  private function access():\App\Editorial\Access{return app(\App\Editorial\Access::class);}
  public function index(Request $r){
-  $q=Article::query();if(!$this->access()->publisher())$q->where('user_id',$r->user()->id);
+  $q=Article::newsOnly();if(!$this->access()->publisher())$q->where('user_id',$r->user()->id);
   $counts=['all'=>(clone $q)->count()];foreach(['draft','review','scheduled','published','archived'] as $s)$counts[$s]=(clone $q)->where('status',$s)->count();
   $language=$r->query('language');if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
   $status=(string)$r->query('status','');$search=trim((string)$r->query('q',''));$category=$r->integer('category');
@@ -25,7 +25,8 @@ class NewsroomController {
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>0])->delete();
   return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':new')->with('notice','Article saved.');
  }
- public function edit(Article $article){$this->access()->editable($article);return $this->form($article);}
+ public function edit(Article $article){$this->access()->editable($article);if($article->isShortFormat())return redirect()->route('publisher.shorts.edit',$article);return $this->form($article);}
+ public function editShort(Article $article){$this->access()->requirePublisher();abort_unless($article->isShortFormat(),404);return $this->form($article);}
  public function update(Request $r,Article $article){
   $this->access()->editable($article);$data=$this->validated($r);
   $uploaded=[];
@@ -39,7 +40,7 @@ class NewsroomController {
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>$article->id])->delete();
-  return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':'.$article->id)->with('notice','Article saved. AI outputs for older text are hidden.');
+  return redirect()->route($article->isShortFormat()?'publisher.shorts.edit':'admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':'.$article->id)->with('notice','Article saved. AI outputs for older text are hidden.');
  }
  private function validated(Request $r):array{
   $can=$this->access()->publisher();$statuses=$can?'draft,review,scheduled,published,archived':'draft,review';
@@ -97,17 +98,27 @@ class NewsroomController {
   }
   return response()->json(['jobs'=>$result])->header('Cache-Control','private, no-store');
  }
+ private function aiReply(Request $r,Article $article,string $kind,string $notice){
+  if(!$r->expectsJson())return back()->with('notice',$notice);
+  $article->refresh();$out=$article->outputs()->where('kind',$kind)->where('source_hash',$article->sourceHash())->first();
+  $job=\App\Models\AiUsage::where('article_id',$article->id)->where('kind',$kind)->where('source_hash',$article->sourceHash())->latest('id')->first();
+  $related=[];if($kind==='translation'){$audio=$article->outputs()->where('kind','audio')->where('source_hash',$article->sourceHash())->first();$audioJob=\App\Models\AiUsage::where('article_id',$article->id)->where('kind','audio')->where('source_hash',$article->sourceHash())->latest('id')->first();$related[]=['kind'=>'audio','approved'=>(bool)$audio?->approved_at,'generated'=>(bool)$audio,'html'=>view('admin.ai-result',['article'=>$article,'kind'=>'audio','out'=>$audio,'job'=>$audioJob])->render()];}
+  return response()->json(['related'=>$related,'notice'=>$notice,'kind'=>$kind,'approved'=>(bool)$out?->approved_at,'generated'=>(bool)$out,'source'=>$article->sourceHash(),'revision'=>$article->revision,'fields'=>$article->only(['category_id','seo_description','image_credit']),'image_url'=>$article->image_path?route('admin.previewImage',$article,false).'?v='.$article->revision:null,'html'=>view('admin.ai-result',compact('article','kind','out','job'))->render()])->header('Cache-Control','private, no-store');
+ }
+ private function aiError(Request $r,array $errors){return $r->expectsJson()?response()->json(['message'=>collect($errors)->flatten()->first(),'errors'=>$errors],422):back()->withErrors($errors);}
+ private function checkAiSource(Request $r,Article $article):void{if($r->expectsJson())abort_unless(hash_equals($article->sourceHash(),(string)$r->input('source'))&&(string)$article->revision===(string)$r->input('revision'),409,'Saved article changed. Preserve your draft and reload before applying AI actions.');}
  public function generate(Request $r,Article $article,string $kind){
   $this->access()->requirePublisher();
-  try{return back()->with('notice',app(\App\Editorial\AiGeneration::class)->enqueue($article,$kind,$r->boolean('replace_legacy')));}
-  catch(\Illuminate\Validation\ValidationException $e){return back()->withErrors($e->errors());}
-  catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){return back()->withErrors(['ai'=>'AI is not available for this licence or billing mode.']);}
-  catch(Throwable $e){Log::warning('Could not enqueue AI generation',['article_id'=>$article->id,'exception'=>get_class($e)]);return back()->withErrors(['ai'=>'Unable to queue generation. Check database migration and queue configuration.']);}
+  $this->checkAiSource($r,$article);
+  try{return $this->aiReply($r,$article,$kind,app(\App\Editorial\AiGeneration::class)->enqueue($article,$kind,$r->boolean('replace_legacy')));}
+  catch(\Illuminate\Validation\ValidationException $e){return $this->aiError($r,$e->errors());}
+  catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){return $this->aiError($r,['ai'=>'AI is not available for this licence or billing mode.']);}
+  catch(Throwable $e){Log::warning('Could not enqueue AI generation',['article_id'=>$article->id,'exception'=>get_class($e)]);return $this->aiError($r,['ai'=>'Unable to queue generation. Check database migration and queue configuration.']);}
  }
  public function applySuggestion(Request $r,Article $article,AiOutput $output){
   $this->access()->requirePublisher();
   DB::transaction(function()use($r,$article,$output){
-   $fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);
+   $fresh=Article::lockForUpdate()->findOrFail($article->id);$this->checkAiSource($r,$fresh);$result=$fresh->outputs()->findOrFail($output->id);
    abort_unless($result->source_hash===$fresh->sourceHash(),409);abort_unless(in_array($result->kind,['categorise','seo','thumbnail'],true),422);
    if($result->kind==='thumbnail'){
     $path=$result->payload['path']??null;abort_unless(is_string($path)&&Storage::disk('local')->exists($path),404);
@@ -115,10 +126,10 @@ class NewsroomController {
    }else $data=$result->kind==='categorise'?['category_id'=>Category::where('slug',$result->payload['category_slug'])->firstOrFail()->id]:['seo_description'=>mb_substr($result->payload['seo_description'],0,320)];
    $fresh->update($data+['revision'=>$fresh->revision+1]);app(\App\Editorial\Workflow::class)->record($fresh,$fresh->status,$r->user()->id,'ai_'.$result->kind.'_applied');
   });
-  return back()->with('notice','Reviewed suggestion applied.');
+  return $this->aiReply($r,$article,$output->kind,'Reviewed suggestion applied.');
  }
- public function approve(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->review($article,$output,true,$r->input('pending_version'));return back()->with('notice','Result approved. It will be visible only for the current published revision.');}
- public function revoke(Article $article,AiOutput $output){$this->access()->requirePublisher();$this->review($article,$output,false);return back()->with('notice','Approval removed.');}
+ public function approve(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->checkAiSource($r,$article);$this->review($article,$output,true,$r->input('pending_version'));return $this->aiReply($r,$article,$output->kind,'Result approved. It will be visible only for the current published revision.');}
+ public function revoke(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();$this->checkAiSource($r,$article);$this->review($article,$output,false);return $this->aiReply($r,$article,$output->kind,'Approval removed.');}
  private function review(Article $article,AiOutput $output,bool $approve,?string $pendingVersion=null):void{DB::transaction(function()use($article,$output,$approve,$pendingVersion){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);if($result->kind==='translation'){
     if($approve&&$result->pending_payload){abort_unless(is_string($pendingVersion)&&hash_equals(TranslationEditController::version($result),$pendingVersion),409,'The pending translation changed. Reopen the editor.');$result->payload=$result->pending_payload;$result->pending_payload=null;}
     $fresh->update(['retained_translation'=>null]);

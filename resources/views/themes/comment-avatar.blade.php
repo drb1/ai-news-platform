@@ -1,0 +1,1 @@
+<span class="discussion-avatar" aria-hidden="true"><span>{{ mb_strtoupper(mb_substr(trim($reader->name),0,1)) }}</span>@if($reader->avatar_url)<img src="{{ $reader->avatar_url }}" alt="" loading="lazy" referrerpolicy="no-referrer" data-reader-avatar>@endif</span>

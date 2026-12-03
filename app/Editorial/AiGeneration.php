@@ -37,7 +37,7 @@ final class AiGeneration{
    if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
    $usage=AiUsage::create(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'queued','input_chars'=>mb_strlen($a->title.$a->body),'billing_mode'=>$lic->ai_mode]);
    Bus::dispatch((new \App\Jobs\GenerateNewsAi($site,$usage->id,$replaceLegacy))->onConnection('database')->onQueue('news-ai'));
-   return 'AI generation queued. Refresh the editor after the worker completes; your result requires approval.';
+   return 'AI generation queued. The result will appear in AI Studio when the worker completes; review before approval.';
   });
  }
 }
