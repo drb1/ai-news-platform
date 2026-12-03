@@ -13,14 +13,14 @@
 @endsection
 @section('content')
 @if($category || ($search??'')!=='' || $articles->currentPage()>1)
-    @include('themes.category-list',['shortsListing'=>$category && collect($d['sections'])->contains(fn($section)=>(int)$section['category_id']===(int)$category->id && $section['layout']==='shorts')])
+    @include('themes.category-list',['shortsListing'=>false])
 
 @else
     @if($articles->count())
         @if($isLead)
             @php
-                $tickerStories=\App\Models\Article::visible()->forEdition($en)->latest('published_at')->limit(5)->get();
-                $videoId=$d['hero_youtube_id']??\App\Models\Article::visible()->forEdition($en)->whereNotNull('youtube_id')->latest('published_at')->value('youtube_id');
+                $tickerStories=\App\Models\Article::visible()->newsOnly()->forEdition($en)->latest('published_at')->limit(5)->get();
+                $videoId=$d['hero_youtube_id']??\App\Models\Article::visible()->newsOnly()->forEdition($en)->whereNotNull('youtube_id')->latest('published_at')->value('youtube_id');
             @endphp
             <div class="breaking-bar">
                 <strong>{{ \App\Themes\Edition::say('ताजा अपडेट','Breaking news') }}</strong>
@@ -47,13 +47,7 @@
                 @include('themes.hero-video',['videoId'=>$videoId])
                 @include('advertisement',['placement'=>'home_after_video'])
             </section>
-            <div class="hero-shorts">
-                @foreach($d['sections'] as $index=>$section)
-                    @if($section['layout']==='shorts')
-                        @include('themes.home-section',['section'=>$section,'position'=>$index+1])
-                    @endif
-                @endforeach
-            </div>
+            @include('themes.shorts-feed')
             @include('advertisement',['placement'=>'home_top'])
             <div class="lead-stream">
                 <section id="latest-news" class="theme-section latest-strip">
@@ -61,7 +55,7 @@
                     <div class="latest-carousel">
                         <button type="button" class="latest-arrow prev" data-scroll="-1" aria-label="Previous news">‹</button>
                         <div class="latest-scroll">
-                            @foreach(\App\Models\Article::visible()->forEdition($en)->with(['category','user'])->latest('published_at')->limit(12)->get() as $item)
+                            @foreach(\App\Models\Article::visible()->newsOnly()->forEdition($en)->with(['category','user'])->latest('published_at')->limit(12)->get() as $item)
                                 <a href="{{ \App\Themes\Edition::route('article',$item->slug) }}" class="latest-tile">
                                     @if($item->image_path)
                                         <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
@@ -74,6 +68,7 @@
                     </div>
                 </section>
         @else
+            @include('themes.shorts-feed')
             <section class="theme-section"><div class="section-heading"><h1>{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}</h1></div><div class="lead-grid">@foreach($articles->take(3) as $item) @include('themes.story',['lead'=>$loop->first,'excerpt'=>$loop->first]) @endforeach</div></section>
             @if($articles->count()>3)
                 <section class="theme-section"><div class="section-heading"><h2>{{ \App\Themes\Edition::say('ताजा समाचार','Latest news') }}</h2></div><div class="more-grid">@foreach($articles->skip(3) as $item) @include('themes.story',['lead'=>false,'excerpt'=>false]) @endforeach</div></section>
@@ -81,7 +76,7 @@
         @endif
         @include('advertisement',['placement'=>'home_between'])
         @foreach($d['sections'] as $index=>$section)
-            @if(!$isLead || $section['layout']!=='shorts')
+            @if($section['layout']!=='shorts')
                 @include('themes.home-section',['section'=>$section,'position'=>$index+1])
             @endif
         @endforeach
@@ -89,6 +84,7 @@
             </div>
         @endif
     @else
+        @include('themes.shorts-feed')
         <div class="empty reader-empty"><span class="eyebrow">{{ $d['name'] }}</span><h2>{{ \App\Themes\Edition::say('समाचार चाँडै प्रकाशित हुनेछन्','English news coming soon') }}</h2><p>{{ \App\Themes\Edition::say('हाल प्रकाशित समाचार छैनन्।','English stories will appear here when published or approved. Explore the Nepali edition for more news.') }}</p></div>
     @endif
     @include('themes.most-read')
