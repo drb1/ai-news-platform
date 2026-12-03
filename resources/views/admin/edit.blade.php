@@ -2,7 +2,7 @@
 @section('title',$article->exists?'Edit article':'New article')
 @section('content')
 <div class="section-heading"><div><a class="small-link" href="{{ route('admin.index') }}">← All articles</a><h1>{{ $article->exists?'Edit article':'New article' }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ route($article->sourceLanguage()==='en'?'article.en':'article',$article->slug) }}">View live article ↗</a>@endif</div>
-<div class="editor-grid"><section class="card"><h2>Article details</h2><form id="news-article-form" data-draft-key="{{ app(\App\Tenancy\CurrentSite::class)->id().':'.auth()->id().':'.($article->id??'new') }}" data-draft-revision="{{ $article->revision??0 }}" data-cleared-draft="{{ session('cleared_draft','') }}" method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
+<div class="editor-grid"><section class="card"><h2>Article details</h2><form id="news-article-form" data-draft-key="{{ app(\App\Tenancy\CurrentSite::class)->id().':'.auth()->id().':'.($article->id??'new') }}" data-draft-revision="{{ $article->revision??0 }}" data-server-draft="{{ route('admin.autosave') }}" data-article-id="{{ $article->id??'' }}" data-upload-url="{{ route('admin.editorUpload') }}" data-cleared-draft="{{ session('cleared_draft','') }}" method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
 <label>Original article language<select name="source_language"><option value="ne" @selected(old('source_language',$article->sourceLanguage())==='ne')>Nepali</option><option value="en" @selected(old('source_language',$article->sourceLanguage())==='en')>English</option></select></label><label>Headline<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field"><div id="draft-recovery" class="notice" hidden><span id="draft-recovery-status"></span> <button type="button" id="restore-draft">Restore draft</button> <button type="button" id="discard-draft">Discard</button></div><small id="draft-save-status" class="muted" role="status"></small>
  <label for="visual-body">News content</label>
  <div id="visual-toolbar" class="visual-toolbar" hidden>
@@ -16,19 +16,23 @@
   @if($canPublish)<button type="button" id="insert-inline-image" aria-label="Insert image at cursor">＋ Image</button>@endif
   <button type="button" data-command="undo">Undo</button><button type="button" data-command="redo">Redo</button>
  </div>
- <div id="visual-body" class="visual-body" contenteditable="true" role="textbox" aria-multiline="true" aria-label="News content" hidden>{!! \App\Editorial\ArticleText::editorHtml(old('body',$article->body??''),old('body_format',$article->body_format??'plain')) !!}</div>
- <textarea id="body" name="body" rows="17" maxlength="20000" required>{{ old('body',$article->body) }}</textarea>
+ <div id="visual-body" class="visual-body" aria-label="News content" hidden></div>
+ <textarea id="body" name="body" rows="17" required>{{ old('body',$article->body) }}</textarea>
  <input type="hidden" id="body-format" name="body_format" value="{{ old('body_format',$article->body_format??'plain') }}">
+ <template id="editor-source">{!! \App\Editorial\ArticleText::editorHtml(old('body',$article->body??''),old('body_format',$article->body_format??'plain')) !!}</template>
  @if($canPublish)
-<dialog id="editor-image-dialog" class="editor-image-dialog" aria-labelledby="editor-image-title">
-<div class="editor-image-dialog-heading"><h2 id="editor-image-title">Insert or edit image</h2><button type="button" data-image-done aria-label="Close image settings">×</button></div>
-@for($i=0;$i<4;$i++)
-@php($m=old('inline_media.'.$i,$article->inline_media[$i]??[]))
-<div class="form-grid inline-image-slot" data-inline-slot="{{ $i }}" hidden><label>Choose existing image<select name="inline_media[{{ $i }}][asset_id]"><option value="">None</option>@foreach($assets as $asset)<option value="{{ $asset->id }}" data-preview="{{ route('editorial.media.image',$asset) }}" @selected((int)($m['asset_id']??0)===$asset->id)>{{ $asset->name }}</option>@endforeach</select></label><label>Upload image directly<input type="file" name="inline_media[{{ $i }}][file]" accept="image/jpeg,image/png,image/webp"></label><div class="two-fields"><label>New image credit<input name="inline_media[{{ $i }}][credit]" maxlength="255" value="{{ $m['credit']??'' }}"></label><label>New image alt text<input name="inline_media[{{ $i }}][alt_text]" maxlength="255" value="{{ $m['alt_text']??'' }}"></label></div><input type="hidden" name="inline_media[{{ $i }}][after]" value="{{ $m['after']??($i+2) }}"><label>Nepali caption<input name="inline_media[{{ $i }}][caption]" maxlength="255" value="{{ $m['caption']??'' }}"></label><label>English caption<input name="inline_media[{{ $i }}][caption_en]" maxlength="255" value="{{ $m['caption_en']??'' }}"></label></div>
-@endfor
-<div class="editor-image-dialog-actions"><button type="button" class="button" data-image-done>Done</button></div></dialog>
+ <input type="hidden" id="structured-media" name="structured_media" value="{{ json_encode(old('inline_media',$article->inline_media??[]),JSON_UNESCAPED_UNICODE) }}">
+ <dialog id="editor-image-dialog" class="editor-image-dialog" aria-labelledby="editor-image-title">
+ <div class="editor-image-dialog-heading"><h2 id="editor-image-title">Insert news image</h2><button type="button" data-image-cancel aria-label="Close">×</button></div>
+ <div class="form-grid">
+ <label>Choose existing image<select id="editor-asset"><option value="">Select image</option>@foreach($assets as $asset)<option value="{{ $asset->id }}" data-preview="{{ route('editorial.media.image',$asset) }}" data-alt="{{ $asset->alt_text }}">{{ $asset->name }}</option>@endforeach</select></label>
+ <label>Or upload image<input id="editor-upload" type="file" accept="image/jpeg,image/png,image/webp"></label>
+ <label>Photo credit<input id="editor-credit" maxlength="255"></label><label>Alt text<input id="editor-alt" maxlength="255"></label>
+ <label>Nepali caption<input id="editor-caption" maxlength="255"></label><label>English caption<input id="editor-caption-en" maxlength="255"></label>
+ <p id="editor-image-error" role="status"></p><button type="button" id="editor-image-confirm" class="button">Insert image</button>
+ </div></dialog>
  @endif
- <small class="muted">Use ＋ Image to insert photos. Select an inserted image to edit it or add text above or below.</small>
+ <small class="muted" id="editor-help">Build the structured editor using npm install and npm run build if the toolbar is unavailable. Plain text editing remains available.</small>
 </div>
 @if($canPublish)
 <label>Author / byline<input name="author_name" list="article-authors" maxlength="150" value="{{ old('author_name',$article->author_name??$article->user?->name??auth()->user()->name) }}" placeholder="Select a staff name or type a byline"></label>
@@ -48,5 +52,5 @@
 </div>
 </section>@endforeach
 @endif</aside>@endif</div>@if($article->exists)<section class="card cms-panel"><h2>Editorial activity</h2><a class="button secondary" href="{{ route('admin.revisions',$article) }}">Revision history</a><div class="table-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Status</th><th>Revision</th></tr></thead><tbody>@foreach($events as $event)<tr><td>{{ $event->created_at }}</td><td>{{ $event->actor?->name ?? "Scheduler" }}</td><td>{{ $event->action }}</td><td>{{ $event->from_status }} → {{ $event->to_status }}</td><td>{{ $event->revision }}</td></tr>@endforeach</tbody></table></div></section>@endif
-<script src="/js/visual-editor.js?v=4" defer></script><script src="/js/article-draft.js?v=2" defer></script><script src="/js/ai-job-status.js?v=3" defer></script>
+@if(is_file(public_path('build/news-editor.js')))<script src="/build/news-editor.js" defer></script>@endif<script src="/js/article-draft.js?v=3" defer></script><script src="/js/ai-job-status.js?v=3" defer></script>
 @endsection

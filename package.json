@@ -1,0 +1,16 @@
+{
+  "name": "ai-news-platform-editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "esbuild resources/js/news-editor.js --bundle --minify --outfile=public/build/news-editor.js"
+  },
+  "dependencies": {
+    "@tiptap/core": "3.31.3",
+    "@tiptap/pm": "3.31.3",
+    "@tiptap/starter-kit": "3.31.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

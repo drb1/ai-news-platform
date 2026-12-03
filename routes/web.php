@@ -76,3 +76,10 @@ Route::prefix('newsroom')->middleware(['auth','editor'])->group(function(){Route
 Route::get('/newsroom/articles/{article}/ai-status/{usage}',function(\App\Models\Article $article,\App\Models\AiUsage $usage,\App\Editorial\Access $access){$access->requirePublisher();abort_unless($usage->article_id===$article->id,404);return response()->json(['status'=>$usage->status,'error'=>$usage->error_code])->header('Cache-Control','private, no-store');})->middleware(['auth','editor','throttle:30,1'])->name('admin.aiStatus');
 
 Route::get('/newsroom/articles/{article}/ai-jobs',[NewsroomController::class,'aiJobs'])->middleware(['auth','editor','throttle:30,1'])->name('admin.aiJobs');
+
+Route::prefix('newsroom')->middleware(['auth','editor','throttle:30,1'])->group(function(){
+ Route::post('/editor/upload',[\App\Http\Controllers\EditorRecoveryController::class,'upload'])->name('admin.editorUpload');
+ Route::get('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'recover'])->name('admin.autosave');
+ Route::post('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'save']);
+ Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard']);
+});
