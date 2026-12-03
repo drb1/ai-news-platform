@@ -22,7 +22,7 @@ class EditorUploadSessionTest extends TestCase{
  public function test_editor_uploads_image_and_preserves_position_caption_and_credit():void{
   [$site,$owner,$writer,$cat]=$this->setupStaff();Storage::fake('local');
   $root='http://'.$site->domain;
-  $this->actingAs($owner)->get($root.'/newsroom/articles/create')->assertOk()->assertSee('id="insert-inline-image"',false);
+  $this->actingAs($owner)->get($root.'/newsroom/articles/create')->assertOk()->assertSee('id="insert-inline-image"',false)->assertSee('id="editor-image-dialog"',false)->assertDontSee('Images between article paragraphs');
   $data=['category_id'=>$cat->id,'title'=>'Inline media article','body'=>"First paragraph.\n\nSecond paragraph.\n\nThird paragraph.",'status'=>'published','inline_media'=>[['file'=>$this->image(),'after'=>2,'caption'=>'Inline caption','caption_en'=>'English caption','credit'=>'Photographer','alt_text'=>'Sample photo']]];
   $this->post($root.'/newsroom/articles',$data)->assertRedirect();
   [$article,$asset]=app(CurrentSite::class)->run($site,function(){
