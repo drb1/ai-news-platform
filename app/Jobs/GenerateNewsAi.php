@@ -35,7 +35,7 @@ final class GenerateNewsAi implements ShouldQueue{
     if($usage->kind==='embedding'){try{app(\App\Services\VectorIndex::class)->put($a,$payload['vector']);}catch(\Throwable $e){Log::warning('Vector sync failed',['website_id'=>$this->siteId]);}}
    }catch(\Throwable $e){
     if($usage->kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);
-    $code=$e instanceof \Illuminate\Http\Client\RequestException?'provider_http_'.$e->response->status():($e instanceof \Illuminate\Http\Client\ConnectionException?'provider_timeout_or_connection':'generation_failed');
+    $code=$e instanceof \Illuminate\Http\Client\RequestException?'provider_http_'.$e->response->status():($e instanceof \Illuminate\Http\Client\ConnectionException?'provider_timeout_or_connection':(in_array($e->getMessage(),['provider_response_incomplete','invalid_summary_output','missing_translation_or_text'],true)?$e->getMessage():'generation_failed'));
     $usage->update(['status'=>'failed','error_code'=>$code]);Log::warning('News AI job failed',['website_id'=>$this->siteId,'usage_id'=>$usage->id,'code'=>$code]);
    }finally{$usage->update(['duration_ms'=>(int)((microtime(true)-$start)*1000)]);$lock->release();}
   });

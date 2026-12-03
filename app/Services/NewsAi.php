@@ -28,10 +28,10 @@ class NewsAi {
    'text'=>['format'=>['type'=>'json_schema','name'=>'news_output','strict'=>true,'schema'=>['type'=>'object','properties'=>$props,'required'=>$fields,'additionalProperties'=>false]]],
   ]+$options)->throw()->json();
   if($usage)$usage->update(['model'=>mb_substr((string)($response['model']??config('lnn.openai_model')),0,100),'input_tokens'=>$response['usage']['input_tokens']??null,'output_tokens'=>$response['usage']['output_tokens']??null]);
-  if(($response['status']??null)!=='completed')throw new RuntimeException('AI response incomplete.');
+  if(($response['status']??null)!=='completed')throw new RuntimeException('provider_response_incomplete');
   $text='';foreach($response['output']??[] as $item){foreach($item['content']??[] as $part){if(($part['type']??null)==='output_text')$text.=$part['text'];}}
   $data=json_decode($text,true,512,JSON_THROW_ON_ERROR);if(!is_array($data))throw new RuntimeException('Invalid AI output.');
-  foreach($fields as $f){if(in_array($f,['points','summary_points'],true)){if(!is_array($data[$f]??null)||count($data[$f])<3||count($data[$f])>5)throw new RuntimeException('Invalid summary.');foreach($data[$f] as $point){if(!is_string($point)||trim($point)==='')throw new RuntimeException('Invalid summary point.');}}elseif(!is_string($data[$f]??null)||trim($data[$f])==='')throw new RuntimeException('Missing AI text.');}
+  foreach($fields as $f){if(in_array($f,['points','summary_points'],true)){if(!is_array($data[$f]??null)||count($data[$f])<3||count($data[$f])>5)throw new RuntimeException('invalid_summary_output');foreach($data[$f] as $point){if(!is_string($point)||trim($point)==='')throw new RuntimeException('invalid_summary_output');}}elseif(!is_string($data[$f]??null)||trim($data[$f])==='')throw new RuntimeException('missing_translation_or_text');}
   if($kind==='categorise'&&!\App\Models\Category::where('slug',$data['category_slug'])->exists())throw new RuntimeException('Invalid category suggestion.');
   return $data;
  }
