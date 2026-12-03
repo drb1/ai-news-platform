@@ -61,8 +61,8 @@ Route::post('/reader/auth/{provider}',[\App\Http\Controllers\ReaderAuthControlle
 Route::get('/reader/auth/{provider}/callback',[\App\Http\Controllers\ReaderAuthController::class,'callback'])->whereIn('provider',['google','facebook'])->middleware('throttle:10,1')->name('reader.callback');
 Route::post('/reader/logout',[\App\Http\Controllers\ReaderAuthController::class,'logout'])->name('reader.logout');
 
-Route::post('/news/{article}/comments',[\App\Http\Controllers\ReaderCommunityController::class,'comment'])->middleware('throttle:5,1,reader-comment:')->name('reader.comment');
-Route::post('/news/{article}/comments/{comment}/reaction',[\App\Http\Controllers\ReaderCommunityController::class,'react'])->middleware('throttle:30,1,reader-reaction:')->name('reader.reaction');
+Route::post('/news/{article}/comments',[\App\Http\Controllers\ReaderCommunityController::class,'comment'])->middleware('throttle:reader-comments')->name('reader.comment');
+Route::post('/news/{article}/comments/{comment}/reaction',[\App\Http\Controllers\ReaderCommunityController::class,'react'])->middleware('throttle:reader-reactions')->name('reader.reaction');
 Route::post('/news/{article}/share',[\App\Http\Controllers\ReaderCommunityController::class,'share'])->middleware('throttle:20,1')->name('reader.share');
 Route::post('/reader/interests',[\App\Http\Controllers\ReaderCommunityController::class,'interests'])->middleware('throttle:10,1')->name('reader.interests');
 Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
