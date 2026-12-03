@@ -67,7 +67,8 @@ final class TwoWayTranslationTest extends TestCase{
   (new GenerateNewsAi($site->id,$job->id,true))->handle();
   $this->assertDatabaseHas('ai_usages',['id'=>$job->id,'status'=>'generated']);
   $this->get($root.'/en/news/'.$article->slug)->assertOk()->assertSee('Old translation');
-  $this->post($root.'/newsroom/articles/'.$article->id.'/outputs/'.$old->id.'/approve')->assertRedirect();
+  $version=app(CurrentSite::class)->run($site,fn()=>\App\Http\Controllers\TranslationEditController::version($old->fresh()));
+  $this->post($root.'/newsroom/articles/'.$article->id.'/outputs/'.$old->id.'/approve',['pending_version'=>$version])->assertRedirect();
   $this->get($root.'/en/news/'.$article->slug)->assertOk()->assertSee('New translation')->assertSee('<strong>News</strong>',false);
  }
 }

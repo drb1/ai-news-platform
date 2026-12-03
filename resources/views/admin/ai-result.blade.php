@@ -26,7 +26,7 @@
         <p class="muted">A replacement is awaiting review. The previous approved version remains live.</p>
         <p>{{ $out->pending_payload['title'] }}</p>
         <div class="formatted">{!! \App\Editorial\ArticleText::sanitize($out->pending_payload['body_html']??e($out->pending_payload['body'])) !!}</div>
-        <form method="post" action="{{ route('admin.approve',[$article,$out]) }}">@csrf<button class="button">Approve replacement</button></form>
+        <form method="post" action="{{ route('admin.approve',[$article,$out]) }}">@csrf<input type="hidden" name="pending_version" value="{{ \App\Http\Controllers\TranslationEditController::version($out) }}"><button class="button">Approve replacement</button></form>
     @endif
 @endif
 @if(in_array($kind,['summary','translation','audio'],true))<form method="post" action="{{ route($out->approved_at?'admin.revoke':'admin.approve',[$article,$out]) }}">@csrf<button class="button {{ $out->approved_at?'secondary':'' }}">{{ $out->approved_at?'Revoke approval':'Approve for publication' }}</button></form>@endif

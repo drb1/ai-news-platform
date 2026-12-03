@@ -114,10 +114,10 @@ class NewsroomController {
   });
   return back()->with('notice','Reviewed suggestion applied.');
  }
- public function approve(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->review($article,$output,true);return back()->with('notice','Result approved. It will be visible only for the current published revision.');}
+ public function approve(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->review($article,$output,true,$r->input('pending_version'));return back()->with('notice','Result approved. It will be visible only for the current published revision.');}
  public function revoke(Article $article,AiOutput $output){$this->access()->requirePublisher();$this->review($article,$output,false);return back()->with('notice','Approval removed.');}
- private function review(Article $article,AiOutput $output,bool $approve):void{DB::transaction(function()use($article,$output,$approve){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);if($result->kind==='translation'){
-    if($approve&&$result->pending_payload){$result->payload=$result->pending_payload;$result->pending_payload=null;}
+ private function review(Article $article,AiOutput $output,bool $approve,?string $pendingVersion=null):void{DB::transaction(function()use($article,$output,$approve,$pendingVersion){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);if($result->kind==='translation'){
+    if($approve&&$result->pending_payload){abort_unless(is_string($pendingVersion)&&hash_equals(TranslationEditController::version($result),$pendingVersion),409,'The pending translation changed. Reopen the editor.');$result->payload=$result->pending_payload;$result->pending_payload=null;}
     $fresh->update(['retained_translation'=>null]);
     if($approve&&$fresh->sourceLanguage()==='en')$fresh->outputs()->where('kind','audio')->where('source_hash',$fresh->sourceHash())->delete();
    }

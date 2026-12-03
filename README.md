@@ -155,3 +155,6 @@ Edit translation presents ordered source/target text fields and reconstructs ori
 
 ## Reader experience and database readiness
 Build self-hosted Noto Sans / Noto Sans Devanagari font bundles with npm run build. Public image skeletons and an accessible gallery dialog use existing watermarked image URLs, including download and fullscreen controls. Breadcrumb JSON-LD appears on article/category pages. Standalone 403/404/419/429/500/503 views avoid tenant resolution during failures. Database migration runbook: docs/database-upgrade.md. PostgreSQL migration is not an in-place conversion of local SQLite; rehearse first.
+
+## Validation gate
+The feature branch adds CI for SQLite and PostgreSQL, compiled Blade linting, PHP/JS syntax checks, dependency audits and Chromium desktop/mobile tests. See docs/quality-gate.md. Merge after green checks. Production data and deployment remain unchanged. Generate and commit lockfiles following successful installs.

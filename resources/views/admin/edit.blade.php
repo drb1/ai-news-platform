@@ -53,5 +53,5 @@
 </div>
 </section>@endforeach
 @endif</aside>@endif</div>@if($article->exists)<section class="card cms-panel"><h2>Editorial activity</h2><a class="button secondary" href="{{ route('admin.revisions',$article) }}">Revision history</a><div class="table-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Status</th><th>Revision</th></tr></thead><tbody>@foreach($events as $event)<tr><td>{{ $event->created_at }}</td><td>{{ $event->actor?->name ?? "Scheduler" }}</td><td>{{ $event->action }}</td><td>{{ $event->from_status }} → {{ $event->to_status }}</td><td>{{ $event->revision }}</td></tr>@endforeach</tbody></table></div></section>@endif
-@if(is_file(public_path('build/news-editor.js')))<script src="/build/news-editor.js" defer></script>@endif<script src="/js/article-draft.js?v=3" defer></script><script src="/js/ai-job-status.js?v=3" defer></script>
+@if(is_file(public_path('build/news-editor.js')))<script src="/build/news-editor.js" defer></script>@endif<script src="/js/article-draft.js?v=4" defer></script><script src="/js/ai-job-status.js?v=3" defer></script>
 @endsection

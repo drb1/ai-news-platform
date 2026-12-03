@@ -22,7 +22,7 @@ final class EditorRecoveryController{
  }
  public function save(Request $r,Access $access){
   $d=$r->validate(['article_id'=>'nullable|integer|min:1','draft'=>'required|array','draft.rev'=>'required|string','draft.values'=>'required|array','draft.values.*'=>'array|size:2','draft.values.*.0'=>'required|string|max:200','draft.values.*.1'=>'nullable|string']);
-  $key=$this->key($r,$access);$values=[];
+  $key=$this->key($r,$access);if($key['article_key'])abort_unless((string)Article::findOrFail($key['article_key'])->revision===$d['draft']['rev'],409,'Article revision changed.');$values=[];
   foreach($d['draft']['values'] as [$name,$value]){if(in_array($name,['_token','_method','revision'],true)||str_contains($name,'password'))continue;$values[]=[$name,$value];}
   DB::table('editor_recoveries')->upsert([$key+['payload'=>json_encode(['rev'=>$d['draft']['rev'],'values'=>$values,'time'=>(int)(microtime(true)*1000)],JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE),'updated_at'=>now()]],array_keys($key),['payload','updated_at']);
   return response()->noContent();
