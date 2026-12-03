@@ -11,11 +11,13 @@ final class PlatformMfaController{
   return $user;
  }
  public function form(Request $r){
+  if(!PlatformTotp::required())return redirect()->route('platform.index');
   $u=$this->user($r);if(PlatformTotp::verified($r,$u))return redirect()->route('platform.index');
   $secret=null;if(!$u->platform_totp_secret){$stored=$r->session()->get('platform.enrollment');$secret=$stored?\Illuminate\Support\Facades\Crypt::decryptString($stored):null;if(!$secret){$secret=PlatformTotp::secret();$r->session()->put('platform.enrollment',\Illuminate\Support\Facades\Crypt::encryptString($secret));}}
   return response()->view('platform.mfa',['secret'=>$secret,'email'=>$u->email])->header('Cache-Control','private, no-store');
  }
  public function verify(Request $r){
+  if(!PlatformTotp::required())return redirect()->route('platform.index');
   $u=$this->user($r);$validator=\Illuminate\Support\Facades\Validator::make($r->only('code','password'),['code'=>'required|regex:/^[0-9]{6}$/D','password'=>'required|string|max:1024']);if($validator->fails())return back()->withErrors(['code'=>'Enter the current password and six-digit code.']);$data=$validator->validated();
   if(!Hash::check($data['password'],$u->password))return back()->withErrors(['code'=>'Verification failed.']);
   $ok=DB::transaction(function()use($r,$u,$data){
