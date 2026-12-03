@@ -38,7 +38,11 @@
 <style>
 .theme-lead .site-header .lead-masthead{min-height:0;padding-block:8px}
 .theme-lead .center-brand img.tenant-masthead-logo{display:block;width:auto;height:auto;max-height:76px;max-width:min(220px,100%);object-fit:contain}
+.theme-lead .round-logo-frame{display:block;width:76px;height:76px;flex:none;overflow:hidden;border-radius:50%;isolation:isolate}
+.theme-lead .center-brand .round-logo-frame img.tenant-masthead-logo{width:100%;height:100%;max-width:none;max-height:none;object-fit:cover;transform:scale(var(--logo-zoom,1))}
 .footer-brand img,.drawer-brand img{object-fit:contain}
+@media(max-width:900px){.theme-lead .round-logo-frame{width:64px;height:64px}}
+@media(max-width:600px){.theme-lead .round-logo-frame{width:54px;height:54px}}
 @media(max-width:900px){.theme-lead .center-brand img.tenant-masthead-logo{max-height:64px;max-width:min(180px,100%)}}
 @media(max-width:600px){.theme-lead .site-header .lead-masthead{padding-block:6px}.theme-lead .center-brand img.tenant-masthead-logo{max-height:54px;max-width:min(130px,100%)}}
 </style>
@@ -58,7 +62,11 @@
                 </div></div>
                 <a class="center-brand" href="{{ \App\Themes\Edition::route('home') }}" aria-label="{{ $d['name'] }} home">
                     @if($logoUrl)
-                        <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">
+                        @if($d['logo_shape']==='round')
+                            <span class="round-logo-frame" style="--logo-zoom:{{ 100/(100-2*max(0,min(25,(int)$d['logo_trim']))) }}"><img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}"></span>
+                        @else
+                            <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">
+                        @endif
                     @else
                         <b title="{{ $d['name'] }}">{{ $d['name'] }}</b>
                     @endif
