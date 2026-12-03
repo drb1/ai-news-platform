@@ -62,10 +62,9 @@ final class DemoNews {
     if(!$record||$layout){
      $order=[5,4,0,1,2,3,7,6];
      $ordered=array_map(fn($i)=>$sections[$i],$order);
-     $ordered[2]['title']='प्रवासी आवाज · बेलायत';
+     $ordered[2]['title']='प्रवासी आवाज · बेलायत';$ordered[2]['title_en']='Diaspora Voices · UK';
      $slots=array_values(array_filter(Design::SLOTS,fn($slot)=>!str_ends_with($slot,'_extra')||in_array($slot,['home_after_1_extra','home_after_3_extra','home_after_5_extra'],true)));
      $settings=array_replace($engine->defaults(),$record?->published??[],['template'=>'lead','menu_mode'=>'custom','menu'=>$categories,'sections'=>$ordered,'slots'=>$slots]);
-     if($engine->founder())$settings['accent']='#de1c3e';
      if(!$record)WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
      else $record->update(['draft'=>$settings,'published'=>$settings,'revision'=>$record->revision+1,'published_at'=>now()]);
     }
