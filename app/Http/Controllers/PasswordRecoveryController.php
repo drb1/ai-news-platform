@@ -26,7 +26,7 @@ final class PasswordRecoveryController{
   $d=$r->validate(['email'=>'required|email|max:254','token'=>'required|string|max:255','password'=>'required|string|min:12|max:72|confirmed']);
   if(!$this->eligible($r,$d['email']))return back()->withErrors(['email'=>'This reset link is invalid or expired.']);
   $status=Password::broker('users')->reset($d,function(User $user,string $password){
-   DB::transaction(function()use($user,$password){$locked=User::lockForUpdate()->findOrFail($user->id);abort_if($locked->suspended_at,403);$locked->forceFill(['password'=>$password,'remember_token'=>Str::random(60),'must_change_password'=>false,'password_setup_pending'=>false,'session_version'=>$locked->session_version+1])->save();});
+   DB::transaction(function()use($user,$password){$locked=User::lockForUpdate()->findOrFail($user->id);abort_if($locked->suspended_at||$locked->email!==$user->email,403);$locked->forceFill(['password'=>$password,'remember_token'=>Str::random(60),'must_change_password'=>false,'password_setup_pending'=>false,'session_version'=>$locked->session_version+1])->save();});
    if(config('session.driver')==='database')DB::connection(config('session.connection'))->table(config('session.table','sessions'))->where('user_id',$user->id)->delete();
    event(new PasswordReset($user));
   });
