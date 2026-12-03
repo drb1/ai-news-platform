@@ -11,7 +11,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     supervisor git unzip curl libpq-dev libsqlite3-dev libonig-dev libicu-dev libzip-dev \
     libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
  && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
- && docker-php-ext-install -j"$(nproc)" pdo_pgsql mbstring intl zip bcmath pcntl gd opcache \
+ && docker-php-ext-install -j"$(nproc)" pdo_pgsql intl zip bcmath pcntl gd \
  && if ! php -m | grep -qi '^pdo_sqlite$'; then docker-php-ext-install pdo_sqlite; fi \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
