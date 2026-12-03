@@ -1,3 +1,8 @@
+@php
+    $brandDesign=app(\App\Themes\Design::class);
+    $brandLogo=$brandDesign->logo($brandDesign->current());
+    $brandLogoUrl=$brandLogo?route('design.logo',[],false):null;
+@endphp
 <!doctype html>
 <html lang="en">
 <head>
@@ -5,8 +10,8 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <meta name="robots" content="noindex,nofollow">
     <title>@yield('title','Newsroom') | {{ app(\App\Tenancy\CurrentSite::class)->get()->name }}</title>
-    @if(app(\App\Themes\Design::class)->founder())
-        <link rel="icon" href="{{ asset('images/lnn-round-logo.webp') }}" type="image/webp">
+    @if($brandLogoUrl)
+        <link rel="icon" href="{{ $brandLogoUrl }}">
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css?v=4">
@@ -17,6 +22,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=2">
+<style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
 </head>
 <body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
     @php
@@ -42,8 +48,8 @@
     <div class="newsroom-shell">
         <aside class="newsroom-sidebar" id="newsroom-sidebar" aria-label="Newsroom navigation">
             <a class="newsroom-brand" href="{{ route('admin.index') }}">
-                @if($site->organisation->slug==='london-nepal-news')
-                    <img class="admin-brand-logo" src="{{ asset('images/lnn-round-logo.webp') }}" alt="">
+                @if($brandLogoUrl)
+                    <img class="admin-brand-logo" src="{{ $brandLogoUrl }}" alt="">
                 @else
                     <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
                 @endif
