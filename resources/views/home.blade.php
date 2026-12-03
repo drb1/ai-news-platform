@@ -16,7 +16,9 @@
     @include('themes.category-list',['shortsListing'=>false])
 
 @else
-    @php($hero=$isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null])
+    @php
+        $hero=$isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null];
+    @endphp
     @if($articles->count() || ($isLead && $hero['id']))
         @if($isLead)
             @php
