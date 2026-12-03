@@ -16,8 +16,10 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/organisations/{organisation}/sites',[PlatformController::class,'addSite'])->name('sites.create');
   Route::post('/organisations/{organisation}/sites/{website}/verify',[PlatformController::class,'verifySite'])->whereNumber('website')->middleware('throttle:5,1')->name('sites.verify');
   Route::post('/organisations/{organisation}/sites/{website}/profile',[PlatformController::class,'editSite'])->whereNumber('website')->name('sites.profile');
+  Route::post('/organisations/{organisation}/sites/{website}/domain',[PlatformController::class,'changeDomain'])->whereNumber('website')->middleware('throttle:5,1')->name('sites.domain');
   Route::post('/organisations/{organisation}/sites/{website}/status',[PlatformController::class,'siteStatus'])->whereNumber('website')->name('sites.status');
   Route::post('/organisations/{organisation}/sites/{website}/owner',[\App\Http\Controllers\PlatformOwnerController::class,'create'])->whereNumber('website')->middleware('throttle:10,1')->name('owners.create');
+ Route::post('/organisations/{organisation}/sites/{website}/owners/{owner}/profile',[\App\Http\Controllers\PlatformOwnerController::class,'editProfile'])->whereNumber('website')->whereNumber('owner')->middleware('throttle:5,1')->name('owners.profile');
  Route::post('/organisations/{organisation}/sites/{website}/owners/{owner}',[\App\Http\Controllers\PlatformOwnerController::class,'manage'])->whereNumber('website')->whereNumber('owner')->middleware('throttle:10,1')->name('owners.manage');
  Route::post('/organisations/{organisation}/licence',[PlatformController::class,'licence'])->name('licence.update');
   Route::get('/plans',[PlatformController::class,'plans'])->name('plans');
