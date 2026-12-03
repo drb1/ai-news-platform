@@ -13,3 +13,5 @@
 .briefing-video-only{grid-template-columns:minmax(0,800px);justify-content:center}.briefing-video-only .briefing-side{border:0;padding:0}.briefing-no-video:has(.briefing-side:empty){grid-template-columns:1fr}
 @media(max-width:760px){.briefing-grid{grid-template-columns:1fr;gap:18px}.briefing-side{border-inline-start:0;border-top:1px solid var(--line);padding:16px 0 0}.briefing-edition{margin-bottom:12px}.public-site .daily-briefing .briefing-lead h1{font-size:clamp(25px,6vw,35px)!important}.briefing-intro{font-size:15px}.briefing-video-only .briefing-side{border:0;padding:0}}
 @media(prefers-reduced-motion:reduce){.briefing-image img{transition:none}}
+
+.briefing-watch .hero-video-frame{min-height:0}.daily-briefing .briefing-read{color:var(--accent-text)}[data-reader-theme=dark] .daily-briefing a:is(:hover,:focus-visible),[data-reader-theme=dark] .daily-briefing .briefing-read{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
