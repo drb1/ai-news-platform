@@ -30,7 +30,7 @@ final class SemanticNews{
  }
  public function duplicates(Article $a,Licence $lic):array{
   $v=$this->vector($a)??$this->embed($a->title."\n".ArticleText::plain($a->body,$a->body_format??'plain'),$lic);
-  $scores=array_slice($this->rank($v,false,$a->id),0,5,true);$matches=[];$articles=Article::visible()->whereIn('id',array_keys($scores))->get()->keyBy('id');
+  $scores=$this->rank($v,false,$a->id);foreach($this->rank($v,true,$a->id) as $id=>$score)$scores[$id]=max($scores[$id]??-1,$score);arsort($scores);$scores=array_slice($scores,0,5,true);$matches=[];$articles=Article::visible()->whereIn('id',array_keys($scores))->get()->keyBy('id');
   foreach($scores as $id=>$score){if($score<.72||!$articles->has($id))continue;$other=$articles->get($id);$matches[]=['headline'=>$other->title,'slug'=>$other->slug,'similarity'=>round($score,3)];}
   return ['matches'=>$matches,'note'=>'Similarity is not proof of duplication. Only indexed published stories are compared.'];
  }

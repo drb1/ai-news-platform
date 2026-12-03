@@ -37,8 +37,12 @@
     @elseif($job && $state==='skipped')
         <p class="muted">No current output found. You may generate again.</p>
     @endif
-    <form method="post" action="{{ route('admin.generate',[$article,$kind]) }}">
-        @csrf
-        <button class="button secondary" type="submit">{{ $state==='failed'?'Retry generation':'Generate' }}</button>
-    </form>
+    @if($kind==='audio' && !$article->hasEdition(false))
+        <p class="muted">Approve the Nepali translation before generating Nepali audio.</p>
+    @else
+        <form method="post" action="{{ route('admin.generate',[$article,$kind]) }}">
+            @csrf
+            <button class="button secondary" type="submit">{{ $state==='failed'?'Retry generation':'Generate' }}</button>
+        </form>
+    @endif
 @endif

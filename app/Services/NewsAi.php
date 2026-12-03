@@ -36,7 +36,7 @@ class NewsAi {
   $data=json_decode($text,true,512,JSON_THROW_ON_ERROR);if(!is_array($data))throw new RuntimeException('Invalid AI output.');
   foreach($fields as $f){if($f==='segments')continue;if(in_array($f,['points','summary_points'],true)){if(!is_array($data[$f]??null)||count($data[$f])<3||count($data[$f])>5)throw new RuntimeException('invalid_summary_output');foreach($data[$f] as $point){if(!is_string($point)||trim($point)==='')throw new RuntimeException('invalid_summary_output');}}elseif(!is_string($data[$f]??null)||trim($data[$f])==='')throw new RuntimeException('missing_translation_or_text');}
   if($kind==='categorise'&&!\App\Models\Category::where('slug',$data['category_slug'])->exists())throw new RuntimeException('Invalid category suggestion.');
-  if($layout){$html=$layout->render($data['segments']??[]);$data['body_html']=$html;$data['body']=\App\Editorial\ArticleText::plain($html,'html');$data['language']=$article->targetLanguage();$data['layout_version']=1;unset($data['segments']);}
+  if($layout){if(!is_array($data['segments']??null))throw new RuntimeException('translation_layout_mismatch');$html=$layout->render($data['segments']);$data['body_html']=$html;$data['body']=\App\Editorial\ArticleText::plain($html,'html');$data['language']=$article->targetLanguage();$data['layout_version']=1;unset($data['segments']);}
   return $data;
  }
  private function audio(Article $article,?string $key,?string $region): array {
