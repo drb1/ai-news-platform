@@ -64,7 +64,7 @@
     <figure>
         <img class="article-image" src="{{ $shareImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
         @if($editionCredit)
-            <figcaption>Photo: {{ $editionCredit }}</figcaption>
+            <figcaption>{{ $editionCredit==='AI-generated illustration'?($english?'AI-generated illustration (not a photograph)':'एआईद्वारा सिर्जित चित्र (वास्तविक तस्बिर होइन)'):'Photo: '.$editionCredit }}</figcaption>
         @endif
     </figure>
 @endif

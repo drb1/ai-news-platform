@@ -5,6 +5,7 @@
 @php($p=$site->publisher_profile??[])
 <form method="post" action="{{ route('publisher.profile.save') }}" class="form-grid card">
 @csrf
+<h2>Publisher information</h2><p class="muted">Website account details and public legal/contact information. The published header display name and logo are controlled separately in <a href="{{ route('design.index') }}">Website design</a>.</p><div class="cms-fields"><label>Website name<input name="publisher_name" maxlength="150" required value="{{ old('publisher_name',$site->name) }}"></label><label>Website tagline<input name="publisher_tagline" maxlength="255" value="{{ old('publisher_tagline',$site->tagline) }}"></label><label>Legal publisher name<input name="legal_name" maxlength="255" value="{{ old('legal_name',$p['legal_name']??'') }}"></label><label>Registration number (optional, public)<input name="registration_number" maxlength="100" value="{{ old('registration_number',$p['registration_number']??'') }}"></label><label>Public telephone<input name="contact_phone" maxlength="60" value="{{ old('contact_phone',$p['contact_phone']??'') }}"></label><label>Public business address<textarea name="contact_address" maxlength="1000" rows="3">{{ old('contact_address',$p['contact_address']??'') }}</textarea></label></div>
 @foreach(['about'=>'About us','team'=>'Editorial team (public names and roles only, one per line)','contact'=>'Contact information'] as $key=>$label)
 <h2>{{ $label }}</h2>
 <label>Nepali<textarea name="{{ $key }}_ne" rows="5">{{ old($key.'_ne',$p[$key.'_ne']??'') }}</textarea></label>

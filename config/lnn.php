@@ -14,6 +14,7 @@ return [
  'vector_backend'=>env('VECTOR_BACKEND','local'),
  'semantic_enabled'=>env('SEMANTIC_SEARCH_ENABLED',false),
  'semantic_daily_limit'=>env('SEMANTIC_SEARCH_DAILY_LIMIT',100),
+ 'image_model'=>env('OPENAI_IMAGE_MODEL','gpt-image-2.5-flare'),
  'openai_key' => env('OPENAI_API_KEY'), 'openai_model' => env('OPENAI_MODEL','gpt-5-mini'),
  'speech_key' => env('AZURE_SPEECH_KEY'), 'speech_region' => env('AZURE_SPEECH_REGION','uksouth'),
  'speech_voice' => env('AZURE_SPEECH_VOICE','ne-NP-HemkalaNeural'),

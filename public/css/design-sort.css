@@ -1,0 +1,10 @@
+[data-design-sort]{display:grid;gap:12px;margin-top:16px}
+.design-sort-row{border:1px solid #d9dee6;border-radius:10px;padding:12px;background:#fff}
+.design-sort-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.design-sort-toolbar strong{margin-right:auto}
+.design-sort-toolbar button{background:#f4f6f9;color:#142539;border:1px solid #d9dee6;border-radius:6px;padding:7px 10px;cursor:pointer}
+.design-sort-toolbar button:disabled{opacity:.4;cursor:default}
+[data-sort-handle]{cursor:grab!important;user-select:none;touch-action:manipulation}
+.is-dragging{opacity:.5}.sort-target{outline:2px dashed #21418e;outline-offset:2px}
+.design-sort-row .cms-fields{margin:0}.design-sort-status{min-height:1.5em;margin:0}
+@media(max-width:600px){.design-sort-toolbar{gap:5px}.design-sort-toolbar button{padding:8px}.design-sort-row{padding:10px}}

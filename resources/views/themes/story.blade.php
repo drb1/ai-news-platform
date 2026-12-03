@@ -33,7 +33,7 @@
         </a>
     @endif
     <div class="story-content">
-        <span class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>
+        <span class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@if($item->image_credit==='AI-generated illustration') <span class="story-meta">{{ \App\Themes\Edition::say('एआईद्वारा सिर्जित चित्र','AI illustration') }}</span>@endif
         <h2>
             @if($isShort)
                 <button type="button" class="short-title-trigger">{{ \App\Themes\Edition::title($item) }}</button>

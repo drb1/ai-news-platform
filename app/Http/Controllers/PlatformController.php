@@ -56,6 +56,11 @@ class PlatformController {
   DB::transaction(function()use($organisation,$d){$org=Organisation::lockForUpdate()->findOrFail($organisation->id);$old=$org->name;$org->update($d);$this->audit('organisation.renamed',$org,['from'=>$old,'to'=>$org->name]);});
   return back()->with('notice','Organisation updated.');
  }
+ public function editSite(Request $r,Organisation $organisation,int $website){
+  $d=$r->validate(['name'=>'required|string|max:150','tagline'=>'nullable|string|max:255']);
+  DB::transaction(function()use($organisation,$website,$d){$site=$organisation->websites()->lockForUpdate()->findOrFail($website);$before=$site->only(['name','tagline']);$site->update($d);$this->audit('website.profile_updated',$site,['before'=>$before,'after'=>$site->only(['name','tagline'])]);});
+  return back()->with('notice','Website information updated. Published branding remains controlled by the website design.');
+ }
  public function addSite(Request $r,Organisation $organisation){
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),Str::slug((string)$r->input('name')))]);
   $d=$r->validate(['name'=>'required|string|max:255','domain'=>$this->domainRules()]);
