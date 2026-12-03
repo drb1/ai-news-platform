@@ -8,6 +8,8 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::post('/categories/{category}',[EditorialController::class,'saveCategory'])->name('categories.update');
  Route::get('/media',[EditorialController::class,'media'])->name('media');
  Route::post('/media',[EditorialController::class,'upload'])->middleware('throttle:20,1')->name('media.upload');
+ Route::post('/media/{asset}/details',[EditorialController::class,'updateMedia'])->name('media.update');
+ Route::get('/media/{asset}/download',[EditorialController::class,'downloadMedia'])->name('media.download');
  Route::get('/media/{asset}/image',[EditorialController::class,'mediaImage'])->name('media.image');
  Route::get('/advertisements',[EditorialController::class,'ads'])->name('ads');
  Route::post('/advertisements',[EditorialController::class,'saveAd'])->name('ads.create');

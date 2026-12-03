@@ -68,3 +68,5 @@ Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
 // Activity-only session refresh; no background polling and no changes to article data.
 Route::post('/newsroom/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware(['auth','editor','throttle:6,1'])->name('admin.activity');
 Route::post('/reader/session/activity',function(){abort_unless(auth('reader')->check(),401);return response()->noContent(204,['Cache-Control'=>'private, no-store']);})->middleware('throttle:6,1')->name('reader.activity');
+
+Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){Route::get('/articles/{article}/revisions',[\App\Http\Controllers\RevisionController::class,'index'])->name('revisions');Route::post('/articles/{article}/revisions/{revision}/restore',[\App\Http\Controllers\RevisionController::class,'restore'])->name('restoreRevision');});

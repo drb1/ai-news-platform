@@ -15,7 +15,9 @@ class EditorialController {
   if($category?->exists){if($category->slug!==$d['slug']&&$category->articles()->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
   return back()->with('notice','Category saved.');
  }
- public function media(Access $access){$access->requirePublisher();return view('admin.media',['assets'=>MediaAsset::latest('id')->paginate(24)]);}
+ public function media(Request $r,Access $access){$access->requirePublisher();$d=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($d['q']??'');return view('admin.media',['assets'=>MediaAsset::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('credit','like','%'.$q.'%')->orWhere('alt_text','like','%'.$q.'%')))->latest('id')->paginate(24)->withQueryString(),'q'=>$q]);}
+ public function updateMedia(Request $r,MediaAsset $asset,Access $access){$access->requirePublisher();$asset->update($r->validate(['name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']));return back()->with('notice','Media details updated.');}
+ public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePublisher();abort_unless(Storage::disk('local')->exists($asset->path),404);return Storage::disk('local')->download($asset->path);}
  public function upload(Request $r,Access $access){
   $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
   $path=$r->file('image')->store('sites/'.app(CurrentSite::class)->id().'/library','local');abort_unless($path,500,'Upload failed.');
