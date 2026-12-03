@@ -40,6 +40,6 @@ class VisualNewsroomTest extends TestCase {
   $this->app->instance('env','local');config(['lnn.demo_ai_enabled'=>true]);
   $this->mock(NewsAi::class,fn($mock)=>$mock->shouldReceive('generate')->once()->andReturn(['title'=>'Sample','body'=>'Sample article']));
   $this->actingAs($owner)->post('http://'.$site->domain.'/newsroom/articles/'.$article->id.'/ai/translation')->assertRedirect();
-  $this->assertDatabaseHas('ai_outputs',['article_id'=>$article->id,'kind'=>'translation']);
+  $usage=\App\Models\AiUsage::withoutGlobalScopes()->where('website_id',$site->id)->where('article_id',$article->id)->where('kind','translation')->firstOrFail();(new \App\Jobs\GenerateNewsAi($site->id,$usage->id))->handle();$this->assertDatabaseHas('ai_outputs',['article_id'=>$article->id,'kind'=>'translation']);
  }
 }

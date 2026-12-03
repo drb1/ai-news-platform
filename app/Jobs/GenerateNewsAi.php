@@ -27,6 +27,7 @@ final class GenerateNewsAi implements ShouldQueue{
     if($a->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw new \RuntimeException('demo_disabled');
     if($a->outputs()->where(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash])->exists()){$usage->update(['status'=>'skipped']);return;}
     $usage->update(['status'=>'started']);
+    if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000))){$usage->update(['status'=>'failed','error_code'=>'daily_token_threshold']);return;}
     if($lic->ai_mode==='prepaid')app(Credits::class)->reserve($lic->organisation_id,$usage->kind,'usage:'.$usage->id);
     $payload=app(NewsAi::class)->generate($a,$usage->kind,$lic,$usage);
     DB::transaction(function()use($a,$usage,$payload){$fresh=Article::lockForUpdate()->findOrFail($a->id);if($fresh->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source');$fresh->outputs()->create(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash,'payload'=>$payload]);$usage->update(['status'=>'generated']);});

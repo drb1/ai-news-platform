@@ -9,7 +9,7 @@
         <link rel="icon" href="{{ asset('images/lnn-round-logo.webp') }}" type="image/webp">
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
-    <link rel="stylesheet" href="/css/themes.css?v=3">
+    <link rel="stylesheet" href="/css/themes.css?v=4">
 @include('themes.captcha')
 @include('themes.session-activity')
 </head>

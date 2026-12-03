@@ -19,8 +19,11 @@ class ResolveWebsite {
   $start=microtime(true);
   $mapping=['google_client_id'=>'services.google.client_id','google_client_secret'=>'services.google.client_secret','facebook_client_id'=>'services.facebook.client_id','facebook_client_secret'=>'services.facebook.client_secret','recaptcha_site_key'=>'reader.captcha_site_key','recaptcha_secret_key'=>'reader.captcha_secret'];
   $previous=[];$secrets=$site->integration_secrets??[];
-  foreach($mapping as $key=>$setting){$previous[$setting]=config($setting);if(!empty($secrets[$key]))config([$setting=>$secrets[$key]]);}
-  foreach(['google','facebook'] as $provider){if(!empty($secrets[$provider.'_client_id'])){$key='services.'.$provider.'.redirect';$previous[$key]=config($key);config([$key=>$request->getSchemeAndHttpHost().'/reader/auth/'.$provider.'/callback']);}}
+  // OAuth configuration must be complete per provider; never mix a publisher's
+  // client ID with another publisher's secret. Environment credentials are founder-only.
+  $founder=$site->organisation->slug==='london-nepal-news';
+  foreach($mapping as $key=>$setting){$previous[$setting]=config($setting);$group=str_starts_with($key,'recaptcha')?'recaptcha':explode('_',$key)[0];$hasOverride=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$group.'_'));config([$setting=>$hasOverride?($secrets[$key]??null):($founder?$previous[$setting]:null)]);}
+  foreach(['google','facebook'] as $provider){$key='services.'.$provider.'.redirect';$previous[$key]=config($key);$override=collect(array_keys($secrets))->contains(fn($k)=>str_starts_with($k,$provider.'_'));config([$key=>$override?$request->getSchemeAndHttpHost().'/reader/auth/'.$provider.'/callback':($founder?$previous[$key]:null)]);}
   try{
    $response=app(CurrentSite::class)->run($site,fn()=>$next($request));$ms=(int)((microtime(true)-$start)*1000);
    if($ms>2000||$response->getStatusCode()>=500)\Illuminate\Support\Facades\Log::warning('Publisher request monitor',['website_id'=>$site->id,'route'=>$request->route()?->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms]);

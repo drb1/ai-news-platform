@@ -10,6 +10,7 @@ final class AiGeneration{
   if($article->is_demo&&(!DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw ValidationException::withMessages(['ai'=>'Demo AI is disabled.']);
   $lic=app(Entitlements::class)->requireAi($kind);
   $site=app(CurrentSite::class)->id();
+  if($lic->ai_mode==='platform'&&!config('lnn.openai_key')&&$kind!=='audio')throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
   return DB::transaction(function()use($article,$kind,$lic,$site){
    Website::lockForUpdate()->findOrFail($site);
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();

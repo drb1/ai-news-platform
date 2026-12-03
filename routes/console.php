@@ -47,7 +47,7 @@ Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section
 Artisan::command('news:auto-translate',function(){
  $count=0;
  foreach(Website::where('active',true)->where('auto_translation',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run());
- $this->info('Generated '.$count.' translations awaiting editorial approval.');
+ $this->info('Queued '.$count.' translations for editorial review.');
 });
 \Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(10);
 

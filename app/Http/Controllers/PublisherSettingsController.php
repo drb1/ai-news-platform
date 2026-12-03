@@ -27,6 +27,6 @@ final class PublisherSettingsController{
   $totals=(clone $q)->selectRaw('count(*) as attempts, sum(coalesce(input_tokens,0)) as input_tokens, sum(coalesce(output_tokens,0)) as output_tokens, avg(duration_ms) as avg_ms')->first();
   $status=(clone $q)->selectRaw('status,count(*) as total')->groupBy('status')->pluck('total','status');
   $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
-  return view('admin.monitoring',compact('totals','status','daily')+['recent'=>(clone $q)->latest('id')->paginate(25),'gd'=>extension_loaded('gd')&&function_exists('imagewebp'),'vector'=>config('lnn.vector_backend'),'queue'=>config('queue.default')]);
+  return view('admin.monitoring',compact('totals','status','daily')+['recent'=>(clone $q)->latest('id')->paginate(25),'gd'=>extension_loaded('gd')&&function_exists('imagewebp'),'vector'=>config('lnn.vector_backend'),'queue'=>config('queue.default'),'oldestPending'=>AiUsage::whereIn('status',['queued','started'])->oldest('created_at')->value('created_at')]);
  }
 }
