@@ -57,7 +57,9 @@ class EditorialTest extends TestCase {
   });
   $this->get($this->url($site,'/advertisements/'.$ad->id.'/image'))->assertNotFound();
   $this->actingAs($writer)->get($this->url($site,'/newsroom/media/'.$media->id.'/image'))->assertForbidden();
-  $this->travel(2)->hours();$this->get($this->url($site,'/'))->assertSee('Advertisement');
+  $this->travel(2)->hours();
+  app(CurrentSite::class)->run($site,fn()=>Article::create(['user_id'=>$owner->id,'category_id'=>$cat->id,'slug'=>'ad-home-story','title'=>'Published news','body'=>'Published article for homepage advertising','status'=>'published','published_at'=>now()->subMinute()]));
+  $this->get($this->url($site,'/'))->assertOk()->assertSee('data-ad-slot="home_top"',false)->assertSee('विज्ञापन');
   $this->get($this->url($site,'/advertisements/'.$ad->id.'/image'))->assertOk();
  }
  public function test_markdown_disallows_raw_html_and_unsafe_links():void{
