@@ -77,3 +77,5 @@ Artisan::command('news:recover-ai-jobs',function(){ $count=0;foreach(Website::wh
 Artisan::command('platform:verify-domains {--limit=20}',function(){foreach(Website::whereNull('domain_verified_at')->whereNotNull('domain_token')->where('active',false)->limit(max(1,min(100,(int)$this->option('limit'))))->get() as $site)app(\App\Editorial\DomainVerification::class)->verify($site);});
 \Illuminate\Support\Facades\Schedule::command('platform:verify-domains')->hourly()->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::call(fn()=>\Illuminate\Support\Facades\DB::table('editor_recoveries')->where('updated_at','<',now()->subDays(30))->delete())->daily();
+
+Artisan::command('news:sqlite-to-postgres {--source= : Path to a migrated SQLite backup} {--execute : Write to an empty PostgreSQL database}',function(){try{app(\App\Console\SqliteToPostgres::class)->run((string)$this->option('source'),(bool)$this->option('execute'),fn($line)=>$this->line($line));return 0;}catch(\Throwable $e){$this->error('Transfer stopped: '.$e->getMessage());return 1;}})->purpose('Preflight or copy a SQLite backup into a fresh PostgreSQL schema');

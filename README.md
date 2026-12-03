@@ -161,3 +161,5 @@ The feature branch adds CI for SQLite and PostgreSQL, compiled Blade linting, PH
 
 ## Staging UI follow-up
 Build the structured editor with npm install and npm run build. A visible Tiptap engine status and asset cache bust distinguish the actual editor from fallback; saves are blocked if initialization fails. Newsletter signup replaces footer search when enabled in Newsletter & SEO. Google/Facebook callback overrides use the existing encrypted publisher settings and must match the publisher domain/path (HTTPS in production). Latest news cards use natural content height, larger text and responsive widths. Revision restoration normalizes legacy null boolean fields.
+
+PostgreSQL: `news:sqlite-to-postgres` now performs a read-only preflight and an explicit `--execute` transaction into an empty migrated PostgreSQL target. See docs/database-upgrade.md for cutover steps. Existing local data is not transferred by a Git pull.

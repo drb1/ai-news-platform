@@ -85,6 +85,15 @@ jobs:
       - name: pgvector schema smoke
         if: matrix.database == 'pgsql'
         run: php artisan news:vector-setup
+      - name: SQLite to PostgreSQL transfer smoke
+        if: matrix.database == 'pgsql'
+        run: |
+          touch database/transfer-source.sqlite
+          DB_CONNECTION=sqlite DB_DATABASE="$PWD/database/transfer-source.sqlite" php artisan migrate --seed --force
+          php artisan migrate:fresh --force
+          php artisan news:sqlite-to-postgres --source=database/transfer-source.sqlite
+          php artisan news:sqlite-to-postgres --source=database/transfer-source.sqlite --execute
+          if php artisan news:sqlite-to-postgres --source=database/transfer-source.sqlite; then exit 1; fi
       - name: Browser smoke tests
         if: matrix.database == 'sqlite'
         env:

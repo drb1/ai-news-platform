@@ -3,7 +3,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 class Article extends Model {use \App\Tenancy\BelongsToWebsite;
- protected $attributes=['source_language'=>'ne'];
+ protected $attributes=['source_language'=>'ne','is_short'=>false,'featured'=>false];
  protected $fillable=['retained_translation','source_language','category_id','user_id','slug','legacy_id','title','body','status','published_at','image_path','image_credit','featured','body_format','revision','scheduled_at','seo_description','youtube_id','author_name','is_short','inline_media'];
  protected static function booted():void{static::saving(function(Article $a){$a->current_source_hash=$a->sourceHash();});}
  public function sourceLanguage():string{return $this->source_language==='en'?'en':'ne';}
