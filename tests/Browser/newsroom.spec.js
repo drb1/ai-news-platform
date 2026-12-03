@@ -14,3 +14,24 @@ test('structured editor supports text, library images and server recovery',async
  await page.reload();await expect(page.locator('#draft-recovery')).toBeVisible();await page.locator('#restore-draft').click();await expect(page.locator('#headline')).toHaveValue('Browser draft '+info.project.name);await expect(page.locator('.structured-photo')).toBeVisible();await expect(page.locator('.tiptap.ProseMirror')).toContainText('Last test paragraph');await page.locator('#article-category').selectOption({index:1});
  await page.locator('#news-article-form button[type=submit],#news-article-form button:not([type])').filter({hasText:'Save article and status'}).click();await expect(page).toHaveURL(/\/newsroom\/articles\/\d+\/edit$/);
 });
+
+for(const [language,url] of [['en','/en'],['ne','/']]){
+ test('Latest news displays the full '+language+' headline without clipping',async({page})=>{
+  await page.goto(url);
+  const tile=page.locator('#latest-news .latest-tile').filter({has:page.locator('strong')}).and(page.locator('a[href$="browser-long-headline-'+language+'"]'));
+  await expect(tile).toBeVisible();
+  await tile.scrollIntoViewIfNeeded();
+  await page.evaluate(()=>document.fonts.ready);
+  const dimensions=await tile.evaluate(card=>{
+   const copy=card.querySelector('.latest-copy'),headline=copy.querySelector('strong');
+   const c=card.getBoundingClientRect(),b=copy.getBoundingClientRect(),h=headline.getBoundingClientRect();
+   const styles=getComputedStyle(headline);
+   return {fits:b.top>=c.top-1&&b.bottom<=c.bottom+1&&b.left>=c.left-1&&b.right<=c.right+1&&h.top>=c.top-1&&h.bottom<=c.bottom+1,headlineFits:headline.scrollHeight<=headline.clientHeight+1&&headline.scrollWidth<=headline.clientWidth+1,whiteSpace:styles.whiteSpace,lineClamp:styles.webkitLineClamp,width:c.width,height:c.height};
+  });
+  expect(dimensions.fits).toBe(true);
+  expect(dimensions.headlineFits).toBe(true);
+  expect(dimensions.whiteSpace).toBe('normal');
+  expect(dimensions.lineClamp).toBe('none');
+  expect(dimensions.height).toBeGreaterThanOrEqual(260);
+ });
+}
