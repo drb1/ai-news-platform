@@ -35,7 +35,13 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<style>.center-brand img.tenant-masthead-logo{width:auto;max-width:min(350px,100%);height:clamp(64px,10vw,150px);object-fit:contain}.footer-brand img,.drawer-brand img{object-fit:contain}</style>
+<style>
+.theme-lead .site-header .lead-masthead{min-height:0;padding-block:8px}
+.theme-lead .center-brand img.tenant-masthead-logo{display:block;width:auto;height:auto;max-height:76px;max-width:min(220px,100%);object-fit:contain}
+.footer-brand img,.drawer-brand img{object-fit:contain}
+@media(max-width:900px){.theme-lead .center-brand img.tenant-masthead-logo{max-height:64px;max-width:min(180px,100%)}}
+@media(max-width:600px){.theme-lead .site-header .lead-masthead{padding-block:6px}.theme-lead .center-brand img.tenant-masthead-logo{max-height:54px;max-width:min(130px,100%)}}
+</style>
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($design->preview())
@@ -52,7 +58,7 @@
                 </div></div>
                 <a class="center-brand" href="{{ \App\Themes\Edition::route('home') }}" aria-label="{{ $d['name'] }} home">
                     @if($logoUrl)
-                        <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="350" height="175">
+                        <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">
                     @else
                         <b title="{{ $d['name'] }}">{{ $d['name'] }}</b>
                     @endif
