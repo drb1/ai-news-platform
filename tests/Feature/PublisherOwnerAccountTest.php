@@ -63,4 +63,39 @@ final class PublisherOwnerAccountTest extends TestCase {
   $this->assertFalse($owner->must_change_password);
   $this->assertTrue(PlatformAudit::where('action','owner.setup_email_unavailable')->exists());
  }
+
+ public function test_operator_can_edit_publisher_information_without_overwriting_bilingual_profile():void{
+  [$org,$site,$url]=$this->provision();
+  $site->update(['publisher_profile'=>['about_en'=>'Keep this information','about_ne'=>'Keep translation']]);
+  $this->post($url.'/profile',['name'=>'Updated website','tagline'=>'New tagline','legal_name'=>'Publisher Ltd','registration_number'=>'12345','contact_email'=>'public@example.test','contact_phone'=>'0123456789','contact_address'=>'Public business address'])->assertRedirect()->assertSessionHasNoErrors();
+  $site->refresh();
+  $this->assertSame('Updated website',$site->name);
+  $this->assertSame('Publisher Ltd',$site->publisher_profile['legal_name']);
+  $this->assertSame('Keep this information',$site->publisher_profile['about_en']);
+  $this->assertSame('Keep translation',$site->publisher_profile['about_ne']);
+  $this->assertTrue(PlatformAudit::where('action','website.profile_updated')->where('subject_id',$site->id)->exists());
+ }
+ public function test_operator_can_change_inactive_domain_and_reset_verification():void{
+  [$org,$site,$url]=$this->provision();$old=$site->domain_token;
+  $data=['domain'=>'new-publisher.example.test','confirm_domain_change'=>1];
+  $this->post($url.'/domain',$data)->assertSessionHasErrors('domain');
+  $this->post($url.'/status',['active'=>0])->assertRedirect();
+  $this->post($url.'/domain',['domain'=>'admin.example.test','confirm_domain_change'=>1])->assertSessionHasErrors('domain');
+  $this->post($url.'/domain',$data)->assertRedirect()->assertSessionHasNoErrors();
+  $site->refresh();$this->assertSame('new-publisher.example.test',$site->domain);$this->assertFalse($site->active);
+  $this->assertNull($site->domain_verified_at);$this->assertNotSame($old,$site->domain_token);
+  $this->post($url.'/status',['active'=>1,'verified'=>1])->assertSessionHasErrors('active');
+ }
+ public function test_operator_can_change_owner_email_with_previous_access_revoked():void{
+  [$org,$site,$url]=$this->provision(['owner_name'=>'Owner','owner_email'=>'owner@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123']);
+  $owner=$site->members()->wherePivot('role','owner')->firstOrFail();
+  $oldToken=\Illuminate\Support\Facades\Password::broker('users')->createToken($owner);
+  $this->post($url.'/owners/'.$owner->id.'/profile',['owner_name'=>'Updated Owner','owner_email'=>'operator@example.test'])->assertSessionHasErrors('owner_email');
+  $this->post($url.'/owners/'.$owner->id.'/profile',['owner_name'=>'Updated Owner','owner_email'=>'new-owner@example.test'])->assertRedirect()->assertSessionHasNoErrors();
+  $updated=$owner->fresh();$this->assertSame('new-owner@example.test',$updated->email);
+  $this->assertSame('Updated Owner',$updated->name);$this->assertTrue($updated->password_setup_pending);
+  $this->assertFalse(Hash::check('temporary-password-123',$updated->password));
+  $this->assertSame(1,$updated->session_version);
+  $this->assertFalse(\Illuminate\Support\Facades\Password::broker('users')->tokenExists($owner,$oldToken));
+ }
 }
