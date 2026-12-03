@@ -3,17 +3,25 @@
 Independent development branch of London Nepal News prototype. No production changes. This is a **fresh database prototype**; the original initial migration is intentionally replaced. Do not run these migrations against an existing Phase 1 or WordPress database. A backfill/import migration is a separate task. Keep backups.
 
 ## Run locally
-Requires Composer, PHP 8.4 with Laravel extensions (including mbstring, PDO driver, XML, curl), SQLite or PostgreSQL/MySQL. Laravel dependencies are not included.
+Fresh installations default to PostgreSQL 16+ (pgvector optional). Requires Composer, PHP with Laravel's required extensions (including mbstring, pdo_pgsql, XML, curl), and Node.js 22+. Laravel and frontend dependencies are not included.
+
+Provision an **empty** PostgreSQL database named `news_platform` and a dedicated login role named `news_platform` with a local password and permission to create tables in that database. In an existing installation, keep your current .env and APP_KEY: follow [the database transfer runbook](docs/database-upgrade.md) rather than pointing the application at an empty database.
 
 ```sh
 composer install
-cp .env.example .env
-touch database/database.sqlite
+npm install
+npm run build
+# New installations only — do not overwrite an existing .env:
+test -f .env || cp .env.example .env
+# Set DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME and DB_PASSWORD in .env.
+# On a new installation only:
 php artisan key:generate
 php artisan migrate --seed
 php artisan lnn:create-editor editor@example.com
 php artisan serve
 ```
+
+For a disposable SQLite installation instead, set `DB_CONNECTION=sqlite` and `DB_DATABASE` to the absolute path of a new SQLite file, create that file, and install pdo_sqlite. Do not point this setup at an existing production database.
 
 Use exactly the hostname in APP_URL (default `127.0.0.1`); unknown hosts return 404. Seed creates the founding publisher and complimentary licence. Never run the founder seed automatically on untrusted customer installations. Set APP_DEBUG=false and a unique APP_KEY in production. Public site `/`, login `/login`, newsroom `/newsroom`.
 
