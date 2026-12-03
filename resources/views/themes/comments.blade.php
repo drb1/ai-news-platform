@@ -8,7 +8,7 @@
 <div class="discussion-compose">@include('themes.comment-avatar',['reader'=>auth('reader')->user()])
 <form method="post" action="{{ route('reader.comment',$article,false) }}" data-captcha-action="comment" class="comment-form">@csrf
 <label><span class="sr-only">{{ \App\Themes\Edition::say('प्रतिक्रिया लेख्नुहोस्','Write a comment') }}</span><textarea name="body" required minlength="2" maxlength="1500" rows="3" placeholder="{{ \App\Themes\Edition::say('प्रतिक्रिया लेख्नुहोस्','Write a comment…') }}"></textarea></label>
-<button class="button">{{ \App\Themes\Edition::say('पठाउनुहोस्','Post comment') }}</button><small>{{ \App\Themes\Edition::say('प्रतिक्रिया एआईबाट जाँचिन्छ। आवश्यक परे सम्पादकले समीक्षा गर्नेछन्।','Comments are screened by AI; flagged or uncertain comments are reviewed by editors.') }}</small></form></div>
+<button class="button">{{ \App\Themes\Edition::say('पठाउनुहोस्','Post comment') }}</button></form></div>
 @else
 <a class="button" data-reader-login href="{{ route('reader.login',['return'=>request()->getPathInfo()]) }}">{{ \App\Themes\Edition::say('प्रतिक्रियाका लागि लगइन','Sign in to comment') }}</a>
 @endauth
