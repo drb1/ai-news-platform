@@ -6,6 +6,7 @@ class ReaderComment extends Model{
  protected $fillable=['article_id','reader_account_id','parent_id','body','status','ai_screen','review_notified_at','screen_attempts','screen_attempted_at'];
  protected function casts():array{return ['ai_screen'=>'array','review_notified_at'=>'datetime','screen_attempted_at'=>'datetime','screen_attempts'=>'integer'];}
  public const MAX_DEPTH=4;
+ protected static function booted():void{static::saving(function(self $comment){if(!Article::whereKey($comment->article_id)->exists()||!ReaderAccount::whereKey($comment->reader_account_id)->exists())throw new \LogicException('Cross-website comment relationship.');if($comment->parent_id!==null&&(!self::where('article_id',$comment->article_id)->whereKey($comment->parent_id)->exists()||($comment->exists&&(int)$comment->parent_id===(int)$comment->id)))throw new \LogicException('Invalid comment parent relationship.');});}
  public function reactions(){return $this->hasMany(ReaderCommentReaction::class);}
  public function ancestorsApproved():bool{
   $parent=$this->parent_id;$depth=0;

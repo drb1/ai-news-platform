@@ -91,3 +91,36 @@ Artisan::command('platform:verify-domains {--limit=20}',function(){foreach(Websi
 \Illuminate\Support\Facades\Schedule::call(fn()=>\Illuminate\Support\Facades\DB::table('editor_recoveries')->where('updated_at','<',now()->subDays(30))->delete())->daily();
 
 Artisan::command('news:sqlite-to-postgres {--source= : Path to a migrated SQLite backup} {--execute : Write to an empty PostgreSQL database}',function(){try{app(\App\Console\SqliteToPostgres::class)->run((string)$this->option('source'),(bool)$this->option('execute'),fn($line)=>$this->line($line));return 0;}catch(\Throwable $e){$this->error('Transfer stopped: '.$e->getMessage());return 1;}})->purpose('Preflight or copy a SQLite backup into a fresh PostgreSQL schema');
+
+
+Artisan::command('news:import-legacy {--domain= : Exact target publisher hostname} {--owner= : Existing target owner email} {--manifest= : Version 1 JSON export} {--media-root= : Local exported media directory} {--execute : Commit validated import} {--publish : Preserve published status on isolated staging only}',function(){
+ try{
+  foreach(['domain','owner','manifest','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
+  $site=Website::where('domain',strtolower($this->option('domain')))->firstOrFail();
+  $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
+  app(\App\Console\LegacyNewsImport::class)->run($site,$owner,$this->option('manifest'),$this->option('media-root'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line));return 0;
+ }catch(\Throwable $e){$this->error('Import stopped: '.$e->getMessage());return 1;}
+})->purpose('Dry-run or import an explicitly mapped legacy news export without overwriting records');
+
+Artisan::command('platform:reset-mfa {email} {--confirm : Confirm local operator recovery}',function(){
+ if(!$this->option('confirm')||!$this->input->isInteractive()){$this->error('Requires an interactive trusted server operator and --confirm.');return 1;}
+ $user=User::where('role','platform_admin')->where('email',$this->argument('email'))->firstOrFail();
+ if(!$this->confirm('Reset authenticator enrollment and revoke administrator sessions?',false))return 1;
+ DB::transaction(function()use($user){$u=User::lockForUpdate()->findOrFail($user->id);$u->forceFill(['platform_totp_secret'=>null,'platform_totp_step'=>null,'session_version'=>$u->session_version+1,'remember_token'=>\Illuminate\Support\Str::random(60)])->save();\Illuminate\Support\Facades\Password::broker('users')->deleteToken($u);});
+ \Illuminate\Support\Facades\Log::warning('Platform MFA reset by local operator',['user_id'=>$user->id]);
+ $this->info('Authenticator reset. Sign out and sign in again to enroll.');return 0;
+})->purpose('Recover platform MFA from a trusted server terminal');
+
+Artisan::command('platform:release-check',function(){
+ $errors=[];
+ if(!in_array(config('lnn.deployment_role'),['staging','production'],true))$errors[]='Set DEPLOYMENT_ROLE explicitly.';
+ if(config('database.default')!=='pgsql')$errors[]='Use a dedicated PostgreSQL database.';
+ if(config('app.debug'))$errors[]='Disable APP_DEBUG.';
+ if(!config('session.secure')||config('session.domain'))$errors[]='Require secure host-only session cookies.';
+ if(!\App\Security\PlatformTotp::required())$errors[]='Enable administrator MFA.';
+ if(User::where('role','platform_admin')->whereNull('platform_totp_secret')->exists())$errors[]='Enroll all platform administrators in MFA.';
+ if(config('lnn.deployment_role')==='production'&&config('lnn.demo_ai_enabled'))$errors[]='Disable demo AI in production.';
+ foreach($errors as $error)$this->error($error);
+ $this->line('Also verify physical database/storage separation, offsite backups, isolated restore evidence, CI and actual integrations; these cannot be established by configuration alone.');
+ return $errors?1:0;
+})->purpose('Check release-critical configuration without exposing secrets');

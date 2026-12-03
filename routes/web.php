@@ -12,7 +12,7 @@ Route::get('/en/news/{article:slug}',[NewsController::class,'english'])->name('a
 Route::get('/news/{article:slug}/image',[NewsController::class,'image'])->name('article.image');
 Route::get('/news/{article:slug}/audio',[NewsController::class,'audio'])->name('article.audio');
 Route::get('/archives/{legacy}',[NewsController::class,'legacy'])->whereNumber('legacy')->name('legacy');
-Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:5,1');});
+Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:5,1,newsroom-login');});
 Route::middleware(['auth','editor'])->group(function(){Route::get('/newsroom/change-password',[\App\Http\Controllers\PublisherPasswordController::class,'form'])->name('publisher.password.change');Route::post('/newsroom/change-password',[\App\Http\Controllers\PublisherPasswordController::class,'save'])->middleware('throttle:5,1')->name('publisher.password.save');});
 Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){
@@ -90,11 +90,11 @@ Route::prefix('newsroom')->middleware(['auth','editor','throttle:30,1'])->group(
  Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard']);
 });
 
-Route::prefix('')->name('')->middleware('throttle:5,1')->group(function(){
- Route::get('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'form'])->name('password.request');
- Route::post('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'requestLink'])->name('password.email');
- Route::get('/reset-password/{token}',[\App\Http\Controllers\PasswordRecoveryController::class,'resetForm'])->name('password.reset');
- Route::post('/reset-password',[\App\Http\Controllers\PasswordRecoveryController::class,'reset'])->name('password.update');
+Route::prefix('')->name('')->group(function(){
+ Route::get('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'form'])->middleware('throttle:60,1,recovery-form')->name('password.request');
+ Route::post('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'requestLink'])->middleware('throttle:5,1,recovery-email')->name('password.email');
+ Route::get('/reset-password/{token}',[\App\Http\Controllers\PasswordRecoveryController::class,'resetForm'])->middleware('throttle:60,1,recovery-form')->name('password.reset');
+ Route::post('/reset-password',[\App\Http\Controllers\PasswordRecoveryController::class,'reset'])->middleware('throttle:5,1,recovery-reset')->name('password.update');
 });
 
 Route::post('/newsletter/subscribe',[\App\Http\Controllers\NewsletterController::class,'subscribe'])->middleware('throttle:3,1')->name('newsletter.subscribe');
@@ -103,6 +103,6 @@ Route::post('/newsletter/confirm/{token}',[\App\Http\Controllers\NewsletterContr
 Route::get('/newsletter/unsubscribe/{token}',[\App\Http\Controllers\NewsletterController::class,'unsubscribeForm'])->where('token','[a-f0-9]{64}')->name('newsletter.unsubscribe');
 Route::post('/newsletter/unsubscribe/{token}',[\App\Http\Controllers\NewsletterController::class,'unsubscribe'])->where('token','[a-f0-9]{64}')->middleware('throttle:10,1')->name('newsletter.unsubscribe.submit');
 Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){Route::get('/reader-settings',[\App\Http\Controllers\NewsletterController::class,'index'])->name('publisher.readerSettings');Route::post('/reader-settings',[\App\Http\Controllers\NewsletterController::class,'settings'])->name('publisher.readerSettings.save');});
-Route::get('/robots.txt',function(){ $site=app(\App\Tenancy\CurrentSite::class)->get();$allow=app()->environment('production')&&$site->search_indexing;return response($allow?"User-agent: *\nDisallow: /newsroom/\nDisallow: /platform-admin/\nDisallow: /reader/\nDisallow: /newsletter/\nDisallow: /login\nDisallow: /forgot-password\nDisallow: /reset-password/\nSitemap: ".route('sitemap')."\n":"User-agent: *\nDisallow: /\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);})->name('robots');
+Route::get('/robots.txt',function(){ $site=app(\App\Tenancy\CurrentSite::class)->get();$allow=app()->environment('production')&&config('lnn.deployment_role')==='production'&&$site->search_indexing;return response($allow?"User-agent: *\nDisallow: /newsroom/\nDisallow: /platform-admin/\nDisallow: /reader/\nDisallow: /newsletter/\nDisallow: /login\nDisallow: /forgot-password\nDisallow: /reset-password/\nSitemap: ".route('sitemap')."\n":"User-agent: *\nDisallow: /\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);})->name('robots');
 
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){Route::get('/articles/{article}/translations/{output}/edit',[\App\Http\Controllers\TranslationEditController::class,'edit'])->name('translationEdit');Route::post('/articles/{article}/translations/{output}/edit',[\App\Http\Controllers\TranslationEditController::class,'save'])->name('translationSave');});

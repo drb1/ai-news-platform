@@ -43,7 +43,7 @@ class ReaderCommunityTest extends TestCase{
   $owner=User::create(['name'=>'Owner','email'=>'moderator@example.test','password'=>'test-password-123456']);
   $site->members()->attach($owner->id,['role'=>'owner']);
   $root='http://'.$site->domain.'/news/'.$article->id.'/comments';
-  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>false,'categories'=>[]]]])]);
+  Http::fake(['https://api.openai.com/v1/moderations'=>Http::sequence()->push(['results'=>[['flagged'=>false,'categories'=>[]]]])->push(['results'=>[['flagged'=>false,'categories'=>[]]]])->push(['results'=>[['flagged'=>true,'categories'=>['harassment'=>true]]]])]);
   $this->actingAs($reader,'reader')->post($root,['body'=>'Useful article'])->assertRedirect()->assertSessionMissing('reader_notice');
   $clean=app(CurrentSite::class)->run($site,fn()=>ReaderComment::firstOrFail());
   $this->assertDatabaseHas('reader_comments',['id'=>$clean->id,'status'=>'approved']);
@@ -53,7 +53,6 @@ class ReaderCommunityTest extends TestCase{
   $this->postJson($url,['reaction'=>'dislike'])->assertOk()->assertJson(['likes'=>0,'dislikes'=>0]);
   $this->post($root,['body'=>'A useful reply','parent_id'=>$clean->id])->assertRedirect()->assertSessionMissing('reader_notice');
   $this->assertDatabaseHas('reader_comments',['parent_id'=>$clean->id,'body'=>'A useful reply','status'=>'approved']);
-  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>true,'categories'=>['harassment'=>true]]]])]);
   $this->post($root,['body'=>'Flagged test fixture','parent_id'=>$clean->id])->assertRedirect()->assertSessionHas('reader_notice');
   $reply=app(CurrentSite::class)->run($site,fn()=>ReaderComment::where('parent_id',$clean->id)->where('body','Flagged test fixture')->firstOrFail());
   $this->assertDatabaseHas('reader_comments',['id'=>$reply->id,'status'=>'pending']);

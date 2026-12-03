@@ -1,5 +1,7 @@
 <?php
 return [
+ 'platform_mfa_required'=>env('PLATFORM_MFA_REQUIRED',null),
+ 'deployment_role'=>env('DEPLOYMENT_ROLE','unclassified'),
  'ai_daily_attempt_limit'=>env('AI_DAILY_ATTEMPT_LIMIT',50),
  'ai_daily_token_limit'=>env('AI_DAILY_TOKEN_LIMIT',250000),
  'ai_max_output_tokens'=>env('AI_MAX_OUTPUT_TOKENS',12000),
