@@ -1,19 +1,22 @@
 @extends('layout')
 @php
-    $headline=$english?$translation->payload['title']:$article->title;
-    $body=$english?$translation->payload['body']:$article->body;
-    $readingMinutes=\App\Editorial\ArticleText::readingMinutes($body,$english?'plain':($article->body_format??'plain'));
+    $original=$article->sourceLanguage()===($english?'en':'ne');
+    $headline=$article->editionTitle($english);
+    $body=$article->editionBody($english);
+    $format=$article->editionFormat($english);
+    $readingMinutes=\App\Editorial\ArticleText::readingMinutes($body,$format);
     $readingLabel=$english?$readingMinutes.' min read':strtr((string)$readingMinutes,array_combine(str_split('0123456789'),['०','१','२','३','४','५','६','७','८','९'])).' मिनेट पढाइ';
     $summary=$article->approved('summary');
-    $audio=$article->approved('audio');
+    $summaryPoints=$original?($summary?->payload['points']??[]):($translation?->payload['summary_points']??[]);
+    $audio=$article->hasEdition(false)?$article->approved('audio'):null;
     $shareUrl=route($english?'article.en':'article',$article->slug);
-    $shareDescription=\Illuminate\Support\Str::limit((!$english && $article->seo_description)?$article->seo_description:(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body),160);
+    $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
     $shareImage=$article->image_path?route('article.image',$article->slug):null;
     $shareSite=app(\App\Themes\Design::class)->current()['name'];
 @endphp
 @section('lang', $english?'en':'ne')
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
-@section('description', (!$english && $article->seo_description) ? $article->seo_description : \Illuminate\Support\Str::limit(!$english?\App\Editorial\ArticleText::plain($body,$article->body_format??'plain'):$body,155))
+@section('description', $shareDescription)
 @section('meta')
 @if(!$article->is_demo)
 <script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
@@ -38,7 +41,13 @@
 @if($article->is_demo)
 <meta name="robots" content="noindex,nofollow">
 @endif
-<link rel="canonical" href="{{ route($english?'article.en':'article',$article->slug) }}"><link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">@if($translation)<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">@endif
+<link rel="canonical" href="{{ $shareUrl }}">
+@if($article->hasEdition(false))
+<link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">
+@endif
+@if($article->hasEdition(true))
+<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">
+@endif
 @endsection
 @section('content')
 <article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
@@ -72,11 +81,23 @@
     </div>
 @endif
 
-@if($english && !empty($translation->payload['summary_points']))
-<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>Article summary</h2><ul>@foreach($translation->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@unless($article->is_demo)<small>Reviewed by the newsroom.</small>@endunless</section>
+@if($summaryPoints)
+<section class="summary">
+    <span class="eyebrow">AI SUMMARY</span>
+    <h2>{{ $english?'Article summary':'समाचार सारांश' }}</h2>
+    <ul>
+    @foreach($summaryPoints as $point)
+        <li>{{ $point }}</li>
+    @endforeach
+    </ul>
+    @unless($article->is_demo)
+        <small>{{ $english?'Reviewed by the newsroom.':'सम्पादकीय समीक्षा गरिएको सारांश।' }}</small>
+    @endunless
+</section>
 @endif
-@if(!$english && $summary)<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@unless($article->is_demo)<small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small>@endunless</section>@endif
-@if($english && !$article->is_demo)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
+@if(!$original && !$article->is_demo)
+    <p class="disclosure">{{ $english?'AI-assisted English translation reviewed by the newsroom.':'एआईको सहयोगमा अनुवादित तथा सम्पादकीय समीक्षा गरिएको समाचार।' }}</p>
+@endif
 
 <div class="article-body formatted">
 @foreach(app(\App\Editorial\ArticleBlocks::class)->build($article,$body,$english) as $block)

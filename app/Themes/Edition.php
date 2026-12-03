@@ -7,8 +7,8 @@ final class Edition {
  public static function say(string $ne,string $en):string{return self::english()?$en:$ne;}
  public static function route(string $name,mixed $parameters=[]):string{return route(self::english()?$name.'.en':$name,$parameters);}
  public static function category(Category $category):string{return self::say($category->name_ne,$category->name_en);}
- public static function title(Article $article):string{return self::english()?($article->approved('translation')?->payload['title']??''):$article->title;}
- public static function body(Article $article):string{return self::english()?($article->approved('translation')?->payload['body']??''):\App\Editorial\ArticleText::plain($article->body,$article->body_format??'plain');}
+ public static function title(Article $article):string{return $article->editionTitle(self::english());}
+ public static function body(Article $article):string{return \App\Editorial\ArticleText::plain($article->editionBody(self::english()),$article->editionFormat(self::english()));}
  public static function date(CarbonInterface $date,bool $long=false,bool $time=false):string{
   $d=$date->copy()->setTimezone('Europe/London');
   if(self::english())return $d->format($long?'l, j F Y':($time?'j M Y, H:i':'j M Y'));
@@ -21,7 +21,7 @@ final class Edition {
   $r=request();$suffix=$english?'.en':'';
   if($r->routeIs('article','article.en')){
    $a=$r->route('article');
-   if($a instanceof Article && (!$english||$a->approved('translation')))return route('article'.$suffix,$a->slug);
+   if($a instanceof Article && $a->hasEdition($english))return route('article'.$suffix,$a->slug);
    return route('home'.$suffix);
   }
   if($r->routeIs('category','category.en'))return route('category'.$suffix,$r->route('category')->slug);

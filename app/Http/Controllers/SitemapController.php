@@ -16,15 +16,14 @@ class SitemapController{
   $xml='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
   if($page===1){foreach(['home','home.en','about','about.en','team','team.en','contact','contact.en'] as $name)$xml.='<url><loc>'.$this->esc(route($name)).'</loc></url>';foreach(\App\Models\Category::where('slug','not like','demo-%')->get() as $cat)foreach(['category','category.en'] as $name)$xml.='<url><loc>'.$this->esc(route($name,$cat->slug)).'</loc></url>';}
   foreach($this->query()->orderBy('id')->forPage($page,5000)->with(['outputs'=>fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')])->get() as $a){
-   $xml.='<url><loc>'.$this->esc(route('article',$a->slug)).'</loc><lastmod>'.$a->updated_at->toAtomString().'</lastmod></url>';
-   if($a->approved('translation'))$xml.='<url><loc>'.$this->esc(route('article.en',$a->slug)).'</loc><lastmod>'.$a->updated_at->toAtomString().'</lastmod></url>';
+   foreach([false,true] as $en)if($a->hasEdition($en))$xml.='<url><loc>'.$this->esc(route($en?'article.en':'article',$a->slug)).'</loc><lastmod>'.$a->updated_at->toAtomString().'</lastmod></url>';
   }
   return $this->xml($xml.'</urlset>');
  }
  public function news(){
   $xml='<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">';$name=$this->esc(app(Design::class)->current()['name']);
   foreach($this->query()->where('published_at','>=',now()->subDays(2))->latest('published_at')->with(['outputs'=>fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')])->limit(500)->get() as $a){
-   foreach([false,true] as $en){$tr=$en?$a->approved('translation'):null;if($en&&!$tr)continue;$xml.='<url><loc>'.$this->esc(route($en?'article.en':'article',$a->slug)).'</loc><news:news><news:publication><news:name>'.$name.'</news:name><news:language>'.($en?'en':'ne').'</news:language></news:publication><news:publication_date>'.$a->published_at->toAtomString().'</news:publication_date><news:title>'.$this->esc($en?$tr->payload['title']:$a->title).'</news:title></news:news></url>';}
+   foreach([false,true] as $en){if(!$a->hasEdition($en))continue;$xml.='<url><loc>'.$this->esc(route($en?'article.en':'article',$a->slug)).'</loc><news:news><news:publication><news:name>'.$name.'</news:name><news:language>'.($en?'en':'ne').'</news:language></news:publication><news:publication_date>'.$a->published_at->toAtomString().'</news:publication_date><news:title>'.$this->esc($a->editionTitle($en)).'</news:title></news:news></url>';}
   }
   return $this->xml($xml.'</urlset>');
  }
