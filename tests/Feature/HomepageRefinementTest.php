@@ -20,7 +20,7 @@ class HomepageRefinementTest extends TestCase {
   $response=$this->get('http://'.$site->domain.'/');
   $response->assertOk()->assertDontSee('images/lnn-round-logo.webp')->assertSee('controls=0',false)->assertSee('class="hero-sound"',false)->assertDontSee('class="hero-video-toolbar"',false)->assertSee('clipboard-write',false)->assertSee('class="hero-youtube-link" href="https://www.youtube.com/watch?v=abcdefghijk" target="_blank" rel="noopener noreferrer"',false)->assertSee('class="page-scroll-progress"',false)->assertDontSee('class="hero-video-actions"',false)->assertSeeInOrder(['class="hero-video-frame"','class="hero-shorts"','Short videos','id="latest-news"','Other section'],false)->assertDontSee('class="pagination"',false);
   $this->assertSame(4,substr_count($response->getContent(),'data-short-media'));
-  $response->assertSee('data-short-id="abcdefghijk"',false)->assertSee('id="lead-drawer"',false)->assertSee('rel="icon"',false);
+  $response->assertSee('data-short-id="abcdefghijk"',false)->assertSee('id="lead-drawer"',false)->assertDontSee('rel="icon"',false);
   $this->assertSame(5,substr_count($response->getContent(),'class="ticker-story"'));
   $this->get('http://'.$site->domain.'/search?q=Story')->assertOk()->assertSee('class="category-card-grid"',false);
  }
