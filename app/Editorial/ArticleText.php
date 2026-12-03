@@ -37,6 +37,12 @@ class ArticleText {
   }
   return $out;
  }
+ // Reading time is a rough estimate at 200 words per minute in either edition.
+ public static function readingMinutes(string $body,string $format='plain'):int{
+  $text=self::plain($body,$format);
+  $words=preg_match_all('/[\p{L}\p{N}][\p{L}\p{M}\p{N}\x{200C}\x{200D}]*(?:[\x{0027}\x{2019}-][\p{L}\p{N}][\p{L}\p{M}\p{N}\x{200C}\x{200D}]*)*/u',$text);
+  return max(1,(int)ceil(($words?:0)/200));
+ }
  public static function plain(string $body,string $format='markdown'):string{
   if($format==='plain')return $body;
   $html=preg_replace('~</(?:p|h[2-4]|li|blockquote|pre)>|<br\s*/?>~i',"\n",self::html($body,$format));

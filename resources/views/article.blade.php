@@ -2,6 +2,8 @@
 @php
     $headline=$english?$translation->payload['title']:$article->title;
     $body=$english?$translation->payload['body']:$article->body;
+    $readingMinutes=\App\Editorial\ArticleText::readingMinutes($body,$english?'plain':($article->body_format??'plain'));
+    $readingLabel=$english?$readingMinutes.' min read':strtr((string)$readingMinutes,array_combine(str_split('0123456789'),['०','१','२','३','४','५','६','७','८','९'])).' मिनेट पढाइ';
     $summary=$article->approved('summary');
     $audio=$article->approved('audio');
     $shareUrl=route($english?'article.en':'article',$article->slug);
@@ -40,7 +42,7 @@
 @endsection
 @section('content')
 <article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
-<div class="article-utility"><div class="article-meta"><span>{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} UK</time></div>
+<div class="article-utility"><div class="article-meta"><span>{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} UK</time><span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
 @include('themes.share')
 @if($translation)<a class="button secondary edition-article" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
 </div>

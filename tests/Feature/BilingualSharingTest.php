@@ -30,7 +30,8 @@ class BilingualSharingTest extends TestCase {
   $this->get($root.'/en/search?q=Approved')->assertOk()->assertSee('Approved English headline');
   $this->get($root.'/en/news/bilingual-stale')->assertNotFound();
   $this->get($root.'/en/news/bilingual-pending')->assertNotFound();
-  $this->get($root.'/en/news/bilingual-approved')->assertOk()->assertSee('Approved English body.')->assertSee('property="og:image"',false)->assertSee('name="twitter:image"',false)->assertSee($root.'/news/bilingual-approved/image',false)->assertSee('data-share-url="'.$root.'/en/news/bilingual-approved"',false)->assertSee('Share on Facebook')->assertSee('Share on WhatsApp')->assertDontSee('Newsroom ↗');
+  $this->get($root.'/news/bilingual-approved')->assertOk()->assertSee('१ मिनेट पढाइ');
+  $this->get($root.'/en/news/bilingual-approved')->assertOk()->assertSee('Approved English body.')->assertSee('1 min read')->assertSee('class="page-scroll-progress"',false)->assertSee('property="og:image"',false)->assertSee('name="twitter:image"',false)->assertSee($root.'/news/bilingual-approved/image',false)->assertSee('data-share-url="'.$root.'/en/news/bilingual-approved"',false)->assertSee('Share on Facebook')->assertSee('Share on WhatsApp')->assertDontSee('Newsroom ↗');
   $this->get($root.'/news/bilingual-approved/image')->assertOk();
   app(CurrentSite::class)->run($site,fn()=>$a->outputs()->where('kind','translation')->firstOrFail()->update(['approved_at'=>null]));
   $this->get($root.'/en')->assertOk()->assertDontSee('Approved English headline');
