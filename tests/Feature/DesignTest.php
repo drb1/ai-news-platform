@@ -79,4 +79,22 @@ class DesignTest extends TestCase {
   $this->get($home)->assertDontSee('src="/branding/logo"',false);
   $this->get($this->url($s,'/branding/logo'))->assertNotFound();
  }
+
+ public function test_round_logo_crop_is_configurable_and_published_only_after_review():void{
+  \Illuminate\Support\Facades\Storage::fake('local');
+  [$s,$owner]=$this->publisher();
+  $url=$this->url($s,'/newsroom/design');
+  $home=$this->url($s,'/');
+  $this->actingAs($owner)->post($url.'/draft',$this->data()+['logo_shape'=>'round','logo_trim'=>16,'logo_upload'=>\Illuminate\Http\UploadedFile::fake()->image('square.png',200,200)])->assertRedirect()->assertSessionHasNoErrors();
+  $this->get($home)->assertDontSee('class="round-logo-frame"',false);
+  $this->get($url.'/preview')->assertSee('class="round-logo-frame"',false);
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $this->get($home)->assertSee('class="round-logo-frame"',false);
+  $row=app(CurrentSite::class)->run($s,fn()=>WebsiteDesign::firstOrFail());
+  $this->assertSame(16,$row->published['logo_trim']);
+  $this->post($url.'/draft',$this->data(2)+['logo_id'=>$row->published['logo_id'],'logo_shape'=>'round','logo_trim'=>26])->assertSessionHasErrors('logo_trim');
+  $this->post($url.'/draft',$this->data(2)+['logo_id'=>$row->published['logo_id'],'logo_shape'=>'original'])->assertRedirect();
+  $this->post($url.'/publish',['revision'=>3])->assertRedirect();
+  $this->get($home)->assertDontSee('class="round-logo-frame"',false)->assertSee('src="/branding/logo"',false);
+ }
 }
