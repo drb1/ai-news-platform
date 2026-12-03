@@ -56,3 +56,14 @@ Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
  $count=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\SemanticNews::class)->index(max(1,min(100,(int)$this->option('limit')))));
  $this->info('Indexed '.$count.' articles.');
 });
+
+Artisan::command('news:screen-comments',function(){
+ if(!config('lnn.auto_comment_screening'))return 0;
+ $count=0;foreach(Website::where('active',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
+  try{$lic=app(\App\Billing\Entitlements::class)->requireAi('moderation');}catch(\Throwable){return 0;}
+  if($lic->ai_mode==='prepaid')return 0;$n=0;
+  foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('ai_screen')->oldest()->limit(10)->get() as $c){if(!app(\App\Editorial\CommentScreening::class)->screen($c))break;$n++;}
+  return $n;
+ });$this->info('Screened '.$count.' comments. Editorial approval still required.');
+});
+\Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyFiveMinutes()->withoutOverlapping(10);

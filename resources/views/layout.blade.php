@@ -74,6 +74,11 @@
                 @else
                     <a class="reader-signin" href="{{ route('reader.login') }}">{{ \App\Themes\Edition::say('लगइन','Reader sign-in') }}</a>
                 @endif
+                <form class="drawer-reader-settings" method="post" action="{{ route('reader.interests') }}">
+                    @csrf
+                    <input type="hidden" name="enabled" value="{{ app(\App\Editorial\ReaderRecommendations::class)->enabled()?'0':'1' }}">
+                    <button class="button secondary" type="submit">{{ \App\Themes\Edition::say('मेरो रुचिअनुसार समाचार','Personalised news') }}: {{ app(\App\Editorial\ReaderRecommendations::class)->enabled()?'On':'Off' }}</button>
+                </form>
                 <form class="drawer-search" action="{{ \App\Themes\Edition::route('search') }}" method="get">
                     <label class="sr-only" for="drawer-q">Search news</label>
                     <input id="drawer-q" name="q" maxlength="100" placeholder="{{ \App\Themes\Edition::say('खोज्नुहोस्...','Search...') }}" required>

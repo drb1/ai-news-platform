@@ -13,6 +13,7 @@ final class ReaderCommunityController{
   ReaderComment::create(['article_id'=>$article->id,'reader_account_id'=>$reader->id,'parent_id'=>$d['parent_id']??null,'body'=>trim($d['body']),'status'=>'pending']);
   return back()->with('reader_notice','Your comment is awaiting moderation.');
  }
+ public function screen(ReaderComment $comment,Access $access){$access->requirePublisher();$ok=app(\App\Editorial\CommentScreening::class)->screen($comment);return back()->with('notice',$ok?'AI screening complete. Review the result.':'Screening unavailable or already completed.');}
  public function moderate(Access $access){$access->requirePublisher();return view('admin.comments',['comments'=>ReaderComment::with(['reader','article'])->latest()->paginate(30)]);}
  public function decide(Request $r,ReaderComment $comment,Access $access){$access->requirePublisher();$d=$r->validate(['status'=>'required|in:approved,rejected']);$comment->update($d);return back()->with('notice','Comment updated.');}
  public function share(Request $r,Article $article){

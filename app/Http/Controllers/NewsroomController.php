@@ -68,6 +68,16 @@ class NewsroomController {
    return back()->with('notice','AI result generated. Review it before approval.');
   }catch(\Illuminate\Validation\ValidationException $e){if(isset($usage))$usage->update(['status'=>'failed']);return back()->withErrors($e->errors());}catch(Throwable $e){if(isset($usage))$usage->update(['status'=>'failed']);if($kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);Log::warning('AI generation failed',['article_id'=>$article->id,'kind'=>$kind,'exception_type'=>get_class($e)]);return back()->withErrors(['ai'=>'Generation failed. Check provider configuration, limits and article length; no result was approved.']);}finally{$lock->release();}
  }
+ public function applySuggestion(Request $r,Article $article,AiOutput $output){
+  $this->access()->requirePublisher();
+  DB::transaction(function()use($r,$article,$output){
+   $fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);
+   abort_unless($result->source_hash===$fresh->sourceHash(),409);abort_unless(in_array($result->kind,['categorise','seo'],true),422);
+   $data=$result->kind==='categorise'?['category_id'=>Category::where('slug',$result->payload['category_slug'])->firstOrFail()->id]:['seo_description'=>mb_substr($result->payload['seo_description'],0,320)];
+   $fresh->update($data+['revision'=>$fresh->revision+1]);app(\App\Editorial\Workflow::class)->record($fresh,$fresh->status,$r->user()->id,'ai_'.$result->kind.'_applied');
+  });
+  return back()->with('notice','Reviewed suggestion applied.');
+ }
  public function approve(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->review($article,$output,true);return back()->with('notice','Result approved. It will be visible only for the current published revision.');}
  public function revoke(Article $article,AiOutput $output){$this->access()->requirePublisher();$this->review($article,$output,false);return back()->with('notice','Approval removed.');}
  private function review(Article $article,AiOutput $output,bool $approve):void{DB::transaction(function()use($article,$output,$approve){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);$result->update(['approved_at'=>$approve?now():null]);});}
