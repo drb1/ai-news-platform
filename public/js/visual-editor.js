@@ -37,8 +37,8 @@ function preview(slot,at=null,focus=false){
  if(old&&at===null){old.replaceWith(node)}else{
   old?.remove();const list=blocks(),position=Math.max(0,Math.min(list.length,Number(at??field(slot,'after').value)||0));
   let target=list[position-1];
-  if(target){while(target.nextSibling&&isPreview(target.nextSibling))target=target.nextSibling;target.after(node)}
-  else{let first=editor.firstChild;while(first&&isPreview(first))first=first.nextSibling;editor.insertBefore(node,first)}
+  if(target){while(target.nextSibling&&(isPreview(target.nextSibling)||isEmptyCaret(target.nextSibling)))target=target.nextSibling;target.after(node)}
+  else{let first=editor.firstChild;while(first&&(isPreview(first)||isEmptyCaret(first)))first=first.nextSibling;editor.insertBefore(node,first)}
  }
  // A contenteditable paragraph on both sides gives the caret somewhere legal
  // to land, even when an image is the first or last block.

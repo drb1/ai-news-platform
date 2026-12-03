@@ -35,6 +35,17 @@ class EditorUploadSessionTest extends TestCase{
   $this->get($root.'/news/'.$article->slug.'/inline-image/'.$asset->id)->assertOk();
   $this->actingAs($writer)->post($root.'/newsroom/articles',array_replace($data,['status'=>'draft','inline_media'=>[['file'=>$this->image(),'after'=>1]]]))->assertForbidden();
  }
+ public function test_images_can_be_saved_before_and_between_text_blocks():void{
+  [$site,$owner,$writer,$cat]=$this->setupStaff();Storage::fake('local');
+  $root='http://'.$site->domain;
+  $this->actingAs($owner)->post($root.'/newsroom/articles',['category_id'=>$cat->id,'title'=>'Image positions','body_format'=>'html','body'=>'<p>Text above second image.</p><p>Text below second image.</p>','status'=>'published','inline_media'=>[
+   ['file'=>$this->image(),'after'=>0,'caption'=>'First image caption'],
+   ['file'=>$this->image(),'after'=>1,'caption'=>'Second image caption'],
+  ]])->assertRedirect();
+  $article=app(CurrentSite::class)->run($site,fn()=>Article::where('title','Image positions')->firstOrFail());
+  $this->assertSame([0,1],array_column($article->inline_media,'after'));
+  $this->get($root.'/news/'.$article->slug)->assertOk()->assertSeeInOrder(['First image caption','Text above second image.','Second image caption','Text below second image.']);
+ }
  public function test_staff_actions_do_not_require_recaptcha_keys_but_public_sign_in_still_does():void{
   [$site,$owner,$writer,$cat]=$this->setupStaff();$root='http://'.$site->domain;
   config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>null,'reader.captcha_secret'=>null]);
