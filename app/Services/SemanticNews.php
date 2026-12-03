@@ -22,6 +22,7 @@ final class SemanticNews{
   $o=$article->outputs()->where('kind','embedding')->where('source_hash',$article->sourceHash())->first();return $o?->payload['vector']??null;
  }
  public function rank(array $vector,bool $english=false,?int $exclude=null):array{
+  $indexed=app(VectorIndex::class)->rank($vector,$english,$exclude);if($indexed!==null&&$indexed!==[])return $indexed;
   $scores=[];
   $rows=AiOutput::where('kind','embedding')->whereHas('article',fn($q)=>$q->visible()->forEdition($english)->whereColumn('articles.current_source_hash','ai_outputs.source_hash')->when($exclude,fn($q)=>$q->whereKeyNot($exclude)))->latest('id')->limit(1000)->cursor();
   foreach($rows as $row){if(($row->payload['model']??null)!=='text-embedding-3-small')continue;$scores[$row->article_id]=self::cosine($vector,$row->payload['vector']??[]);}
@@ -45,7 +46,7 @@ final class SemanticNews{
  public function index(int $limit):int{
   $lic=app(Entitlements::class)->requireAi('embedding');if($lic->ai_mode==='prepaid')return 0;$count=0;
   $articles=Article::visible()->where('is_demo',false)->whereDoesntHave('outputs',fn($q)=>$q->where('kind','embedding')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->latest('published_at')->limit($limit)->get();
-  foreach($articles as $a){$hash=$a->sourceHash();$lock=Cache::lock('lnn-ai:'.app(CurrentSite::class)->id().':'.$a->id.':embedding',120);if(!$lock->get())continue;$usage=null;try{if($this->vector($a))continue;$usage=AiUsage::create(['article_id'=>$a->id,'kind'=>'embedding','source_hash'=>$hash,'status'=>'started','input_chars'=>mb_strlen($a->title.$a->body),'billing_mode'=>$lic->ai_mode]);$v=$this->embed($a->title."\n".ArticleText::plain($a->body,$a->body_format??'plain'),$lic);if(Article::whereKey($a->id)->value('current_source_hash')!==$hash)throw new \RuntimeException('Article changed.');$a->outputs()->firstOrCreate(['kind'=>'embedding','source_hash'=>$hash],['payload'=>['model'=>'text-embedding-3-small','vector'=>$v]]);$usage->update(['status'=>'generated']);$count++;}catch(\Throwable $e){$usage?->update(['status'=>'failed']);Log::warning('Semantic indexing failed',['article_id'=>$a->id]);break;}finally{$lock->release();}}
+  foreach($articles as $a){$hash=$a->sourceHash();$lock=Cache::lock('lnn-ai:'.app(CurrentSite::class)->id().':'.$a->id.':embedding',120);if(!$lock->get())continue;$usage=null;try{if($this->vector($a))continue;$usage=AiUsage::create(['article_id'=>$a->id,'kind'=>'embedding','source_hash'=>$hash,'status'=>'started','input_chars'=>mb_strlen($a->title.$a->body),'billing_mode'=>$lic->ai_mode]);$v=$this->embed($a->title."\n".ArticleText::plain($a->body,$a->body_format??'plain'),$lic);if(Article::whereKey($a->id)->value('current_source_hash')!==$hash)throw new \RuntimeException('Article changed.');$a->outputs()->firstOrCreate(['kind'=>'embedding','source_hash'=>$hash],['payload'=>['model'=>'text-embedding-3-small','vector'=>$v]]);$usage->update(['status'=>'generated']);try{app(VectorIndex::class)->put($a,$v);}catch(\Throwable $e){Log::warning('Vector index sync failed',['article_id'=>$a->id]);}$count++;}catch(\Throwable $e){$usage?->update(['status'=>'failed']);Log::warning('Semantic indexing failed',['article_id'=>$a->id]);break;}finally{$lock->release();}}
   return $count;
  }
 }

@@ -70,3 +70,5 @@ Route::post('/newsroom/session/activity',fn()=>response()->noContent(204,['Cache
 Route::post('/reader/session/activity',function(){abort_unless(auth('reader')->check(),401);return response()->noContent(204,['Cache-Control'=>'private, no-store']);})->middleware('throttle:6,1')->name('reader.activity');
 
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){Route::get('/articles/{article}/revisions',[\App\Http\Controllers\RevisionController::class,'index'])->name('revisions');Route::post('/articles/{article}/revisions/{revision}/restore',[\App\Http\Controllers\RevisionController::class,'restore'])->name('restoreRevision');});
+
+Route::prefix('newsroom')->middleware(['auth','editor'])->group(function(){Route::get('/integrations',[\App\Http\Controllers\PublisherSettingsController::class,'index'])->name('publisher.integrations');Route::post('/integrations',[\App\Http\Controllers\PublisherSettingsController::class,'save'])->name('publisher.integrations.save');Route::get('/monitoring',[\App\Http\Controllers\PublisherSettingsController::class,'monitoring'])->name('publisher.monitoring');});

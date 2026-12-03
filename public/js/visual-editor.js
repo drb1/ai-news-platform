@@ -77,17 +77,23 @@ editor.addEventListener('drop',e=>{if(e.dataTransfer?.files.length)e.preventDefa
 bar.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
 bar.addEventListener('click',e=>{const button=e.target.closest('button[data-command]');if(!button)return;editor.focus();let value=null;if(button.dataset.command==='createLink'){value=prompt('Enter an HTTPS or HTTP URL');if(!value||!/^https?:\/\//i.test(value))return;}document.execCommand(button.dataset.command,false,value);dirty()});
 bar.addEventListener('change',e=>{if(e.target.dataset.command){editor.focus();document.execCommand(e.target.dataset.command,false,e.target.value);dirty()}});
-raw.form.addEventListener('submit',e=>{
- if(dialog?.open){e.preventDefault();return}
+function sync(validate=false){
+ if(dialog?.open)return false;
  const clone=editor.cloneNode(true);
  clone.querySelectorAll('[data-inline-preview]').forEach(n=>n.remove());
  clone.querySelectorAll('[data-editor-caret]').forEach(n=>{if(isEmptyCaret(n))n.remove();else n.removeAttribute('data-editor-caret')});
- if(!clone.textContent.trim()){e.preventDefault();editor.focus();alert('Enter the news content.');return}
+ if(validate&&!clone.textContent.trim()){editor.focus();alert('Enter the news content.');return false}
  // Positions are measured using only the blocks that will be saved.
  const seen=new Set();let count=0;
  for(const n of editor.childNodes){if(isPreview(n)){const slot=slots.find(s=>s.dataset.inlineSlot===n.dataset.inlinePreview);if(slot){field(slot,'after').value=String(Math.min(100,count));seen.add(slot)}}else if(isBlock(n))count++}
  slots.forEach(slot=>{if(!seen.has(slot))clear(slot)});
  if(changed){raw.value=clone.innerHTML;format.value='html'}
- if(raw.value.length>20000){e.preventDefault();alert('Article exceeds the 20,000 character storage limit.');}
-});
+ if(validate&&raw.value.length>20000){alert('Article exceeds the 20,000 character storage limit.');return false;}return true;
+}
+raw.form.addEventListener('submit',e=>{if(!sync(true))e.preventDefault()});
+raw.form.addEventListener('draft:sync',()=>sync());
+raw.form.addEventListener('draft:restore',()=>{editor.innerHTML=format.value==='html'?raw.value:'';if(format.value!=='html'){for(const text of raw.value.split(/\n\s*\n/)){const p=document.createElement('p');p.textContent=text;editor.append(p)}}changed=format.value==='html';slots.forEach(s=>preview(s));});
+// Normalize Enter to real paragraphs and keep a usable writing position around images.
+try{document.execCommand('defaultParagraphSeparator',false,'p')}catch{}
+editor.addEventListener('keydown',e=>{if(e.key==='Enter'&&window.getSelection()?.anchorNode===editor){e.preventDefault();const p=document.createElement('p');p.append(document.createElement('br'));const pos=window.getSelection().anchorOffset;editor.insertBefore(p,editor.childNodes[pos]||null);focusParagraph(p);dirty()}});
 })();

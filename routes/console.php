@@ -67,3 +67,6 @@ Artisan::command('news:screen-comments',function(){
  });$this->info('Screened '.$count.' comments. Editorial approval still required.');
 });
 \Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyFiveMinutes()->withoutOverlapping(10);
+
+Artisan::command('news:vector-setup',function(){app(\App\Services\VectorIndex::class)->setup();$this->info('pgvector table and HNSW index ready.');});
+Artisan::command('news:vector-sync {--domain=}',function(){abort_unless(app(\App\Services\VectorIndex::class)->enabled(),422,'Enable pgvector backend first.');$site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();$n=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\VectorIndex::class)->sync());$this->info('Synced '.$n.' existing vectors.');});

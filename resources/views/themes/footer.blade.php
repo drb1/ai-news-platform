@@ -14,6 +14,7 @@
                 @if($design->founder())
                     <p>{{ \App\Themes\Edition::say('बेलायत, अस्ट्रेलिया र नेपाली समुदायका समाचार।','News from the UK, Australia and the Nepali community.') }}</p>
                 @endif
+                <div class="footer-social-links">@foreach(app(\App\Tenancy\CurrentSite::class)->get()->social_links??[] as $network=>$url)<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ ucfirst($network) }}</a> @endforeach</div>
             </div>
             <div class="footer-links">
                 <h3>{{ \App\Themes\Edition::say('समाचार','Explore news') }}</h3>

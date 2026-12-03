@@ -42,6 +42,7 @@
                     <a href="{{ route('editorial.staff') }}">Staff</a>
                     <a href="{{ route('design.index') }}">Design</a>
                     <a href="{{ route('publisher.profile') }}">Publisher profile</a>
+                    <a href="{{ route('publisher.integrations') }}">Integrations</a><a href="{{ route('publisher.monitoring') }}">Monitoring</a>
                     <a href="{{ route('editorial.ads') }}">Ads</a>
                     @if((int) $site->id === (int) $site->organisation->websites()->min('id'))
                         <a href="{{ route('billing.index') }}">Billing &amp; AI</a>

@@ -21,7 +21,7 @@ class NewsroomController {
   $uploaded=[];
   try{$article=DB::transaction(function()use($data,$r,&$uploaded){$a=Article::create($this->assignCategory($this->storeImages($data,$r,$uploaded)));app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});}
   catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
-  return redirect()->route('admin.edit',$article)->with('notice','Article saved.');
+  return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':new')->with('notice','Article saved.');
  }
  public function edit(Article $article){$this->access()->editable($article);return $this->form($article);}
  public function update(Request $r,Article $article){
@@ -34,7 +34,7 @@ class NewsroomController {
    $data['revision']=$current->revision+1;$current->update($this->assignCategory($this->storeImages($data,$r,$uploaded)));
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
-  return redirect()->route('admin.edit',$article)->with('notice','Article saved. AI outputs for older text are hidden.');
+  return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':'.$article->id)->with('notice','Article saved. AI outputs for older text are hidden.');
  }
  private function validated(Request $r):array{
   $can=$this->access()->publisher();$statuses=$can?'draft,review,scheduled,published,archived':'draft,review';

@@ -2,8 +2,8 @@
 @section('title',$article->exists?'Edit article':'New article')
 @section('content')
 <div class="section-heading"><div><a class="small-link" href="{{ route('admin.index') }}">← All articles</a><h1>{{ $article->exists?'Edit article':'New article' }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ route('article',$article->slug) }}">View live article ↗</a>@endif</div>
-<div class="editor-grid"><section class="card"><h2>Article details</h2><form method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
-<label>Headline (Nepali)<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field">
+<div class="editor-grid"><section class="card"><h2>Article details</h2><form id="news-article-form" data-draft-key="{{ app(\App\Tenancy\CurrentSite::class)->id().':'.auth()->id().':'.($article->id??'new') }}" data-draft-revision="{{ $article->revision??0 }}" data-cleared-draft="{{ session('cleared_draft','') }}" method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
+<label>Headline (Nepali)<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field"><div id="draft-recovery" class="notice" hidden><span id="draft-recovery-status"></span> <button type="button" id="restore-draft">Restore draft</button> <button type="button" id="discard-draft">Discard</button></div><small id="draft-save-status" class="muted" role="status"></small>
  <label for="visual-body">News content</label>
  <div id="visual-toolbar" class="visual-toolbar" hidden>
   <select aria-label="Paragraph style" data-command="formatBlock"><option value="p">Paragraph</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="blockquote">Quote</option></select>
@@ -50,5 +50,5 @@
 @endif
 @if(in_array($kind,['summary','translation','audio'],true))<form method="post" action="{{ route($out->approved_at?'admin.revoke':'admin.approve',[$article,$out]) }}">@csrf<button class="button {{ $out->approved_at?'secondary':'' }}">{{ $out->approved_at?'Revoke approval':'Approve for publication' }}</button></form>@endif @endif</section>@endforeach
 @endif</aside>@endif</div>@if($article->exists)<section class="card cms-panel"><h2>Editorial activity</h2><a class="button secondary" href="{{ route('admin.revisions',$article) }}">Revision history</a><div class="table-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Status</th><th>Revision</th></tr></thead><tbody>@foreach($events as $event)<tr><td>{{ $event->created_at }}</td><td>{{ $event->actor?->name ?? "Scheduler" }}</td><td>{{ $event->action }}</td><td>{{ $event->from_status }} → {{ $event->to_status }}</td><td>{{ $event->revision }}</td></tr>@endforeach</tbody></table></div></section>@endif
-<script src="/js/visual-editor.js?v=3" defer></script>
+<script src="/js/visual-editor.js?v=4" defer></script><script src="/js/article-draft.js?v=1" defer></script>
 @endsection

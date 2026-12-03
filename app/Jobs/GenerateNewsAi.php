@@ -30,6 +30,7 @@ final class GenerateNewsAi implements ShouldQueue{
     if($lic->ai_mode==='prepaid')app(Credits::class)->reserve($lic->organisation_id,$usage->kind,'usage:'.$usage->id);
     $payload=app(NewsAi::class)->generate($a,$usage->kind,$lic,$usage);
     DB::transaction(function()use($a,$usage,$payload){$fresh=Article::lockForUpdate()->findOrFail($a->id);if($fresh->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source');$fresh->outputs()->create(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash,'payload'=>$payload]);$usage->update(['status'=>'generated']);});
+    if($usage->kind==='embedding'){try{app(\App\Services\VectorIndex::class)->put($a,$payload['vector']);}catch(\Throwable $e){Log::warning('Vector sync failed',['website_id'=>$this->siteId]);}}
    }catch(\Throwable $e){
     if($usage->kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);
     $code=$e instanceof \Illuminate\Http\Client\RequestException?'provider_http_'.$e->response->status():($e instanceof \Illuminate\Http\Client\ConnectionException?'provider_timeout_or_connection':'generation_failed');
