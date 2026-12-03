@@ -15,11 +15,12 @@ class IndependentPlatformTest extends TestCase {
   $this->hosts();
   $this->artisan('platform:initialize')->assertSuccessful();
   $this->artisan('platform:initialize')->assertSuccessful();
+  $this->seed();
   $this->assertDatabaseCount('plans',1);$this->assertDatabaseCount('organisations',0);$this->assertDatabaseCount('websites',0);$this->assertDatabaseCount('licences',0);
   $this->get('https://platform.example.test/')->assertOk()->assertSee('Independent News Platform')->assertSee('Build and manage your own news website');
   $this->get('https://platform.example.test/newsroom')->assertNotFound();
   $this->get('https://platform.example.test/platform-admin/login')->assertNotFound();
-  $this->get('https://admin.example.test/')->assertRedirect('/platform-admin');
+  $this->get('https://admin.example.test/')->assertRedirect('https://admin.example.test/platform-admin');
   $this->get('https://unknown.sites.example.test/')->assertNotFound();
  }
  public function test_two_publishers_with_managed_and_custom_domains_are_isolated():void{
