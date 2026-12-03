@@ -10,6 +10,7 @@
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css?v=4">
+    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=1">
 @include('themes.captcha')
 @include('themes.session-activity')
 </head>
@@ -19,44 +20,60 @@
         $access = app(\App\Editorial\Access::class);
         $role = $access->role();
     @endphp
-    <header class="admin-header">
-        <div class="wrap admin-nav">
-            <a class="brand" href="{{ route('admin.index') }}">
+    @php
+        $groups=['Content'=>[['admin.index','Articles','admin.index','▤'],['admin.create','New article','admin.create','＋']]];
+        if(in_array($role,['owner','editor'],true)){
+            $groups['Content'][]=['editorial.categories','Categories','editorial.categories*','▦'];
+            $groups['Content'][]=['editorial.media','Media library','editorial.media*','▧'];
+            $groups['Content'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
+            $groups['Community']=[['reader.moderate','Comments','reader.moderate','◫']];
+        }
+        if($role==='owner'){
+            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
+            $groups['Administration']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.monitoring','Monitoring','publisher.monitoring','≋']];
+            if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Administration'][]=['billing.index','Billing & AI','billing.*','◈'];
+        }
+    @endphp
+    <div class="newsroom-shell">
+        <aside class="newsroom-sidebar" id="newsroom-sidebar" aria-label="Newsroom navigation">
+            <a class="newsroom-brand" href="{{ route('admin.index') }}">
                 @if($site->organisation->slug==='london-nepal-news')
-                    <img class="admin-brand-logo" src="{{ asset('images/lnn-round-logo.webp') }}" alt="{{ $site->name }}">
+                    <img class="admin-brand-logo" src="{{ asset('images/lnn-round-logo.webp') }}" alt="">
                 @else
                     <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
                 @endif
-                <b>NEWSROOM</b>
+                <span><strong>Newsroom</strong><small>{{ $site->name }}</small></span>
             </a>
-            <div class="admin-links">
-                <a href="{{ route('admin.index') }}">Articles</a>
-                @if(in_array($role, ['owner', 'editor'], true))
-                    <a href="{{ route('editorial.categories') }}">Categories</a>
-                    <a href="{{ route('editorial.media') }}">Media</a>
-                    <a href="{{ route('publisher.shorts') }}">Shorts</a>
-                    <a href="{{ route('reader.moderate') }}">Comments</a>
-                @endif
-
-                @if($role === 'owner')
-                    <a href="{{ route('editorial.staff') }}">Staff</a>
-                    <a href="{{ route('design.index') }}">Design</a>
-                    <a href="{{ route('publisher.profile') }}">Publisher profile</a>
-                    <a href="{{ route('publisher.integrations') }}">Integrations</a><a href="{{ route('publisher.monitoring') }}">Monitoring</a>
-                    <a href="{{ route('editorial.ads') }}">Ads</a>
-                    @if((int) $site->id === (int) $site->organisation->websites()->min('id'))
-                        <a href="{{ route('billing.index') }}">Billing &amp; AI</a>
-                    @endif
-                @endif
-
-                <a href="{{ route('home') }}">View website ↗</a>
-                <form method="post" action="{{ route('logout') }}">
-                    @csrf
-                    <button class="button secondary">Sign out</button>
-                </form>
-            </div>
-        </div>
-    </header>
+            <nav class="newsroom-menu">
+                @foreach($groups as $label=>$links)
+                    <section class="newsroom-menu-group">
+                        <h2>{{ $label }}</h2>
+                        @foreach($links as [$name,$title,$pattern,$symbol])
+                            @php
+                                $selected=request()->routeIs($pattern)||($name==='admin.index'&&request()->routeIs('admin.edit','admin.revisions'));
+                            @endphp
+                            <a href="{{ route($name) }}" class="newsroom-menu-link{{ $selected?' active':'' }}" @if($selected) aria-current="page" @endif><span aria-hidden="true" class="newsroom-menu-symbol">{{ $symbol }}</span><span>{{ $title }}</span></a>
+                        @endforeach
+                    </section>
+                @endforeach
+            </nav>
+        </aside>
+        <button class="newsroom-backdrop" type="button" aria-label="Close navigation" hidden></button>
+        <div class="newsroom-workspace">
+            <header class="newsroom-topbar">
+                <div class="newsroom-topbar-title">
+                    <button type="button" class="newsroom-menu-toggle" aria-label="Toggle navigation" aria-controls="newsroom-sidebar" aria-expanded="false">☰</button>
+                    <span>@yield('title','Newsroom')</span>
+                </div>
+                <div class="newsroom-account">
+                    <a href="{{ route('home') }}" target="_blank" rel="noopener">View website ↗</a>
+                    <span class="newsroom-user">{{ auth()->user()?->name }}</span>
+                    <form method="post" action="{{ route('logout') }}">
+                        @csrf
+                        <button class="button secondary">Sign out</button>
+                    </form>
+                </div>
+            </header>
     <main class="wrap main">
         @if(session('notice'))
             <div class="notice" role="status">{{ session('notice') }}</div>
@@ -72,5 +89,8 @@
         @endif
         @yield('content')
     </main>
+        </div>
+    </div>
+    <script src="/js/newsroom-sidebar.js?v=1" defer></script>
 </body>
 </html>

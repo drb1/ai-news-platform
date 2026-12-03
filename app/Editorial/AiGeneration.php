@@ -6,6 +6,16 @@ use App\Tenancy\CurrentSite;
 use Illuminate\Support\Facades\{DB,Bus};
 use Illuminate\Validation\ValidationException;
 final class AiGeneration{
+ // A running job has a 150-second timeout and 240-second queue retry window.
+ // Never retry automatically: a request might already have been billed.
+ public static function effectiveStatus(AiUsage $usage):string{
+  if($usage->status==='started'&&$usage->updated_at->lte(now()->subMinutes(5)))return 'failed';
+  if($usage->status==='queued'&&$usage->updated_at->lte(now()->subMinutes(30)))return 'failed';
+  return $usage->status;
+ }
+ public static function expire():int{
+  return AiUsage::where(function($q){$q->where(fn($b)=>$b->where('status','started')->where('updated_at','<=',now()->subMinutes(5)))->orWhere(fn($b)=>$b->where('status','queued')->where('updated_at','<=',now()->subMinutes(30)));})->update(['status'=>'failed','error_code'=>'stale_job']);
+ }
  public function enqueue(Article $article,string $kind):string{
   if($article->is_demo&&(!DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw ValidationException::withMessages(['ai'=>'Demo AI is disabled.']);
   $lic=app(Entitlements::class)->requireAi($kind);
@@ -16,7 +26,7 @@ final class AiGeneration{
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
    if($a->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->exists())return 'Already generated. Review the existing result.';
    // Expire abandoned jobs without automatically retrying a potentially billed request.
-   AiUsage::whereIn('status',['queued','started'])->where('updated_at','<',now()->subHours(2))->update(['status'=>'failed','error_code'=>'stale_job']);
+   self::expire();
    if(AiUsage::where(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash])->whereIn('status',['queued','started'])->exists())return 'Generation already queued or processing.';
    $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
    if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);

@@ -74,3 +74,5 @@ Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(
 Route::prefix('newsroom')->middleware(['auth','editor'])->group(function(){Route::get('/integrations',[\App\Http\Controllers\PublisherSettingsController::class,'index'])->name('publisher.integrations');Route::post('/integrations',[\App\Http\Controllers\PublisherSettingsController::class,'save'])->name('publisher.integrations.save');Route::get('/monitoring',[\App\Http\Controllers\PublisherSettingsController::class,'monitoring'])->name('publisher.monitoring');});
 
 Route::get('/newsroom/articles/{article}/ai-status/{usage}',function(\App\Models\Article $article,\App\Models\AiUsage $usage,\App\Editorial\Access $access){$access->requirePublisher();abort_unless($usage->article_id===$article->id,404);return response()->json(['status'=>$usage->status,'error'=>$usage->error_code])->header('Cache-Control','private, no-store');})->middleware(['auth','editor','throttle:30,1'])->name('admin.aiStatus');
+
+Route::get('/newsroom/articles/{article}/ai-jobs',[NewsroomController::class,'aiJobs'])->middleware(['auth','editor','throttle:30,1'])->name('admin.aiJobs');

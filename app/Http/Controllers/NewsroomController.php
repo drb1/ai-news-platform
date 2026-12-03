@@ -78,6 +78,19 @@ class NewsroomController {
   }
   unset($data['new_category_name'],$data['new_category_english']);return $data;
  }
+ public function aiJobs(Request $r,Article $article){
+  $this->access()->requirePublisher();
+  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:10','ids.*'=>'integer|min:1']);
+  if(!hash_equals($article->sourceHash(),$d['source']))return response()->json(['changed'=>true],409);
+  $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$d['source'])->whereIn('id',$d['ids'])->get();
+  $outputs=$article->outputs()->where('source_hash',$d['source'])->get()->keyBy('kind');
+  $result=[];
+  foreach($jobs as $job){
+   $out=$outputs->get($job->kind);$state=$out?'generated':\App\Editorial\AiGeneration::effectiveStatus($job);
+   $result[]=['id'=>$job->id,'kind'=>$job->kind,'status'=>$state,'approved'=>(bool)$out?->approved_at,'html'=>in_array($state,['queued','started'],true)?null:view('admin.ai-result',['article'=>$article,'job'=>$job,'kind'=>$job->kind,'out'=>$out])->render()];
+  }
+  return response()->json(['jobs'=>$result])->header('Cache-Control','private, no-store');
+ }
  public function generate(Article $article,string $kind){
   $this->access()->requirePublisher();
   try{return back()->with('notice',app(\App\Editorial\AiGeneration::class)->enqueue($article,$kind));}

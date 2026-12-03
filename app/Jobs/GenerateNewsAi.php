@@ -26,11 +26,12 @@ final class GenerateNewsAi implements ShouldQueue{
     if($lic->ai_mode!==$usage->billing_mode||$a->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source_or_licence');
     if($a->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw new \RuntimeException('demo_disabled');
     if($a->outputs()->where(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash])->exists()){$usage->update(['status'=>'skipped']);return;}
-    $usage->update(['status'=>'started']);
+    if(!AiUsage::whereKey($usage->id)->where('status','queued')->update(['status'=>'started']))return;
+    $usage->refresh();
     if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000))){$usage->update(['status'=>'failed','error_code'=>'daily_token_threshold']);return;}
     if($lic->ai_mode==='prepaid')app(Credits::class)->reserve($lic->organisation_id,$usage->kind,'usage:'.$usage->id);
     $payload=app(NewsAi::class)->generate($a,$usage->kind,$lic,$usage);
-    DB::transaction(function()use($a,$usage,$payload){$fresh=Article::lockForUpdate()->findOrFail($a->id);if($fresh->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source');$fresh->outputs()->create(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash,'payload'=>$payload]);$usage->update(['status'=>'generated']);});
+    DB::transaction(function()use($a,$usage,$payload){$fresh=Article::lockForUpdate()->findOrFail($a->id);$active=AiUsage::lockForUpdate()->findOrFail($usage->id);if($active->status!=='started')throw new \RuntimeException('Job no longer active.');if($fresh->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source');$fresh->outputs()->create(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash,'payload'=>$payload]);$usage->update(['status'=>'generated']);});
     if($usage->kind==='embedding'){try{app(\App\Services\VectorIndex::class)->put($a,$payload['vector']);}catch(\Throwable $e){Log::warning('Vector sync failed',['website_id'=>$this->siteId]);}}
    }catch(\Throwable $e){
     if($usage->kind==='audio'&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);
