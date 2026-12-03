@@ -29,7 +29,7 @@
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
-<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=2"><link rel="stylesheet" href="/css/reader-community.css?v=8">@include('themes.captcha')
+<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=3"><link rel="stylesheet" href="/css/reader-community.css?v=8">@include('themes.captcha')
 @include('themes.session-activity')
 @if(is_file(public_path('build/typography.css')))
 <link rel="stylesheet" href="/build/typography.css">
@@ -54,7 +54,7 @@
                     @if($logoUrl)
                         <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="350" height="175">
                     @else
-                        <b>{{ $d['name'] }}</b>
+                        <b title="{{ $d['name'] }}">{{ $d['name'] }}</b>
                     @endif
                 </a>
                 <div class="masthead-actions"><button type="button" class="reader-theme-toggle" aria-label="Switch colour theme" hidden>☀</button>@include('themes.language-switch')<a class="header-action" href="{{ \App\Themes\Edition::route('home') }}#latest-news" aria-label="Latest news" title="Latest news"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></a><details class="site-search"><summary aria-label="Search news"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></summary><form class="search-dropdown" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>{{ \App\Themes\Edition::say('खोज्नुहोस्','Search') }}</button></form></details></div>
