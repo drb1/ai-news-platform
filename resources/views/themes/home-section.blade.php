@@ -8,7 +8,7 @@
 @endphp
 @if($cat)
     @php
-        $stories=$cat->articles()->visible()->forEdition(\App\Themes\Edition::english())->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))->with(['category','user'])->latest('published_at')->limit($limit)->get();
+        $stories=$cat->articles()->visible()->newsOnly()->forEdition(\App\Themes\Edition::english())->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))->with(['category','user'])->latest('published_at')->limit($limit)->get();
     @endphp
     @if($stories->isNotEmpty())
         <section class="theme-section block-{{ $layout }}">

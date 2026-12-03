@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1">
 <style>
 .theme-lead .site-header .lead-masthead{min-height:0;padding-block:8px}
 .theme-lead .center-brand img.tenant-masthead-logo{display:block;width:auto;height:auto;max-height:76px;max-width:min(220px,100%);object-fit:contain}
@@ -107,17 +107,17 @@
                 <nav class="lead-menubar" id="lead-navigation" aria-label="Categories">
                     <div class="drawer-links">
                         <a href="{{ \App\Themes\Edition::route('home') }}" @if(request()->routeIs('home','home.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a>
-                        @foreach($design->menu($d) as $cat)
+                        <a href="{{ \App\Themes\Edition::route('shorts') }}" @if(request()->routeIs('shorts','shorts.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>@foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true)) as $cat)
                             <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}" @if(request()->routeIs('category','category.en') && request()->route('category')?->id===$cat->id) aria-current="page" @endif>{{ \App\Themes\Edition::category($cat) }}</a>
                         @endforeach
                     </div>
                 </nav>
             </dialog>
-            <noscript><nav class="wrap" aria-label="Categories"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a> @foreach($design->menu($d) as $cat) <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a> @endforeach</nav></noscript>
+            <noscript><nav class="wrap" aria-label="Categories"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a> <a href="{{ \App\Themes\Edition::route('shorts') }}" @if(request()->routeIs('shorts','shorts.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>@foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true)) as $cat) <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a> @endforeach</nav></noscript>
         @else
             <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ \App\Themes\Edition::date(now(),true) }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
             <div class="wrap masthead"><button type="button" class="reader-theme-toggle" aria-label="Switch colour theme" hidden>☀</button>@include('themes.language-switch')<a href="{{ \App\Themes\Edition::route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>{{ \App\Themes\Edition::say('खोज्नुहोस्','Search') }}</button></form></div>
-            <nav class="nav"><div class="wrap nav-inner"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a>@foreach($design->menu($d) as $cat)<a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>@endforeach</div></nav>
+            <nav class="nav"><div class="wrap nav-inner"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a><a href="{{ \App\Themes\Edition::route('shorts') }}" @if(request()->routeIs('shorts','shorts.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>@foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true)) as $cat)<a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>@endforeach</div></nav>
         @endif
     </header>
     <main class="wrap main">
@@ -130,7 +130,7 @@
     <script src="/js/news-interactions.js?v=5" defer></script>
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=1" defer></script>
-    <script src="/js/shorts-player.js?v=1" defer></script>
+    <script src="/js/shorts-player.js?v=2" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
 <script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/media-quality.js?v=1" defer></script></body>
 </html>

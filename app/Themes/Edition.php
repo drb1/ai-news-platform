@@ -3,7 +3,7 @@ namespace App\Themes;
 use App\Models\{Article,Category};
 use Carbon\CarbonInterface;
 final class Edition {
- public static function english():bool{return request()->routeIs('home.en','category.en','search.en','article.en','about.en','team.en','contact.en','privacy.en','terms.en');}
+ public static function english():bool{return request()->routeIs('home.en','shorts.en','category.en','search.en','article.en','about.en','team.en','contact.en','privacy.en','terms.en');}
  public static function say(string $ne,string $en):string{return self::english()?$en:$ne;}
  public static function route(string $name,mixed $parameters=[]):string{return route(self::english()?$name.'.en':$name,$parameters);}
  public static function category(Category $category):string{return self::say($category->name_ne,$category->name_en);}
@@ -28,6 +28,7 @@ final class Edition {
    if($a instanceof Article && $a->hasEdition($english))return route('article'.$suffix,$a->slug);
    return route('home'.$suffix);
   }
+  if($r->routeIs('shorts','shorts.en'))return route('shorts'.$suffix);
   if($r->routeIs('category','category.en'))return route('category'.$suffix,$r->route('category')->slug);
   if($r->routeIs('search','search.en'))return route('search'.$suffix,['q'=>(string)$r->query('q','')]);
   foreach(['about','team','contact','privacy','terms'] as $page)if($r->routeIs($page,$page.'.en'))return route($page.$suffix);

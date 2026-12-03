@@ -38,15 +38,16 @@ class DesignTest extends TestCase {
   [$s,$owner]=$this->publisher();
   $category=app(CurrentSite::class)->run($s,function()use($owner){
    $c=Category::firstOrFail();
-   foreach(['published','draft'] as $status)Article::create(['category_id'=>$c->id,'user_id'=>$owner->id,'slug'=>'clip-'.$status,'title'=>'Clip '.$status,'body'=>'Video story','youtube_id'=>'abcdefghijk','status'=>$status,'published_at'=>$status==='published'?now()->subMinute():null]);
+   foreach(['published','draft'] as $status)Article::create(['category_id'=>$c->id,'user_id'=>$owner->id,'slug'=>'clip-'.$status,'title'=>'Clip '.$status,'body'=>'Video story','youtube_id'=>'abcdefghijk','is_short'=>true,'status'=>$status,'published_at'=>$status==='published'?now()->subMinute():null]);
    return $c;
   });
   $url=$this->url($s,'/newsroom/design');
   $this->actingAs($owner)->post($url.'/draft',$this->data()+['sections'=>[['category_id'=>$category->id,'layout'=>'shorts','title'=>'Our shorts']]])->assertRedirect();
   $this->post($url.'/publish',['revision'=>1])->assertRedirect();
   $this->get($this->url($s,'/'))->assertOk()->assertSee('Our shorts')->assertSee('Clip published')->assertDontSee('Clip draft');
-  $this->get($this->url($s,'/search?q=Clip'))->assertSee('Clip published')->assertDontSee('Clip draft');
-  $this->get($this->url($s,'/news/clip-published'))->assertSee('https://www.youtube.com/watch?v=abcdefghijk');
+  $this->get($this->url($s,'/search?q=Clip'))->assertDontSee('Clip published')->assertDontSee('Clip draft');
+  $this->get($this->url($s,'/shorts'))->assertSee('Clip published')->assertSee('data-short-id="abcdefghijk"',false)->assertDontSee('Clip draft');
+  $this->get($this->url($s,'/news/clip-published'))->assertRedirect();
  }
  public function test_rejects_invalid_template_and_color():void{
   [$s,$owner]=$this->publisher();$this->actingAs($owner)->post($this->url($s,'/newsroom/design/draft'),array_replace($this->data(),['template'=>'../../bad','accent'=>'red;display:none']))->assertSessionHasErrors(['template','accent']);

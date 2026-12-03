@@ -16,7 +16,7 @@
 </div>
 @auth('reader')
 @if($depth<\App\Models\ReaderComment::MAX_DEPTH)
-<details class="discussion-reply"><summary>{{ \App\Themes\Edition::say('जवाफ','Reply') }}</summary><form method="post" action="{{ route('reader.comment',$article,false) }}" data-captcha-action="comment" class="comment-form">@csrf<input type="hidden" name="parent_id" value="{{ $comment->id }}"><label><span class="sr-only">{{ \App\Themes\Edition::say('जवाफ','Reply') }}</span><textarea name="body" required minlength="2" maxlength="1500" rows="2" placeholder="{{ \App\Themes\Edition::say('जवाफ लेख्नुहोस्','Write a reply…') }}"></textarea></label><button class="button">{{ \App\Themes\Edition::say('पठाउनुहोस्','Post reply') }}</button></form></details>
+<details class="discussion-reply"><summary>{{ \App\Themes\Edition::say('जवाफ','Reply') }}</summary><form method="post" action="{{ route('reader.comment',$article,false) }}" data-captcha-action="comment" class="comment-form">@csrf<input type="hidden" name="edition" value="{{ \App\Themes\Edition::english()?'en':'ne' }}"><input type="hidden" name="parent_id" value="{{ $comment->id }}"><label><span class="sr-only">{{ \App\Themes\Edition::say('जवाफ','Reply') }}</span><textarea name="body" required minlength="2" maxlength="1500" rows="2" placeholder="{{ \App\Themes\Edition::say('जवाफ लेख्नुहोस्','Write a reply…') }}"></textarea></label><button class="button">{{ \App\Themes\Edition::say('पठाउनुहोस्','Post reply') }}</button></form></details>
 @endif
 @endauth
 @if($comment->replies->isNotEmpty())

@@ -3,7 +3,7 @@ namespace App\Http\Controllers;
 use App\Models\{Article,ReaderComment,ReaderCommentReaction};
 use App\Tenancy\CurrentSite;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,DB,Bus,Log};
+use Illuminate\Support\Facades\{Auth,DB};
 use App\Editorial\Access;
 final class ReaderCommunityController{
  private function reader(){
@@ -19,8 +19,12 @@ final class ReaderCommunityController{
    }
    return ReaderComment::create(['article_id'=>$article->id,'reader_account_id'=>$reader->id,'parent_id'=>$d['parent_id']??null,'body'=>trim($d['body']),'status'=>'pending']);
   });
-  try{Bus::dispatch((new \App\Jobs\ScreenReaderComment(app(CurrentSite::class)->id(),$comment->id))->onConnection('database')->onQueue('news-ai'));}catch(\Throwable $e){Log::warning('Comment screening dispatch failed',['comment_id'=>$comment->id]);}
-  return back()->with('reader_notice','Your comment was submitted for automatic safety screening. Clean comments are published automatically; others are reviewed by an editor.');
+  // Screen before responding to the reader. Never expose the comment until approved.
+  app(\App\Editorial\CommentScreening::class)->screen($comment);
+  $comment->refresh();
+  $target=route($r->input('edition')==='en'&&$article->hasEdition(true)?'article.en':($article->hasEdition(false)?'article':'article.en'),$article->slug);
+  if($comment->status==='approved')return redirect($target.'#comment-'.$comment->id);
+  return redirect($target.'#comments')->with('reader_notice','Your comment is awaiting editorial review.');
  }
  public function react(Request $r,Article $article,ReaderComment $comment){
   $reader=$this->reader();$article=Article::visible()->findOrFail($article->id);

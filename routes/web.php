@@ -1,6 +1,8 @@
 <?php
 use App\Http\Controllers\NewsController;use App\Http\Controllers\NewsroomController;use App\Http\Controllers\LoginController;use Illuminate\Support\Facades\Route;
 Route::get('/',[NewsController::class,'home'])->name('home');
+Route::get('/shorts',[NewsController::class,'shorts'])->name('shorts');
+Route::get('/en/shorts',[NewsController::class,'shorts'])->name('shorts.en');
 Route::get('/category/{category:slug}',[NewsController::class,'category'])->name('category');
 Route::get('/news/{article:slug}',[NewsController::class,'show'])->name('article');
 Route::get('/en',[NewsController::class,'home'])->name('home.en');
@@ -42,6 +44,7 @@ Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
  Route::post('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'saveProfile'])->name('publisher.profile.save');
  Route::get('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'shorts'])->name('publisher.shorts');
  Route::post('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'saveShort'])->name('publisher.shorts.save');
+ Route::get('/shorts/{article}/edit',[NewsroomController::class,'editShort'])->name('publisher.shorts.edit');
 });
 foreach(['about','team','contact','privacy','terms'] as $page){
  Route::get('/'.$page,[\App\Http\Controllers\PublisherToolsController::class,'page'])->defaults('page',$page)->name($page);
