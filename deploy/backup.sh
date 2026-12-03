@@ -45,7 +45,7 @@ docker exec "$APP_CONTAINER" tar -C /var/www/html/storage/app -cf - private publ
 # APP_KEY is needed to decrypt credentials and MFA secrets. Capture it only inside encrypted bundle.
 docker exec -u www-data "$APP_CONTAINER" php -r 'require "/var/www/html/vendor/autoload.php";$a=require "/var/www/html/bootstrap/app.php";$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();echo config("app.key");' >"$work/app-key"
 test -s "$work/app-key"
-docker exec "$DB_CONTAINER" sh -ec 'pg_restore --list' <"$work/database.dump" >"$work/database.list"
+docker exec -i "$DB_CONTAINER" sh -ec 'pg_restore --list' <"$work/database.dump" >"$work/database.list"
 test -s "$work/database.list"
 docker inspect --format '{{.Config.Image}}' "$DB_CONTAINER" >"$work/postgres-image"
 printf '%s\n' "$stamp" >"$work/created-at"
