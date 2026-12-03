@@ -36,4 +36,34 @@ class ReaderCommunityTest extends TestCase{
   $this->postJson($url,['body'=>'Spam','_recaptcha'=>'bad-token'])->assertUnprocessable();
   $this->assertDatabaseCount('reader_comments',0);
  }
+
+ public function test_clean_screening_publishes_flagged_comments_stay_pending_and_reactions_toggle():void{
+  [$site,$article,$reader]=$this->fixtures();config(['lnn.openai_key'=>'test-key','mail.default'=>'smtp']);
+  \Illuminate\Support\Facades\Mail::fake();
+  \Illuminate\Support\Facades\Bus::fake([\App\Jobs\ScreenReaderComment::class]);
+  $owner=User::create(['name'=>'Owner','email'=>'moderator@example.test','password'=>'test-password-123456']);
+  $site->members()->attach($owner->id,['role'=>'owner']);
+  $root='http://'.$site->domain.'/news/'.$article->id.'/comments';
+  $this->actingAs($reader,'reader')->post($root,['body'=>'Useful article'])->assertRedirect();
+  \Illuminate\Support\Facades\Bus::assertDispatched(\App\Jobs\ScreenReaderComment::class);
+  $clean=app(CurrentSite::class)->run($site,fn()=>ReaderComment::firstOrFail());
+  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>false,'categories'=>[]]]])]);
+  (new \App\Jobs\ScreenReaderComment($site->id,$clean->id))->handle();
+  $this->assertDatabaseHas('reader_comments',['id'=>$clean->id,'status'=>'approved']);
+  $url=$root.'/'.$clean->id.'/reaction';
+  $this->postJson($url,['reaction'=>'like'])->assertOk()->assertJson(['likes'=>1,'dislikes'=>0]);
+  $this->postJson($url,['reaction'=>'dislike'])->assertOk()->assertJson(['likes'=>0,'dislikes'=>1]);
+  $this->postJson($url,['reaction'=>'dislike'])->assertOk()->assertJson(['likes'=>0,'dislikes'=>0]);
+  $this->post($root,['body'=>'https://example.test','parent_id'=>$clean->id])->assertRedirect();
+  $reply=app(CurrentSite::class)->run($site,fn()=>ReaderComment::where('parent_id',$clean->id)->firstOrFail());
+  (new \App\Jobs\ScreenReaderComment($site->id,$reply->id))->handle();
+  $this->assertDatabaseHas('reader_comments',['id'=>$reply->id,'status'=>'pending']);
+  $this->postJson($root.'/'.$reply->id.'/reaction',['reaction'=>'like'])->assertNotFound();
+ }
+ public function test_demo_count_stops_after_twenty_four_hours():void{
+  $a=new Article(['published_at'=>now()->subMinutes(10)]);
+  $this->assertSame(70,\App\Http\Controllers\ReaderCommunityController::demoShareCount($a));
+  $a->published_at=now()->subDays(2);
+  $this->assertSame(2930,\App\Http\Controllers\ReaderCommunityController::demoShareCount($a));
+ }
 }

@@ -10,7 +10,7 @@ return [
  'public_host'=>env('PLATFORM_PUBLIC_HOST',''),
  'publisher_base_domain'=>env('PUBLISHER_BASE_DOMAIN',''),
  'platform_host'=>env('PLATFORM_ADMIN_HOST','localhost'),
- 'auto_comment_screening'=>env('AUTO_COMMENT_SCREENING',false),
+ 'comment_daily_limit'=>env('COMMENT_DAILY_LIMIT',200),
  'vector_backend'=>env('VECTOR_BACKEND','local'),
  'semantic_enabled'=>env('SEMANTIC_SEARCH_ENABLED',false),
  'semantic_daily_limit'=>env('SEMANTIC_SEARCH_DAILY_LIMIT',100),

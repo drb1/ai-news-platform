@@ -72,15 +72,13 @@ Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
 });
 
 Artisan::command('news:screen-comments',function(){
- if(!config('lnn.auto_comment_screening'))return 0;
  $count=0;foreach(Website::where('active',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
-  try{$lic=app(\App\Billing\Entitlements::class)->requireAi('moderation');}catch(\Throwable){return 0;}
-  if($lic->ai_mode==='prepaid')return 0;$n=0;
-  foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('ai_screen')->oldest()->limit(10)->get() as $c){if(!app(\App\Editorial\CommentScreening::class)->screen($c))break;$n++;}
+  $n=0;
+  foreach(\App\Models\ReaderComment::where('status','pending')->where(function($q){$q->where(fn($b)=>$b->whereNull('ai_screen')->where('screen_attempts','<',3)->where(fn($x)=>$x->whereNull('screen_attempted_at')->orWhere('screen_attempted_at','<=',now()->subMinutes(5))))->orWhereNull('review_notified_at');})->oldest('screen_attempted_at')->limit(20)->get() as $c){if(app(\App\Editorial\CommentScreening::class)->screen($c))$n++;}
   return $n;
- });$this->info('Screened '.$count.' comments. Editorial approval still required.');
+ });$this->info('Screened '.$count.' comments; clean comments published, flagged comments held for review.');
 });
-\Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyFiveMinutes()->withoutOverlapping(10);
+\Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyMinute()->withoutOverlapping(10);
 
 Artisan::command('news:vector-setup',function(){app(\App\Services\VectorIndex::class)->setup();$this->info('pgvector table and HNSW index ready.');});
 Artisan::command('news:vector-sync {--domain=}',function(){abort_unless(app(\App\Services\VectorIndex::class)->enabled(),422,'Enable pgvector backend first.');$site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();$n=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\VectorIndex::class)->sync());$this->info('Synced '.$n.' existing vectors.');});

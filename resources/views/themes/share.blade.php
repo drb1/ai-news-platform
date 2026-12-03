@@ -1,9 +1,9 @@
 <div class="article-share" @if($article->is_demo && \App\Editorial\DemoNews::allowed()) data-demo-published="{{ $article->published_at->timestamp }}" @endif data-share-url="{{ $shareUrl }}" data-share-title="{{ $headline }}" data-count-url="{{ route('reader.share',$article) }}">
     @php
     $simulated=$article->is_demo && \App\Editorial\DemoNews::allowed();
-    $displayCount=$simulated?100+min(288,max(0,(int)floor($article->published_at->diffInMinutes(now(),false)/5))):$article->share_actions;
+    $displayCount=$simulated?\App\Http\Controllers\ReaderCommunityController::demoShareCount($article):$article->share_actions;
 @endphp
-<strong><span data-share-count @if($simulated) title="Local test count, not measured shares" @endif>{{ $displayCount }}</span> {{ \App\Themes\Edition::say('सेयर','share actions') }}</strong>
+<strong><span data-share-count @if($simulated) title="Local test count, not measured shares" @endif>{{ $displayCount }}</span> {{ $simulated?\App\Themes\Edition::say('नमुना सेयर संख्या','simulated share actions'):\App\Themes\Edition::say('सेयर','share actions') }}</strong>
     <div class="share-actions">
         <a class="share-button share-facebook" href="https://www.facebook.com/sharer/sharer.php?u={{ rawurlencode($shareUrl) }}" target="_blank" rel="noopener noreferrer" aria-label="Share on Facebook" title="Facebook"><svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M14 21v-8h3l.5-3H14V8c0-1 .3-1.5 1.7-1.5h2V3.8a21 21 0 0 0-2.6-.2c-2.7 0-4.6 1.7-4.6 4.7V10H8v3h2.5v8z"/></svg></a>
         <a class="share-button share-whatsapp" href="https://wa.me/?text={{ rawurlencode($headline.' '.$shareUrl) }}" target="_blank" rel="noopener noreferrer" aria-label="Share on WhatsApp" title="WhatsApp"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 11.7a8 8 0 0 1-11.8 7L4 20l1.2-4A8 8 0 1 1 20 11.7Z"/><path d="m9 8-1 1c.5 3.5 3 6 6.5 6.5l1-1-2-1.5-1 1c-1.5-.7-2.8-2-3.5-3.5l1-1Z"/></svg></a>

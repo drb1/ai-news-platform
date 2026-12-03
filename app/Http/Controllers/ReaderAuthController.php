@@ -50,6 +50,9 @@ final class ReaderAuthController{
    $identity=$this->driver($provider)->user();$subject=(string)$identity->getId();
    if($subject===''||strlen($subject)>191)throw new \RuntimeException('Missing provider identity');
    $reader=ReaderAccount::firstOrCreate(['provider'=>$provider,'provider_subject'=>$subject],['name'=>mb_substr(trim((string)$identity->getName())?:'Reader',0,150)]);
+   $avatar=method_exists($identity,'getAvatar')?$identity->getAvatar():null;$u=is_string($avatar)&&strlen($avatar)<=2048?parse_url($avatar):false;$host=strtolower($u['host']??'');
+   $allowed=is_array($u)&&($u['scheme']??'')==='https'&&!isset($u['user'])&&!isset($u['pass'])&&!isset($u['port'])&&!isset($u['fragment'])&&($provider==='google'?str_ends_with($host,'.googleusercontent.com'):str_ends_with($host,'.fbcdn.net'));
+   $reader->update(['name'=>mb_substr(trim((string)$identity->getName())?:'Reader',0,150),'avatar_url'=>$allowed?$avatar:null]);
    Auth::guard('reader')->login($reader);$r->session()->regenerate();$r->session()->regenerateToken();
    $target=$this->returnPath($flow['return']);
    return redirect($target.(str_contains($target,'/news/')?'#comments':''))->header('Cache-Control','private, no-store');
