@@ -12,7 +12,7 @@
 <button class="button">{{ \App\Themes\Edition::say('पठाउनुहोस्','Post comment') }}</button>
 <small>{{ \App\Themes\Edition::say('प्रकाशनअघि प्रतिक्रिया समीक्षा गरिन्छ।','Comments are reviewed before publication.') }}</small></form>
 @else
-<a class="button" href="{{ route('reader.login',['return'=>request()->getPathInfo()]) }}">{{ \App\Themes\Edition::say('प्रतिक्रियाका लागि लगइन','Sign in to comment') }}</a>
+<a class="button" data-reader-login href="{{ route('reader.login',['return'=>request()->getPathInfo()]) }}">{{ \App\Themes\Edition::say('प्रतिक्रियाका लागि लगइन','Sign in to comment') }}</a>
 @endif
 @forelse($comments as $comment)
 <article class="comment-entry"><strong>{{ $comment->reader->name }}</strong><small>{{ \App\Themes\Edition::date($comment->created_at) }}</small><p>{{ $comment->body }}</p>
@@ -26,4 +26,7 @@
 @empty
 <p>{{ \App\Themes\Edition::say('अहिलेसम्म प्रतिक्रिया छैन।','No approved comments yet.') }}</p>
 @endforelse
+@guest('reader')
+@include('themes.reader-modal')
+@endguest
 </section>

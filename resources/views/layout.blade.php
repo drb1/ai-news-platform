@@ -29,12 +29,9 @@
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
-<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=2"><link rel="stylesheet" href="/css/reader-community.css?v=2">@include('themes.captcha')
+<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=2"><link rel="stylesheet" href="/css/reader-community.css?v=3">@include('themes.captcha')
 </head>
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
-    @if($demo)
-        <div class="demo-banner">DEMO SITE · Fictional sample stories and AI-generated images</div>
-    @endif
     @if($design->preview())
         <div class="preview-banner">Private design preview · Not published <a href="{{ route('design.index') }}">Back to design</a></div>
     @endif
@@ -110,5 +107,5 @@
     <script src="/js/hero-player.js?v=1" defer></script>
     <script src="/js/shorts-player.js?v=1" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
-<script src="/js/reader-upgrades.js?v=1" defer></script></body>
+<script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script></body>
 </html>

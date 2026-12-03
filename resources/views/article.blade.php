@@ -39,16 +39,18 @@
 <link rel="canonical" href="{{ route($english?'article.en':'article',$article->slug) }}"><link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">@if($translation)<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">@endif
 @endsection
 @section('content')
-<article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>@if($article->is_demo)<div class="notice">Demo article · Fictional sample and AI-generated illustration. Not actual news.</div>@endif
-<div class="article-meta"><span>{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} UK</time></div>
+<article class="article-page">@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
+<div class="article-utility"><div class="article-meta"><span>{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} UK</time></div>
 @include('themes.share')
-@if($article->youtube_id)<div class="video-action"><a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a></div>@endif<div class="article-tools">@if($translation)<a class="button secondary" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif @if($audio)<span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>@endif</div>
+@if($translation)<a class="button secondary edition-article" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
+</div>
+@if($article->youtube_id)<div class="video-action"><a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a></div>@endif<div class="article-tools"> @if($audio)<span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>@endif</div>
 @if($audio)<div class="audio-box"><span class="eyebrow">AI AUDIO • नेपाली</span><audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio><small>AI-generated narration reviewed by the newsroom.</small></div>@endif
 @if($english && !empty($translation->payload['summary_points']))
-<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>Article summary</h2><ul>@foreach($translation->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>{{ $article->is_demo?'Sample content for testing.':'Reviewed by the newsroom.' }}</small></section>
+<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>Article summary</h2><ul>@foreach($translation->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@unless($article->is_demo)<small>Reviewed by the newsroom.</small>@endunless</section>
 @endif
-@if(!$english && $summary)<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>{{ $article->is_demo?'वेबसाइट परीक्षणका लागि नमुना सारांश।':'एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।' }}</small></section>@endif
-@if($english)<p class="disclosure">{{ $article->is_demo?'Fictional English demo edition.':'AI-assisted English translation reviewed by the newsroom.' }}</p>@endif
+@if(!$english && $summary)<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@unless($article->is_demo)<small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small>@endunless</section>@endif
+@if($english && !$article->is_demo)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
 <div class="article-body formatted">
 @foreach(app(\App\Editorial\ArticleBlocks::class)->build($article,$body,$english) as $block)

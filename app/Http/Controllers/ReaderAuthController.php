@@ -6,7 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
 final class ReaderAuthController{
- private function configured(string $provider):bool{
+ public function configured(string $provider):bool{
   if(!in_array($provider,['google','facebook'],true)||!config('services.'.$provider.'.client_id')||!config('services.'.$provider.'.client_secret'))return false;
   $redirect=parse_url((string)config('services.'.$provider.'.redirect'));
   return is_array($redirect)&&strtolower($redirect['host']??'')===strtolower(request()->getHost())&&($redirect['path']??'')==='/reader/auth/'.$provider.'/callback'&&(!app()->environment('production')||($redirect['scheme']??'')==='https');
@@ -18,7 +18,7 @@ final class ReaderAuthController{
   try{$identity=Socialite::driver($provider)->user();$subject=(string)$identity->getId();if($subject===''||strlen($subject)>191)throw new \RuntimeException('Missing provider identity');
    $reader=ReaderAccount::firstOrCreate(['provider'=>$provider,'provider_subject'=>$subject],['name'=>mb_substr(trim((string)$identity->getName())?:'Reader',0,150)]);
    Auth::guard('reader')->login($reader);$r->session()->regenerate();
-   return redirect($this->returnPath($state['return']));
+   return redirect($this->returnPath($state['return']).'#comments');
   }catch(\Throwable){return redirect()->route('reader.login')->withErrors(['login'=>'Social sign-in failed. Please try again.']);}
  }
  public function logout(Request $r){Auth::guard('reader')->logout();$r->session()->regenerate();$r->session()->regenerateToken();return redirect()->route('home');}
