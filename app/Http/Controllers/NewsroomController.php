@@ -6,6 +6,7 @@ class NewsroomController {
  public function index(Request $r){
   $q=Article::query();if(!$this->access()->publisher())$q->where('user_id',$r->user()->id);
   $counts=['all'=>(clone $q)->count()];foreach(['draft','review','scheduled','published','archived'] as $s)$counts[$s]=(clone $q)->where('status',$s)->count();
+  $language=$r->query('language');if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
   $status=(string)$r->query('status','');$search=trim((string)$r->query('q',''));$category=$r->integer('category');
   if(in_array($status,['draft','review','scheduled','published','archived'],true))$q->where('status',$status);
   if($search!=='')$q->where('title','like','%'.$search.'%');
@@ -86,14 +87,14 @@ class NewsroomController {
   $outputs=$article->outputs()->where('source_hash',$d['source'])->get()->keyBy('kind');
   $result=[];
   foreach($jobs as $job){
-   $out=$outputs->get($job->kind);$state=$out?'generated':\App\Editorial\AiGeneration::effectiveStatus($job);
+   $out=$outputs->get($job->kind);$state=\App\Editorial\AiGeneration::effectiveStatus($job);if($out&&!in_array($state,['queued','started','failed'],true))$state='generated';
    $result[]=['id'=>$job->id,'kind'=>$job->kind,'status'=>$state,'approved'=>(bool)$out?->approved_at,'html'=>in_array($state,['queued','started'],true)?null:view('admin.ai-result',['article'=>$article,'job'=>$job,'kind'=>$job->kind,'out'=>$out])->render()];
   }
   return response()->json(['jobs'=>$result])->header('Cache-Control','private, no-store');
  }
- public function generate(Article $article,string $kind){
+ public function generate(Request $r,Article $article,string $kind){
   $this->access()->requirePublisher();
-  try{return back()->with('notice',app(\App\Editorial\AiGeneration::class)->enqueue($article,$kind));}
+  try{return back()->with('notice',app(\App\Editorial\AiGeneration::class)->enqueue($article,$kind,$r->boolean('replace_legacy')));}
   catch(\Illuminate\Validation\ValidationException $e){return back()->withErrors($e->errors());}
   catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){return back()->withErrors(['ai'=>'AI is not available for this licence or billing mode.']);}
   catch(Throwable $e){Log::warning('Could not enqueue AI generation',['article_id'=>$article->id,'exception'=>get_class($e)]);return back()->withErrors(['ai'=>'Unable to queue generation. Check database migration and queue configuration.']);}

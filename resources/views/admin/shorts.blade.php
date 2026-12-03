@@ -5,7 +5,7 @@
 <form method="post" action="{{ route('publisher.shorts.save') }}" class="card form-grid">
 @csrf
 <h2>Create short</h2>
-<label>Headline<input name="title" required maxlength="250" value="{{ old('title') }}"></label>
+<label>Original language<select name="source_language"><option value="ne" @selected(old('source_language','ne')==='ne')>Nepali</option><option value="en" @selected(old('source_language')==='en')>English</option></select></label><label>Headline<input name="title" required maxlength="250" value="{{ old('title') }}"></label>
 <label>Video ID<input name="youtube_id" required maxlength="11" pattern="[A-Za-z0-9_-]{11}" value="{{ old('youtube_id') }}"></label>
 <label>Caption / description<textarea name="body" required rows="4">{{ old('body') }}</textarea></label>
 <label>Shorts category<select name="category_id" required>@foreach($categories as $cat)<option value="{{ $cat->id }}">{{ $cat->name_ne }} / {{ $cat->name_en }}</option>@endforeach</select></label>
