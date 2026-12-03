@@ -10,7 +10,7 @@ class NewsAi {
   $region=$lic->ai_mode==='byok'?$credentials?->speech_region:config('lnn.speech_region');
   if($kind==='embedding')return ['model'=>'text-embedding-3-small','vector'=>app(SemanticNews::class)->embed($article->title."\n".\App\Editorial\ArticleText::plain($article->body,$article->body_format??'plain'),$lic)];
   if($kind==='duplicate')return app(SemanticNews::class)->duplicates($article,$lic);
-  if($kind==='audio')return $this->audio($article,$speech,$region);
+  if($kind==='audio')return $this->audio($article,$speech,$region,$credentials?->speech_voice);
   if(!$openai)throw new RuntimeException('Configure the OpenAI key first.');
   if($kind==='thumbnail')return $this->thumbnail($article,$openai,$usage);
   $language=$article->sourceLanguage()==='en'?'British English':'Nepali';
@@ -54,8 +54,8 @@ class NewsAi {
   if(!Storage::disk('local')->put($path,$bytes))throw new RuntimeException('Could not store generated thumbnail.');
   return ['path'=>$path,'credit'=>'AI-generated illustration','model'=>$model];
  }
- private function audio(Article $article,?string $key,?string $region): array {
-  $voice=config('lnn.speech_voice');
+ private function audio(Article $article,?string $key,?string $region,?string $selectedVoice=null): array {
+  $voice=$selectedVoice??config('lnn.speech_voice');
   if(!$key||!preg_match('/^[a-z0-9]+$/D',(string)$region)||!in_array($voice,['ne-NP-HemkalaNeural','ne-NP-SagarNeural'],true))throw new RuntimeException('Configure Azure Speech first.');
   if(!$article->hasEdition(false))throw new RuntimeException('Approve Nepali translation before generating audio.');
   $text=$article->editionTitle(false)."।
