@@ -16,7 +16,7 @@ final class Narration{
   $en=self::english($kind);
   if(!self::available($a,$en))return false;
   // Existing approved Nepali audio remains compatible until regenerated.
-  return isset($payload['narration_hash'])?hash_equals(self::hash($a,$en),(string)$payload['narration_hash']):$kind==='audio';
+  return isset($payload['narration_hash'])?($payload['language']??null)===($en?'en':'ne')&&hash_equals(self::hash($a,$en),(string)$payload['narration_hash']):$kind==='audio';
  }
  public static function ssml(string $title,string $body,bool $en,string $voice):string{
   $lang=$en?'en':'ne';if(!isset(self::VOICES[$lang][$voice]))throw new \RuntimeException('invalid_narration_voice');
