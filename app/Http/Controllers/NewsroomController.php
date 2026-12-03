@@ -4,7 +4,7 @@ use App\Models\{Article,Category,AiOutput};use App\Services\NewsAi;use Illuminat
 class NewsroomController {
  private function access():\App\Editorial\Access{return app(\App\Editorial\Access::class);}
  public function index(Request $r){
-  $q=Article::query();if(!$this->access()->publisher())$q->where('user_id',$r->user()->id);
+  $q=Article::newsOnly();if(!$this->access()->publisher())$q->where('user_id',$r->user()->id);
   $counts=['all'=>(clone $q)->count()];foreach(['draft','review','scheduled','published','archived'] as $s)$counts[$s]=(clone $q)->where('status',$s)->count();
   $language=$r->query('language');if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
   $status=(string)$r->query('status','');$search=trim((string)$r->query('q',''));$category=$r->integer('category');
@@ -25,7 +25,8 @@ class NewsroomController {
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>0])->delete();
   return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':new')->with('notice','Article saved.');
  }
- public function edit(Article $article){$this->access()->editable($article);return $this->form($article);}
+ public function edit(Article $article){$this->access()->editable($article);if($article->isShortFormat())return redirect()->route('publisher.shorts.edit',$article);return $this->form($article);}
+ public function editShort(Article $article){$this->access()->requirePublisher();abort_unless($article->isShortFormat(),404);return $this->form($article);}
  public function update(Request $r,Article $article){
   $this->access()->editable($article);$data=$this->validated($r);
   $uploaded=[];
@@ -39,7 +40,7 @@ class NewsroomController {
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>$article->id])->delete();
-  return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':'.$article->id)->with('notice','Article saved. AI outputs for older text are hidden.');
+  return redirect()->route($article->isShortFormat()?'publisher.shorts.edit':'admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':'.$article->id)->with('notice','Article saved. AI outputs for older text are hidden.');
  }
  private function validated(Request $r):array{
   $can=$this->access()->publisher();$statuses=$can?'draft,review,scheduled,published,archived':'draft,review';
