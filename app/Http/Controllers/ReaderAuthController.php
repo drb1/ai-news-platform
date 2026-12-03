@@ -13,7 +13,7 @@ final class ReaderAuthController{
   if(($secrets[$provider.'_enabled']??true)!==true||!config('services.'.$provider.'.client_id')||!config('services.'.$provider.'.client_secret'))return false;
   $redirect=(string)config('services.'.$provider.'.redirect');
   $u=parse_url($redirect);
-  return is_array($u)&&strtolower($u['host']??'')===strtolower(request()->getHost())&&($u['path']??'')==='/reader/auth/'.$provider.'/callback'&&in_array($u['scheme']??'',['http','https'],true)&&!isset($u['user'],$u['pass'])&&!isset($u['user'])&&!isset($u['pass'])&&!isset($u['query'])&&!isset($u['fragment'])&&(!app()->environment('production')||(($u['scheme']??'')==='https'&&!isset($u['port'])));
+  return is_array($u)&&strtolower($u['host']??'')===strtolower(request()->getHost())&&($u['path']??'')==='/reader/auth/'.$provider.'/callback'&&in_array($u['scheme']??'',['http','https'],true)&&!isset($u['user'])&&!isset($u['pass'])&&!isset($u['query'])&&!isset($u['fragment'])&&(!app()->environment('production')||(($u['scheme']??'')==='https'&&!isset($u['port'])));
  }
  private function driver(string $provider){
   // A new instance for every request prevents a cached Socialite driver retaining
@@ -34,7 +34,7 @@ final class ReaderAuthController{
    $state=$r->session()->get('state');
    if(!is_string($state)||$state==='')throw new \RuntimeException('Missing OAuth state.');
    $r->session()->put('reader.oauth',['site'=>app(CurrentSite::class)->id(),'provider'=>$provider,'return'=>$this->returnPath($r->input('return')),'expires'=>now()->addMinutes(10)->timestamp,'configuration'=>$this->fingerprint($provider),'state_hash'=>hash('sha256',$state)]);
-   return $response->header('Cache-Control','private, no-store');
+   $response->headers->set('Cache-Control','private, no-store');return $response;
   }catch(\Throwable $e){$r->session()->forget(['reader.oauth','state','code_verifier']);return $this->failure($r,$provider,$e);}
  }
  public function callback(Request $r,string $provider){
