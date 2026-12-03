@@ -38,7 +38,7 @@ class PublisherEnhancementsTest extends TestCase {
  }
  public function test_azure_connection_uses_saved_publisher_key_and_voice():void{
   [$site,$owner,$contributor]=$this->publisher();$url='http://'.$site->domain.'/newsroom/billing/speech/test';
-  Http::fake(['https://uksouth.tts.speech.microsoft.com/cognitiveservices/voices/list'=>Http::response([['ShortName'=>'ne-NP-SagarNeural']],200)]);
+  Http::fake(['https://uksouth.tts.speech.microsoft.com/cognitiveservices/voices/list'=>Http::response([['ShortName'=>'ne-NP-SagarNeural'],['ShortName'=>'en-GB-SoniaNeural']],200)]);
   $this->actingAs($contributor)->post($url)->assertForbidden();Http::assertNothingSent();
   $this->actingAs($owner)->post($url)->assertRedirect()->assertSessionHasNoErrors();
   Http::assertSent(fn($request)=>$request->hasHeader('Ocp-Apim-Subscription-Key','test-speech-key'));
