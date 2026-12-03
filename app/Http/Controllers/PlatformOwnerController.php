@@ -5,6 +5,8 @@ use App\Models\{Organisation,User};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 
 final class PlatformOwnerController {
  public function create(Request $r,Organisation $organisation,int $website,OwnerAccounts $accounts){
@@ -21,6 +23,32 @@ final class PlatformOwnerController {
   $notice='Owner created.';
   if($owner->password_setup_pending){$sent=$accounts->sendSetup($site,$owner);$notice.=$sent?' Setup email sent.':' Setup email pending: activate the website and configure SMTP, then resend.';}
   return back()->with('notice',$notice);
+ }
+ public function editProfile(Request $r,Organisation $organisation,int $website,int $owner,OwnerAccounts $accounts){
+  $site=$organisation->websites()->findOrFail($website);
+  $member=$site->members()->wherePivot('role','owner')->where('users.id',$owner)->firstOrFail();
+  $r->merge(['owner_email'=>mb_strtolower(trim((string)$r->input('owner_email')))]);
+  $d=$r->validate(['owner_name'=>'required|string|max:255','owner_email'=>['required','email','max:254',Rule::unique('users','email')->ignore($member->id)]]);
+  [$user,$changed]=DB::transaction(function()use($organisation,$website,$owner,$d,$accounts){
+   $site=$organisation->websites()->lockForUpdate()->findOrFail($website);
+   $member=$site->members()->wherePivot('role','owner')->where('users.id',$owner)->firstOrFail();
+   $user=User::lockForUpdate()->findOrFail($member->id);
+   abort_if($user->role==='platform_admin',403);
+   if(DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('website_members.user_id',$user->id)->where('websites.organisation_id','!=',$organisation->id)->exists())throw ValidationException::withMessages(['owner_email'=>'This identity is shared with another publisher; account details cannot be changed here.']);
+   $changed=$user->email!==$d['owner_email'];
+   if($changed){
+    // Invalidate old-email tokens before changing the identity. Do not allow the previous mailbox/password to retain access.
+    $accounts->revoke($user);
+    $user->forceFill(['email'=>$d['owner_email'],'password'=>Str::random(64),'password_setup_pending'=>true,'must_change_password'=>false,'email_verified_at'=>null]);
+   }
+   $user->name=$d['owner_name'];$user->save();
+   $accounts->audit($changed?'owner.email_changed':'owner.name_changed',$site,$user);
+   return [$user,$changed];
+  });
+  if(!$changed)return back()->with('notice','Owner information saved.');
+  $sent=$accounts->sendSetup($site,$user);
+  $accounts->audit($sent?'owner.setup_email_sent':'owner.setup_email_unavailable',$site,$user);
+  return back()->with('notice',$sent?'Owner email changed. Old sessions revoked and setup email sent to the new address.':'Owner email changed. Old sessions revoked; use Send setup email or Set temporary password to restore access.');
  }
  public function manage(Request $r,Organisation $organisation,int $website,int $owner,OwnerAccounts $accounts){
   $d=$r->validate(['action'=>'required|in:password,email,revoke,suspend,restore','password'=>'nullable|required_if:action,password|prohibited_unless:action,password|string|min:16|max:72|confirmed']);
