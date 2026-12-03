@@ -1,11 +1,12 @@
 @php
     $isShort=!empty($short);
+    $storyTitle=$isShort && !$item->hasEdition(\App\Themes\Edition::english())?$item->title:\App\Themes\Edition::title($item);
     $shortId=$isShort && is_string($item->youtube_id) && preg_match('/^[A-Za-z0-9_-]{11}$/D',$item->youtube_id)?$item->youtube_id:null;
 @endphp
-<article class="story {{ !empty($lead)?'lead':'' }} {{ !empty($programme)?'programme-card':'' }} {{ $isShort?'short-card':'' }} {{ !empty($listing)?'listing-card':'' }}" data-reveal>
+<article @if($isShort) id="short-{{ $item->id }}" @endif class="story {{ !empty($lead)?'lead':'' }} {{ !empty($programme)?'programme-card':'' }} {{ $isShort?'short-card':'' }} {{ !empty($listing)?'listing-card':'' }}" data-reveal>
     @if($isShort)
         <div class="short-media" data-short-media>
-            <button type="button" class="story-image short-trigger" data-short-id="{{ $shortId??'' }}" aria-label="Play {{ \App\Themes\Edition::title($item) }}">
+            <button type="button" class="story-image short-trigger" data-short-id="{{ $shortId??'' }}" aria-label="Play {{ $storyTitle }}">
                 @if($item->image_path)
                     <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
                 @else
@@ -21,7 +22,7 @@
             @endif
         </div>
     @else
-        <a class="story-image" href="{{ \App\Themes\Edition::route('article',$item->slug) }}" aria-label="{{ \App\Themes\Edition::title($item) }}">
+        <a class="story-image" href="{{ \App\Themes\Edition::route('article',$item->slug) }}" aria-label="{{ $storyTitle }}">
             @if($item->image_path)
                 <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
             @else
@@ -36,9 +37,9 @@
         <span class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@if($item->image_credit==='AI-generated illustration') <span class="story-meta">{{ \App\Themes\Edition::say('एआईद्वारा सिर्जित चित्र','AI illustration') }}</span>@endif
         <h2>
             @if($isShort)
-                <button type="button" class="short-title-trigger">{{ \App\Themes\Edition::title($item) }}</button>
+                <button type="button" class="short-title-trigger">{{ $storyTitle }}</button>
             @else
-                <a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::title($item) }}</a>
+                <a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ $storyTitle }}</a>
             @endif
         </h2>
         @if(!empty($excerpt))
