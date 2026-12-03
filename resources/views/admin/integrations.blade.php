@@ -6,7 +6,7 @@
 <h2>Public social profiles</h2>
 @foreach($social as $name)<label>{{ ucfirst($name) }} URL<input type="url" name="social_{{ $name }}" value="{{ $site->social_links[$name]??'' }}" placeholder="https://"></label>@endforeach
 <h2>Reader authentication</h2>
-<p class="muted">Each website uses its own OAuth app credentials. Keys are encrypted and never displayed. Blank fields retain saved values. Register the exact callback with the provider; changing app IDs may affect existing reader identities.</p>
+<p class="muted">Each website uses its own OAuth app credentials. Keys are encrypted and never displayed. Blank fields retain saved values. Register the exact callback with the provider; client IDs with existing reader accounts cannot be replaced through this screen. Rotate secrets or disable the provider instead.</p>
 @foreach(['google','facebook'] as $provider)
 @php($ready=app(\App\Http\Controllers\ReaderAuthController::class)->configured($provider))
 <section class="card">
@@ -20,7 +20,7 @@
 <label class="checkbox"><input type="checkbox" name="clear_{{ $key }}" value="1"> Clear saved value</label>
 @endforeach
 <label>Authorized callback URL<input type="url" name="{{ $provider }}_callback" value="{{ $site->integration_secrets[$provider.'_callback']??route('reader.callback',$provider) }}" maxlength="1024"></label>
-<p class="muted">Register this exact HTTPS callback in production. Clearing it restores the current website's default callback.</p>
+<p class="muted">Configure consent and public access in the provider console. Publish accurate <a href="{{ route('publisher.profile') }}">privacy and terms pages</a> before public launch. Register this exact HTTPS callback in production. Clearing it restores the current website's default callback.</p>
 </section>
 @endforeach
 <h2>Spam protection (reCAPTCHA)</h2>
