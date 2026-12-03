@@ -7,4 +7,4 @@
 <button type="submit" class="reader-provider" @disabled(!app(\App\Http\Controllers\ReaderAuthController::class)->configured($provider))><span class="provider-symbol">{{ $provider==='google'?'G':'f' }}</span> {{ \App\Themes\Edition::say('लगइन गर्नुहोस्:','Continue with') }} {{ ucfirst($provider) }}</button>
 </form>
 @empty<p>{{ \App\Themes\Edition::say('लगइन अहिले उपलब्ध छैन।','Reader sign-in is currently unavailable.') }}</p>@endforelse
-</dialog>
+<p><a href="{{ \App\Themes\Edition::route('privacy') }}">{{ \App\Themes\Edition::say('गोपनीयता','Privacy policy') }}</a> · <a href="{{ \App\Themes\Edition::route('terms') }}">{{ \App\Themes\Edition::say('प्रयोगका सर्तहरू','Terms of use') }}</a></p></dialog>
