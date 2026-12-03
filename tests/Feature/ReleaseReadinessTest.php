@@ -10,12 +10,13 @@ use Tests\TestCase;
 final class ReleaseReadinessTest extends TestCase{
  use RefreshDatabase;
  public function test_authenticator_enrollment_is_required_and_codes_cannot_be_replayed():void{
-  config(['lnn.platform_mfa_required'=>true]);$this->seed();
+  config(['lnn.platform_mfa_required'=>true,'reader.captcha_enabled'=>true,'reader.captcha_site_key'=>'test-site','reader.captcha_secret'=>'test-secret']);$this->seed();
+  \Illuminate\Support\Facades\Http::fake(['https://www.google.com/recaptcha/api/siteverify'=>\Illuminate\Support\Facades\Http::response(['success'=>true,'action'=>'form_submit','hostname'=>'localhost','score'=>0.9])]);
   $u=User::create(['name'=>'Operator','email'=>'release-mfa@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
   $base='http://localhost/platform-admin';
-  $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456'])->assertRedirect($base.'/mfa');
+  $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456','_recaptcha'=>'test-token'])->assertRedirect($base.'/mfa');
   $this->get($base)->assertRedirect($base.'/mfa');
-  $this->get($base.'/mfa')->assertOk()->assertSee('Setup key:');
+  $this->get($base.'/mfa')->assertOk()->assertSee('Setup key:')->assertDontSee('recaptcha-site-key',false)->assertDontSee('form-captcha.js',false);
   $secret=Crypt::decryptString(session('platform.enrollment'));
   $code=PlatformTotp::code($secret,intdiv(now()->timestamp,30));
   $this->post($base.'/mfa',['password'=>'test-password-123456','code'=>$code])->assertRedirect($base);
@@ -26,6 +27,7 @@ final class ReleaseReadinessTest extends TestCase{
   $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456'])->assertRedirect($base.'/mfa');
   $this->post($base.'/mfa',['password'=>'test-password-123456','code'=>$code])->assertSessionHasErrors('code');
   $this->get($base)->assertRedirect($base.'/mfa');
+  \Illuminate\Support\Facades\Http::assertSentCount(2);
  }
  public function test_totp_matches_rfc_vector():void{
   $this->assertSame('287082',PlatformTotp::code('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',1));
