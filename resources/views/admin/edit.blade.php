@@ -6,7 +6,7 @@
 <label>Original article language<select name="source_language"><option value="ne" @selected(old('source_language',$article->sourceLanguage())==='ne')>Nepali</option><option value="en" @selected(old('source_language',$article->sourceLanguage())==='en')>English</option></select></label><label>Headline<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field"><div id="draft-recovery" class="notice" hidden><span id="draft-recovery-status"></span> <button type="button" id="restore-draft">Restore draft</button> <button type="button" id="discard-draft">Discard</button></div><small id="draft-save-status" class="muted" role="status"></small>
  <label for="visual-body">News content</label>
  <div id="visual-toolbar" class="visual-toolbar" hidden>
-  <select aria-label="Paragraph style" data-command="formatBlock"><option value="p">Paragraph</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="blockquote">Quote</option></select>
+  <select aria-label="Paragraph style" data-command="formatBlock"><option value="p">Paragraph</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option><option value="h4">Heading 4</option><option value="blockquote">Quote</option></select>
   <button type="button" data-command="bold" aria-label="Bold"><b>B</b></button>
   <button type="button" data-command="italic" aria-label="Italic"><i>I</i></button>
   <button type="button" data-command="underline" aria-label="Underline"><u>U</u></button>

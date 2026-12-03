@@ -1,0 +1,5 @@
+<dialog id="news-gallery" class="news-gallery" aria-label="{{ $english?'Article image gallery':'समाचार तस्बिरहरू' }}">
+ <div class="gallery-bar"><span id="gallery-counter" aria-live="polite"></span><button type="button" data-gallery-close aria-label="Close gallery">×</button></div>
+ <div class="gallery-stage"><button type="button" data-gallery-prev aria-label="Previous image">‹</button><figure><img id="gallery-full" alt=""><figcaption id="gallery-caption"></figcaption></figure><button type="button" data-gallery-next aria-label="Next image">›</button></div>
+ <div class="gallery-bar"><a id="gallery-download" download="news-photo.webp">{{ $english?'Download image':'तस्बिर डाउनलोड' }}</a><button type="button" data-gallery-fullscreen>{{ $english?'Full screen':'पूर्ण स्क्रिन' }}</button></div>
+</dialog>

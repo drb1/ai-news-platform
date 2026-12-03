@@ -3,12 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild resources/js/news-editor.js --bundle --minify --outfile=public/build/news-editor.js"
+    "build": "esbuild resources/js/news-editor.js --bundle --minify --outfile=public/build/news-editor.js && esbuild resources/css/typography.css --bundle --minify --loader:.woff2=file --loader:.woff=file --asset-names=fonts/[name]-[hash] --outfile=public/build/typography.css"
   },
   "dependencies": {
     "@tiptap/core": "3.31.3",
     "@tiptap/pm": "3.31.3",
-    "@tiptap/starter-kit": "3.31.3"
+    "@tiptap/starter-kit": "3.31.3",
+    "@fontsource/noto-sans": "5.3.0",
+    "@fontsource/noto-sans-devanagari": "5.3.0"
   },
   "devDependencies": {
     "esbuild": "0.25.12"
