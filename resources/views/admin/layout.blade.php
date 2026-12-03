@@ -9,8 +9,9 @@
         <link rel="icon" href="{{ asset('images/lnn-round-logo.webp') }}" type="image/webp">
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
-    <link rel="stylesheet" href="/css/themes.css">
+    <link rel="stylesheet" href="/css/themes.css?v=2">
 @include('themes.captcha')
+@include('themes.session-activity')
 </head>
 <body class="admin-body{{ app(\App\Tenancy\CurrentSite::class)->get()->organisation->slug==='london-nepal-news'?' founder-admin':'' }}">
     @php

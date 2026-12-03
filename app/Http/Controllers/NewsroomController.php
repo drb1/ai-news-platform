@@ -18,33 +18,56 @@ class NewsroomController {
  public function create(){return $this->form(new Article);}
  public function store(Request $r){
   $data=$this->validated($r);$data['user_id']=$r->user()->id;$data['slug']=substr(Str::slug($data['title'])?:'news',0,150).'-'.strtolower(Str::random(10));$data['revision']=1;
-  $article=DB::transaction(function()use($data,$r){$a=Article::create($this->assignCategory($data));app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});
+  $uploaded=[];
+  try{$article=DB::transaction(function()use($data,$r,&$uploaded){$a=Article::create($this->assignCategory($this->storeImages($data,$r,$uploaded)));app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});}
+  catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
   return redirect()->route('admin.edit',$article)->with('notice','Article saved.');
  }
  public function edit(Article $article){$this->access()->editable($article);return $this->form($article);}
  public function update(Request $r,Article $article){
   $this->access()->editable($article);$data=$this->validated($r);
-  DB::transaction(function()use($data,$article,$r){
+  $uploaded=[];
+  try{DB::transaction(function()use($data,$article,$r,&$uploaded){
    $current=Article::lockForUpdate()->findOrFail($article->id);$this->access()->editable($current);
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
    $old=$current->status;if($data['status']==='published'&&$old==='published'&&$current->published_at)$data['published_at']=$current->published_at;
-   $data['revision']=$current->revision+1;$current->update($this->assignCategory($data));
+   $data['revision']=$current->revision+1;$current->update($this->assignCategory($this->storeImages($data,$r,$uploaded)));
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
-  });
+  });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
   return redirect()->route('admin.edit',$article)->with('notice','Article saved. AI outputs for older text are hidden.');
  }
  private function validated(Request $r):array{
   $can=$this->access()->publisher();$statuses=$can?'draft,review,scheduled,published,archived':'draft,review';
-  $d=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','body_format'=>'nullable|in:plain,markdown,html','author_name'=>'nullable|string|max:150','new_category_name'=>'nullable|string|max:150','new_category_english'=>'nullable|required_with:new_category_name|string|max:150','category_id'=>['nullable','required_without:new_category_name',\Illuminate\Validation\Rule::exists('categories','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'status'=>'required|in:'.$statuses,'scheduled_at'=>'exclude_unless:status,scheduled|required|date|after:now','seo_description'=>'nullable|string|max:320','youtube_id'=>'nullable|regex:/^[A-Za-z0-9_-]{11}$/D','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','media_asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'image_credit'=>'nullable|string|max:255','featured'=>'nullable|boolean','inline_media'=>'nullable|array|max:4','inline_media.*.asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'inline_media.*.after'=>'required_with:inline_media.*.asset_id|nullable|integer|min:1|max:100','inline_media.*.caption'=>'nullable|string|max:255','inline_media.*.caption_en'=>'nullable|string|max:255']);
-  if($can && $r->has('inline_media'))$d['inline_media']=array_values(array_filter($d['inline_media']??[],fn($m)=>!empty($m['asset_id'])));else unset($d['inline_media']);
+  $d=$r->validate(['title'=>'required|string|max:250','body'=>'required|string|max:20000','body_format'=>'nullable|in:plain,markdown,html','author_name'=>'nullable|string|max:150','new_category_name'=>'nullable|string|max:150','new_category_english'=>'nullable|required_with:new_category_name|string|max:150','category_id'=>['nullable','required_without:new_category_name',\Illuminate\Validation\Rule::exists('categories','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'status'=>'required|in:'.$statuses,'scheduled_at'=>'exclude_unless:status,scheduled|required|date|after:now','seo_description'=>'nullable|string|max:320','youtube_id'=>'nullable|regex:/^[A-Za-z0-9_-]{11}$/D','image'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','media_asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'image_credit'=>'nullable|string|max:255','featured'=>'nullable|boolean','inline_media'=>'nullable|array:0,1,2,3|max:4','inline_media.*'=>'array:asset_id,file,after,caption,caption_en,credit,alt_text','inline_media.*.file'=>'nullable|image|mimes:jpg,jpeg,png,webp|max:5120','inline_media.*.credit'=>'nullable|string|max:255','inline_media.*.alt_text'=>'nullable|string|max:255','inline_media.*.asset_id'=>['nullable',\Illuminate\Validation\Rule::exists('media_assets','id')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())],'inline_media.*.after'=>'required_with:inline_media.*.asset_id,inline_media.*.file|nullable|integer|min:1|max:100','inline_media.*.caption'=>'nullable|string|max:255','inline_media.*.caption_en'=>'nullable|string|max:255']);
+  if(!$can){abort_if(!empty($d['inline_media']),403);unset($d['inline_media']);}
   $d['body_format']=$d['body_format']??'plain';
   if(!$can){abort_if(!empty($d['new_category_name']),403);unset($d['author_name']);}
   if($d['body_format']==='html'){$d['body']=\App\Editorial\ArticleText::sanitize($d['body']);if(trim(\App\Editorial\ArticleText::plain($d['body'],'html'))==='')throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Article body is required.']);}if($can)$d['featured']=$r->boolean('featured');else unset($d['featured'],$d['image_credit']);$d['published_at']=$d['status']==='published'?now():null;$d['scheduled_at']=$d['status']==='scheduled'?$d['scheduled_at']:null;
   if(!$can&&(!empty($d['media_asset_id'])||$r->hasFile('image')))abort(403);
   if(!empty($d['media_asset_id'])){$asset=\App\Models\MediaAsset::findOrFail($d['media_asset_id']);$d['image_path']=$asset->path;if(empty($d['image_credit']))$d['image_credit']=$asset->credit;}
   unset($d['image'],$d['media_asset_id']);
-  if($r->hasFile('image')){$path=$r->file('image')->store('sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/articles','local');abort_unless($path,500,'Upload failed.');$d['image_path']=$path;}
   return $d;
+ }
+ private function storeImages(array $data,Request $r,array &$uploaded):array{
+  $site=app(\App\Tenancy\CurrentSite::class)->id();
+  if($r->hasFile('image')){
+   $path=$r->file('image')->store('sites/'.$site.'/articles','local');abort_unless($path,500,'Upload failed.');$uploaded[]=$path;$data['image_path']=$path;
+  }
+  if(array_key_exists('inline_media',$data)){
+   $media=[];
+   foreach($data['inline_media']??[] as $row){
+    $assetId=$row['asset_id']??null;
+    if(!empty($row['file'])){
+     $file=$row['file'];$path=$file->store('sites/'.$site.'/library','local');abort_unless($path,500,'Inline image upload failed.');$uploaded[]=$path;
+     $asset=\App\Models\MediaAsset::create(['user_id'=>$r->user()->id,'path'=>$path,'name'=>mb_substr(pathinfo($file->getClientOriginalName(),PATHINFO_FILENAME)?:'Article image',0,200),'credit'=>$row['credit']??null,'alt_text'=>$row['alt_text']??null]);
+     $assetId=$asset->id;
+    }
+    if(!$assetId)continue;
+    $media[]=['asset_id'=>(int)$assetId,'after'=>(int)$row['after'],'caption'=>$row['caption']??null,'caption_en'=>$row['caption_en']??null];
+   }
+   $data['inline_media']=$media;
+  }
+  return $data;
  }
  private function assignCategory(array $data):array{
   if(!empty($data['new_category_name'])){

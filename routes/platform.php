@@ -6,6 +6,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::get('/login',[PlatformAuthController::class,'form'])->name('login');
  Route::post('/login',[PlatformAuthController::class,'login'])->middleware('throttle:5,1')->name('authenticate');
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
+  Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
   Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
   Route::get('/',[PlatformController::class,'index'])->name('index');
   Route::get('/organisations',[PlatformController::class,'organisations'])->name('organisations');

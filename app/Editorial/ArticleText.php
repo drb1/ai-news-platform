@@ -7,6 +7,10 @@ class ArticleText {
   if($format==='html')return self::sanitize($body);
   return self::sanitize(Str::markdown($body,['html_input'=>'strip','allow_unsafe_links'=>false,'max_nesting_level'=>12]));
  }
+ public static function editorHtml(string $body,string $format):string{
+  if($format!=='plain')return self::html($body,$format);
+  return implode('',array_map(fn($p)=>'<p>'.nl2br(e($p),false).'</p>',preg_split('/\R\s*\R/u',trim($body),-1,PREG_SPLIT_NO_EMPTY)));
+ }
  public static function sanitize(string $body):string{
   $doc=new \DOMDocument('1.0','UTF-8');
   $doc->loadHTML('<?xml encoding="UTF-8"><!doctype html><html><body>'.$body.'</body></html>',LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
