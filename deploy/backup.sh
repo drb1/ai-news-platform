@@ -1,0 +1,57 @@
+#!/bin/bash
+# Run on the Docker host, not in the application container.
+set -Eeuo pipefail
+umask 077
+: "${APP_CONTAINER:?Set APP_CONTAINER}"
+: "${DB_CONTAINER:?Set DB_CONTAINER}"
+: "${BACKUP_DIR:?Set BACKUP_DIR (dedicated private directory)}"
+: "${AGE_RECIPIENT:?Set public age encryption recipient}"
+for cmd in docker age flock tar sha256sum; do command -v "$cmd" >/dev/null; done
+mkdir -p "$BACKUP_DIR"
+exec 9>"$BACKUP_DIR/.backup.lock"
+flock -n 9 || { echo 'Backup already running' >&2; exit 1; }
+work=$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+archive="$BACKUP_DIR/news-$stamp.tar.age"
+maintenance=0
+paused=0
+cleanup(){
+ status=$?
+ if [ "$paused" = 1 ]; then docker exec "$APP_CONTAINER" supervisorctl start web news-ai scheduler >&2 || status=1; fi
+ if [ "$maintenance" = 1 ]; then docker exec -u www-data "$APP_CONTAINER" php artisan up >&2 || status=1; fi
+ rm -rf -- "$work"
+ rm -f -- "$archive.partial"
+ exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+# Refuse to take ownership of a manually paused site or a non-running process.
+docker exec "$APP_CONTAINER" test ! -f /var/www/html/storage/framework/down
+docker exec "$APP_CONTAINER" supervisorctl status | awk '$1 ~ /^(web|news-ai|scheduler)$/ && $2=="RUNNING"{n++} END{exit n!=3}'
+db=$(docker exec -u www-data "$APP_CONTAINER" php -r 'require "/var/www/html/vendor/autoload.php";$a=require "/var/www/html/bootstrap/app.php";$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();if(config("database.default")!=="pgsql")exit(1);echo config("database.connections.pgsql.database");')
+[[ "$db" =~ ^[A-Za-z0-9_-]+$ ]] || exit 1
+# Check the DB container actually belongs to this installation using its network DNS.
+app_host=$(docker exec -u www-data "$APP_CONTAINER" php -r 'require "/var/www/html/vendor/autoload.php";$a=require "/var/www/html/bootstrap/app.php";$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();echo config("database.connections.pgsql.host");')
+db_ip=$(docker exec "$APP_CONTAINER" getent ahostsv4 "$app_host" | awk 'NR==1{print $1}')
+docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$DB_CONTAINER" | grep -Fxq "$db_ip"
+docker exec "$DB_CONTAINER" sh -ec 'test "$POSTGRES_DB" = "$1"' sh "$db"
+# Maintenance is intentional: stop all writers before capturing DB and media.
+docker exec -u www-data "$APP_CONTAINER" php artisan down --retry=60
+maintenance=1
+paused=1
+docker exec "$APP_CONTAINER" supervisorctl stop web news-ai scheduler
+docker exec "$DB_CONTAINER" sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$1" -Fc --no-owner --no-acl' sh "$db" >"$work/database.dump"
+docker exec "$APP_CONTAINER" tar -C /var/www/html/storage/app -cf - private public >"$work/media.tar"
+# APP_KEY is needed to decrypt credentials and MFA secrets. Capture it only inside encrypted bundle.
+docker exec -u www-data "$APP_CONTAINER" php -r 'require "/var/www/html/vendor/autoload.php";$a=require "/var/www/html/bootstrap/app.php";$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();echo config("app.key");' >"$work/app-key"
+test -s "$work/app-key"
+docker exec "$DB_CONTAINER" sh -ec 'pg_restore --list' <"$work/database.dump" >"$work/database.list"
+test -s "$work/database.list"
+docker inspect --format '{{.Config.Image}}' "$DB_CONTAINER" >"$work/postgres-image"
+printf '%s\n' "$stamp" >"$work/created-at"
+(cd "$work"; sha256sum database.dump media.tar app-key database.list postgres-image created-at >SHA256SUMS)
+tar -C "$work" -cf - database.dump media.tar app-key database.list postgres-image created-at SHA256SUMS | age -r "$AGE_RECIPIENT" -o "$archive.partial"
+test -s "$archive.partial"
+mv "$archive.partial" "$archive"
+echo "Encrypted backup created: $archive"
+# No automatic deletion. Retention and offsite replication are operator-controlled.
