@@ -4,6 +4,8 @@ return [
  'ai_daily_token_limit'=>env('AI_DAILY_TOKEN_LIMIT',250000),
  'ai_max_output_tokens'=>env('AI_MAX_OUTPUT_TOKENS',12000),
  'demo_ai_enabled'=>env('DEMO_AI_ENABLED',true),
+ 'trusted_proxies'=>array_values(array_filter(array_map('trim',explode(',',(string)env('TRUSTED_PROXIES',''))))),
+ 'force_https'=>env('FORCE_HTTPS',null),
  'platform_name'=>env('PLATFORM_NAME','AI News Platform'),
  'public_host'=>env('PLATFORM_PUBLIC_HOST',''),
  'publisher_base_domain'=>env('PUBLISHER_BASE_DOMAIN',''),
