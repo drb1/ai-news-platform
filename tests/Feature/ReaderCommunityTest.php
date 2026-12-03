@@ -39,7 +39,7 @@ class ReaderCommunityTest extends TestCase{
 
  public function test_clean_screening_publishes_flagged_comments_stay_pending_and_reactions_toggle():void{
   [$site,$article,$reader]=$this->fixtures();config(['lnn.openai_key'=>'test-key','mail.default'=>'smtp']);
-  \Illuminate\Support\Facades\Mail::fake();
+  \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once()->withArgs(fn($body,$callback)=>str_contains($body,'/newsroom/comments?status=pending')&&is_callable($callback));
   $owner=User::create(['name'=>'Owner','email'=>'moderator@example.test','password'=>'test-password-123456']);
   $site->members()->attach($owner->id,['role'=>'owner']);
   $root='http://'.$site->domain.'/news/'.$article->id.'/comments';
@@ -51,9 +51,14 @@ class ReaderCommunityTest extends TestCase{
   $this->postJson($url,['reaction'=>'like'])->assertOk()->assertJson(['likes'=>1,'dislikes'=>0]);
   $this->postJson($url,['reaction'=>'dislike'])->assertOk()->assertJson(['likes'=>0,'dislikes'=>1]);
   $this->postJson($url,['reaction'=>'dislike'])->assertOk()->assertJson(['likes'=>0,'dislikes'=>0]);
-  $this->post($root,['body'=>'https://example.test','parent_id'=>$clean->id])->assertRedirect()->assertSessionHas('reader_notice');
-  $reply=app(CurrentSite::class)->run($site,fn()=>ReaderComment::where('parent_id',$clean->id)->firstOrFail());
+  $this->post($root,['body'=>'A useful reply','parent_id'=>$clean->id])->assertRedirect()->assertSessionMissing('reader_notice');
+  $this->assertDatabaseHas('reader_comments',['parent_id'=>$clean->id,'body'=>'A useful reply','status'=>'approved']);
+  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>true,'categories'=>['harassment'=>true]]]])]);
+  $this->post($root,['body'=>'Flagged test fixture','parent_id'=>$clean->id])->assertRedirect()->assertSessionHas('reader_notice');
+  $reply=app(CurrentSite::class)->run($site,fn()=>ReaderComment::where('parent_id',$clean->id)->where('body','Flagged test fixture')->firstOrFail());
   $this->assertDatabaseHas('reader_comments',['id'=>$reply->id,'status'=>'pending']);
+  $this->assertNotNull($reply->review_notified_at);
+  $this->get('http://'.$site->domain.'/news/'.$article->slug)->assertSee('A useful reply')->assertDontSee('Flagged test fixture');
   $this->postJson($root.'/'.$reply->id.'/reaction',['reaction'=>'like'])->assertNotFound();
  }
  public function test_demo_count_stops_after_twenty_four_hours():void{
