@@ -44,7 +44,10 @@
 @include('themes.share')
 @if($article->youtube_id)<div class="video-action"><a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a></div>@endif<div class="article-tools">@if($translation)<a class="button secondary" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif @if($audio)<span class="audio-label">{{ $english?'Listen in Nepali':'समाचार सुन्नुहोस्' }}</span>@endif</div>
 @if($audio)<div class="audio-box"><span class="eyebrow">AI AUDIO • नेपाली</span><audio controls preload="none" src="{{ route('article.audio',$article->slug) }}">Audio is not supported by your browser.</audio><small>AI-generated narration reviewed by the newsroom.</small></div>@endif
-@if(!$english && $summary)<section class="summary"><span class="eyebrow">AI SUMMARY</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
+@if($english && !empty($translation->payload['summary_points']))
+<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>Article summary</h2><ul>@foreach($translation->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>{{ $article->is_demo?'Sample content for testing.':'Reviewed by the newsroom.' }}</small></section>
+@endif
+@if(!$english && $summary)<section class="summary"><span class="eyebrow">{{ $article->is_demo?'DEMO SUMMARY':'AI SUMMARY' }}</span><h2>समाचार सारांश</h2><ul>@foreach($summary->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul><small>एआईद्वारा तयार गरिएको तथा सम्पादकीय समीक्षा गरिएको सारांश।</small></section>@endif
 @if($english)<p class="disclosure">AI-assisted English translation reviewed by the newsroom.</p>@endif
 @if($article->image_path)<figure><img class="article-image" src="{{ route('article.image',$article->slug) }}" alt="">@if($article->image_credit)<figcaption>Photo: {{ $article->image_credit }}</figcaption>@endif</figure>@endif
 <div class="article-body formatted">
@@ -59,5 +62,6 @@
 @endforeach
 </div> @include('advertisement',['placement'=>'article_bottom'])
 </article>
+@include('themes.comments')
 @include('themes.related')
 @endsection

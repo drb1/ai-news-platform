@@ -34,6 +34,7 @@
                     <a href="{{ route('editorial.categories') }}">Categories</a>
                     <a href="{{ route('editorial.media') }}">Media</a>
                     <a href="{{ route('publisher.shorts') }}">Shorts</a>
+                    <a href="{{ route('reader.moderate') }}">Comments</a>
                 @endif
 
                 @if($role === 'owner')

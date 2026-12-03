@@ -54,3 +54,11 @@ Route::get('/reader/login',[\App\Http\Controllers\ReaderAuthController::class,'f
 Route::post('/reader/auth/{provider}',[\App\Http\Controllers\ReaderAuthController::class,'start'])->whereIn('provider',['google','facebook'])->middleware('throttle:5,1')->name('reader.auth');
 Route::get('/reader/auth/{provider}/callback',[\App\Http\Controllers\ReaderAuthController::class,'callback'])->whereIn('provider',['google','facebook'])->middleware('throttle:10,1')->name('reader.callback');
 Route::post('/reader/logout',[\App\Http\Controllers\ReaderAuthController::class,'logout'])->name('reader.logout');
+
+Route::post('/news/{article}/comments',[\App\Http\Controllers\ReaderCommunityController::class,'comment'])->middleware('throttle:5,1')->name('reader.comment');
+Route::post('/news/{article}/share',[\App\Http\Controllers\ReaderCommunityController::class,'share'])->middleware('throttle:20,1')->name('reader.share');
+Route::post('/reader/interests',[\App\Http\Controllers\ReaderCommunityController::class,'interests'])->middleware('throttle:10,1')->name('reader.interests');
+Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
+ Route::get('/comments',[\App\Http\Controllers\ReaderCommunityController::class,'moderate'])->name('reader.moderate');
+ Route::post('/comments/{comment}',[\App\Http\Controllers\ReaderCommunityController::class,'decide'])->name('reader.decide');
+});

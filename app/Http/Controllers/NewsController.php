@@ -11,8 +11,9 @@ class NewsController {
  private function detail(Article $article,bool $english){
   $article=$this->getPublic($article);$translation=$article->approved('translation');abort_if($english&&!$translation,404);
   if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->toBase()->increment('views');
-  $related=Article::visible()->forEdition($english)->where('category_id',$article->category_id)->whereKeyNot($article->id)->with(['category','user'])->latest('published_at')->limit(3)->get();
-  return view('article',compact('article','english','translation','related'));
+  $related=app(\App\Editorial\ReaderRecommendations::class)->choose($article,$english);
+  $comments=\App\Models\ReaderComment::where('article_id',$article->id)->where('status','approved')->whereNull('parent_id')->with(['reader','replies'=>fn($q)=>$q->where('status','approved')->where('article_id',$article->id)->with('reader')->oldest()])->latest()->limit(30)->get();
+  return view('article',compact('article','english','translation','related','comments'));
  }
  public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article);abort_unless(in_array($asset,array_map('intval',array_column($article->inline_media??[],'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(Storage::disk('local')->exists($media->path),404);return response()->file(Storage::disk('local')->path($media->path),['Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);}
  public function image(Article $article){$path=Article::visible()->whereKey($article->id)->value('image_path');abort_unless($path&&Storage::disk('local')->exists($path),404);$response=response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);$response->isNotModified(request());return $response;}

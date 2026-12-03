@@ -1,0 +1,15 @@
+<?php
+namespace App\Editorial;
+use App\Models\Article;
+use App\Tenancy\CurrentSite;
+final class ReaderRecommendations{
+ public function key():string{return 'reader.interests.'.app(CurrentSite::class)->id();}
+ public function enabled():bool{return (bool)session($this->key().'.enabled',false);}
+ private function tokens(string $s):array{return array_values(array_unique(array_filter(preg_split('/[^\p{L}\p{M}\p{N}]+/u',mb_strtolower($s))?:[],fn($w)=>mb_strlen($w)>2)));}
+ public function choose(Article $article,bool $english){
+  $weights=$this->enabled()?session($this->key().'.weights',[]):[];$terms=$this->tokens($article->title);
+  $candidates=Article::visible()->forEdition($english)->whereKeyNot($article->id)->with(['category','user'])->latest('published_at')->limit(60)->get();
+  $result=$candidates->sortByDesc(function($a)use($article,$terms,$weights){$t=$this->tokens($a->title);$similar=count(array_intersect($terms,$t))/max(1,count(array_unique(array_merge($terms,$t))));return ($a->category_id===$article->category_id?3:0)+3*$similar+min(8,(float)($weights[$a->category_id]??0))+max(0,2-$a->published_at->diffInDays(now())/7);})->take(3)->values();
+  if($this->enabled()&&request()->isMethod('GET')){foreach($weights as $id=>$w)$weights[$id]=round($w*.95,2);$weights[$article->category_id]=min(8,($weights[$article->category_id]??0)+1);arsort($weights);session([$this->key().'.weights'=>array_slice($weights,0,12,true)]);}return $result;
+ }
+}
