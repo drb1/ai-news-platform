@@ -9,7 +9,8 @@ final class ReaderRecommendations{
  public function choose(Article $article,bool $english){
   $weights=$this->enabled()?session($this->key().'.weights',[]):[];$terms=$this->tokens($article->title);
   $candidates=Article::visible()->forEdition($english)->whereKeyNot($article->id)->when(!$this->enabled(),fn($q)=>$q->orderByRaw('CASE WHEN category_id = ? THEN 0 ELSE 1 END',[$article->category_id]))->with(['category','user'])->latest('published_at')->limit(60)->get();
-  $result=$candidates->sortByDesc(function($a)use($article,$terms,$weights){$t=$this->tokens($a->title);$similar=count(array_intersect($terms,$t))/max(1,count(array_unique(array_merge($terms,$t))));return ($a->category_id===$article->category_id?3:0)+3*$similar+min(8,(float)($weights[$a->category_id]??0))+max(0,2-$a->published_at->diffInDays(now())/7);})->take(3)->values();
+  $semantic=app(\App\Services\SemanticNews::class);$v=$semantic->vector($article);$scores=$v?$semantic->rank($v,$english,$article->id):[];if($scores){$extra=Article::visible()->forEdition($english)->whereIn('id',array_slice(array_keys($scores),0,30))->with(['category','user'])->get();$candidates=$candidates->merge($extra)->unique('id');}
+  $result=$candidates->sortByDesc(function($a)use($article,$terms,$weights,$scores){$t=$this->tokens($a->title);$similar=count(array_intersect($terms,$t))/max(1,count(array_unique(array_merge($terms,$t))));return 10*max(0,$scores[$a->id]??0)+($a->category_id===$article->category_id?3:0)+3*$similar+min(8,(float)($weights[$a->category_id]??0))+max(0,2-$a->published_at->diffInDays(now())/7);})->take(3)->values();
   if($this->enabled()&&request()->isMethod('GET')){foreach($weights as $id=>$w)$weights[$id]=round($w*.95,2);$weights[$article->category_id]=min(8,($weights[$article->category_id]??0)+1);arsort($weights);session([$this->key().'.weights'=>array_slice($weights,0,12,true)]);}return $result;
  }
 }

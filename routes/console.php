@@ -50,3 +50,9 @@ Artisan::command('news:auto-translate',function(){
  $this->info('Generated '.$count.' translations awaiting editorial approval.');
 });
 \Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(10);
+
+Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
+ $site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();
+ $count=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\SemanticNews::class)->index(max(1,min(100,(int)$this->option('limit')))));
+ $this->info('Indexed '.$count.' articles.');
+});

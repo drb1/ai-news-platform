@@ -4,7 +4,16 @@ use App\Models\{Article,Category};use App\Themes\Edition;use Illuminate\Support\
 class NewsController {
  private function getPublic(Article $article): Article{return Article::visible()->with(['category','user','outputs'])->findOrFail($article->id);}
  public function home(){return view('home',['articles'=>Article::visible()->forEdition(Edition::english())->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
- public function search(\Illuminate\Http\Request $r){$d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);return view('home',['articles'=>Article::visible()->forEdition(Edition::english())->when(Edition::english(),fn($a)=>$a->whereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash')->where('payload->title','like','%'.$q.'%')),fn($a)=>$a->where('title','like','%'.$q.'%'))->with(['category','user'])->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);}
+ public function search(\Illuminate\Http\Request $r){
+  $d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);$en=Edition::english();
+  $ids=app(\App\Services\SemanticNews::class)->search($q,$en);
+  $query=Article::visible()->forEdition($en)->with(['category','user'])->where(function($a)use($q,$en,$ids){
+   $a->when($en,fn($b)=>$b->whereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash')->where('payload->title','like','%'.$q.'%')),fn($b)=>$b->where('title','like','%'.$q.'%'));
+   if($ids)$a->orWhereIn('articles.id',$ids);
+  });
+  if($ids){$case='CASE articles.id ';foreach($ids as $i=>$id)$case.='WHEN '.(int)$id.' THEN '.(int)$i.' ';$query->orderByRaw($case.'ELSE 1001 END');}
+  return view('home',['articles'=>$query->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
+ }
  public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);return view('home',['articles'=>$category->articles()->visible()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
  public function show(Article $article){return $this->detail($article,false);}
  public function english(Article $article){return $this->detail($article,true);}

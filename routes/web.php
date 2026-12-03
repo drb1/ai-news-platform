@@ -16,7 +16,7 @@ Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(
  Route::get('/',[NewsroomController::class,'index'])->name('index');Route::get('/articles/create',[NewsroomController::class,'create'])->name('create');Route::post('/articles',[NewsroomController::class,'store'])->name('store');
  Route::get('/articles/{article}/image',[NewsroomController::class,'previewImage'])->name('previewImage');
  Route::get('/articles/{article}/edit',[NewsroomController::class,'edit'])->name('edit');Route::put('/articles/{article}',[NewsroomController::class,'update'])->name('update');
- Route::post('/articles/{article}/ai/{kind}',[NewsroomController::class,'generate'])->whereIn('kind',['editor','summary','translation','audio'])->middleware('throttle:10,1')->name('generate');
+ Route::post('/articles/{article}/ai/{kind}',[NewsroomController::class,'generate'])->whereIn('kind',['editor','summary','translation','audio','categorise','seo','duplicate','factcheck','social','embedding'])->middleware('throttle:10,1')->name('generate');
  Route::post('/articles/{article}/outputs/{output}/approve',[NewsroomController::class,'approve'])->name('approve');
  Route::post('/articles/{article}/outputs/{output}/revoke',[NewsroomController::class,'revoke'])->name('revoke');
  Route::get('/articles/{article}/outputs/{output}/audio',[NewsroomController::class,'previewAudio'])->name('previewAudio');
