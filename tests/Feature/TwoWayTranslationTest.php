@@ -55,13 +55,12 @@ final class TwoWayTranslationTest extends TestCase{
   });
   $root='http://'.$site->domain;$url=$root.'/newsroom/articles/'.$article->id.'/ai/translation';config(['lnn.openai_key'=>'fake']);$this->actingAs($owner);
   $this->get($root.'/newsroom/articles/'.$article->id.'/edit')->assertOk()->assertSee('Regenerate with original formatting');
-  Http::fake(['https://api.openai.com/v1/responses'=>Http::response(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New','segments'=>['Wrong count'],'summary_points'=>['One','Two','Three']])]]]]])]);
+  Http::fake(['https://api.openai.com/v1/responses'=>Http::sequence()->push(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New','segments'=>['Wrong count'],'summary_points'=>['One','Two','Three']])]]]]])->push(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New translation','segments'=>['Heading','News'],'summary_points'=>['One','Two','Three']])]]]]])]);
   $this->post($url,['replace_legacy'=>1])->assertRedirect();
   $job=app(CurrentSite::class)->run($site,fn()=>AiUsage::where('article_id',$article->id)->latest('id')->firstOrFail());
   (new GenerateNewsAi($site->id,$job->id,true))->handle();
   $this->assertDatabaseHas('ai_usages',['id'=>$job->id,'status'=>'failed','error_code'=>'translation_layout_mismatch']);
   $this->get($root.'/en/news/'.$article->slug)->assertOk()->assertSee('Old translation');
-  Http::fake(['https://api.openai.com/v1/responses'=>Http::response(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New translation','segments'=>['Heading','News'],'summary_points'=>['One','Two','Three']])]]]]])]);
   $this->post($url,['replace_legacy'=>1])->assertRedirect();
   $job=app(CurrentSite::class)->run($site,fn()=>AiUsage::where('article_id',$article->id)->latest('id')->firstOrFail());
   (new GenerateNewsAi($site->id,$job->id,true))->handle();
