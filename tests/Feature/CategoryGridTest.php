@@ -24,11 +24,11 @@ class CategoryGridTest extends TestCase {
   });
   $this->app->instance('env','local');
   $response=$this->get('http://'.$site->domain.'/category/'.$category->slug);
-  $response->assertOk()->assertSee('class="lead-menubar"',false)->assertSee('class="mobile-menu-toggle"',false)->assertDontSee('class="site-menu"',false)->assertSee('shorts-listing')->assertSee('short-card')->assertSee('Test Byline')->assertSee('data-reveal',false);
+  $response->assertOk()->assertSee('class="lead-menubar"',false)->assertSee('class="mobile-menu-toggle"',false)->assertDontSee('class="site-menu"',false)->assertDontSee('shorts-listing')->assertDontSee('short-card')->assertSee('Test Byline')->assertSee('data-reveal',false);
   $response->assertSeeInOrder(['data-ad-slot="category_top"','Grid story 1','data-ad-slot="category_middle"','Grid story 7','data-ad-slot="category_bottom_1"','data-ad-slot="category_bottom_2"','data-ad-slot="category_bottom_3"'],false);
   $this->assertSame(2,substr_count($response->getContent(),'class="category-card-grid"'));
   $this->assertSame(5,substr_count($response->getContent(),'data-ad-slot="category_'));
-  $this->get('http://'.$site->domain.'/')->assertOk()->assertSee('short-card')->assertSee('Test Byline');
+  $this->get('http://'.$site->domain.'/')->assertOk()->assertDontSee('short-card')->assertSee('Test Byline');
   $this->app->instance('env','testing');
   $this->get('http://'.$site->domain.'/category/'.$category->slug)->assertOk()->assertDontSee('data-ad-slot="category_',false)->assertDontSee('Grid story 1');
  }

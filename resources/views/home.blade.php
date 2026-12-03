@@ -16,12 +16,14 @@
     @include('themes.category-list',['shortsListing'=>false])
 
 @else
-    @if($articles->count())
+    @php($hero=$isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null])
+    @if($articles->count() || ($isLead && $hero['id']))
         @if($isLead)
             @php
                 $tickerStories=\App\Models\Article::visible()->newsOnly()->forEdition($en)->latest('published_at')->limit(5)->get();
-                $videoId=$d['hero_youtube_id']??\App\Models\Article::visible()->newsOnly()->forEdition($en)->whereNotNull('youtube_id')->latest('published_at')->value('youtube_id');
+                $videoId=$hero['id'];
             @endphp
+            @if($tickerStories->isNotEmpty())
             <div class="breaking-bar">
                 <strong>{{ \App\Themes\Edition::say('ताजा अपडेट','Breaking news') }}</strong>
                 <div class="ticker-track" aria-live="off">
@@ -33,6 +35,10 @@
                     <button class="ticker-pause" type="button" aria-label="Pause news ticker" aria-pressed="false">Ⅱ</button>
                 @endif
             </div>
+            @endif
+            @if(($d['headline_layout']??'briefing')==='briefing')
+                @include('themes.daily-briefing',['hero'=>$hero])
+            @else
             <section class="headline-stack" aria-label="{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
                 @foreach($articles->take(3) as $item)
                     @if($loop->first)
@@ -47,9 +53,11 @@
                 @include('themes.hero-video',['videoId'=>$videoId])
                 @include('advertisement',['placement'=>'home_after_video'])
             </section>
+            @endif
             @include('themes.shorts-feed')
             @include('advertisement',['placement'=>'home_top'])
             <div class="lead-stream">
+                @if($articles->isNotEmpty())
                 <section id="latest-news" class="theme-section latest-strip">
                     <div class="section-heading"><h2>{{ \App\Themes\Edition::say('ताजा समाचार','Latest news') }} <span class="heading-mark" aria-hidden="true"></span></h2><span class="section-dot" aria-hidden="true"></span></div>
                     <div class="latest-carousel">
@@ -67,6 +75,7 @@
                         <button type="button" class="latest-arrow next" data-scroll="1" aria-label="Next news">›</button>
                     </div>
                 </section>
+                @endif
         @else
             @include('themes.shorts-feed')
             <section class="theme-section"><div class="section-heading"><h1>{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}</h1></div><div class="lead-grid">@foreach($articles->take(3) as $item) @include('themes.story',['lead'=>$loop->first,'excerpt'=>$loop->first]) @endforeach</div></section>
