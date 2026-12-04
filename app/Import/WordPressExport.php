@@ -35,12 +35,14 @@ final class WordPressExport{
   $posts=$this->index($tables['posts']??[],'ID');$meta=$this->index($tables['postmeta']??[],'post_id');
   $tax=$this->index($tables['term_taxonomy']??[],'term_taxonomy_id');$terms=$this->index($tables['terms']??[],'term_id');
   $relations=$this->index($tables['term_relationships']??[],'object_id');$authors=$this->index($tables['users']??[],'ID');
+  $stats=$this->index($tables['statistics_historical']??[],'page_id');
   $comments=$this->index($tables['comments']??[],'comment_post_ID');$primary=$this->index($tables['yoast_primary_term']??[],'post_id');
   $seo=$this->index(array_values(array_filter($tables['yoast_indexable']??[],fn($x)=>($x['object_type']??'')==='post'&&($x['object_sub_type']??'')==='post')),'object_id');
   $rows=[];
   foreach($posts as $id=>$matches){
    if(count($matches)!==1)throw new \RuntimeException('Duplicate WordPress post ID '.$id.'.');
    $p=$matches[0];if(($p['post_type']??'')!=='post'||($p['post_status']??'')!=='publish'||!empty($p['post_password']))continue;
+   $p['historical_statistics']=array_map(fn($s)=>['category'=>(string)($s['category']??''),'value'=>(string)($s['value']??'')],$stats[$id]??[]);
    $p['author']=$authors[$p['post_author']??0][0]['display_name']??null;
    $p['metadata']=array_map(fn($m)=>['key'=>$m['meta_key'],'value'=>$m['meta_value']],$meta[$id]??[]);
    $p['categories_and_tags']=[];
@@ -68,7 +70,7 @@ final class WordPressExport{
   foreach($data as $item){
    if(($item['type']??null)==='table'){
     $rows=$this->list($item['data']??[]);
-    if($rows&&isset($rows[0]['post_title'],$rows[0]['metadata'])){$joined=array_merge($joined,$rows);continue;}
+    if($rows&&isset($rows[0]['post_title'])&&array_key_exists('metadata',$rows[0])){$joined=array_merge($joined,$rows);continue;}
     $match=WordPressSql::identify((string)($item['name']??''));if(!$match)continue;[$table,$p]=$match;
     if($prefix!==null&&$prefix!==$p)throw new \RuntimeException('Multiple WordPress prefixes in JSON.');
     $prefix=$p;foreach($rows as $row){$kept=WordPressSql::keep($table,$row);if($kept!==null)$tables[$table][]=$kept;}
@@ -93,12 +95,14 @@ final class WordPressExport{
   usort($rows,fn($a,$b)=>strcmp((string)($b['post_date_gmt']??''),(string)($a['post_date_gmt']??''))?:((int)($b['ID']??0)<=>(int)($a['ID']??0)));
   if(!$rows)throw new \RuntimeException('No public published posts found in export.');
   $available=count($rows);if($limit>0)$rows=array_slice($rows,0,$limit);
+  if(count($rows)>10000)throw new \RuntimeException('Choose a batch of up to 10000 articles per export.');
   $normalized=[];$seen=[];$warnings=[];
   foreach($rows as $p){
    $id=filter_var($p['ID']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$id||isset($seen[$id]))throw new \RuntimeException('Missing or duplicate article ID.');$seen[$id]=true;
    $title=$this->text($p['post_title']??'',250);$rawBody=(string)($p['post_content']??'');
    if(strlen($rawBody)>2000000)throw new \RuntimeException('Article '.$id.' exceeds the 2 MB source body limit.');
    $body=ArticleText::html($rawBody,'html');
+   if(!preg_match('/<\/?[a-z][^>]*>/i',$rawBody))$body=ArticleText::editorHtml(html_entity_decode($rawBody,ENT_QUOTES|ENT_HTML5,'UTF-8'),'plain');
    if($title===''||ArticleText::plain($body,'html')==='')throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
    $published=$this->date($p['post_date_gmt']??null);
    if(!$published||strtotime($published)>now()->timestamp)throw new \RuntimeException('Article '.$id.' has an invalid or future UTC publication date.');
@@ -110,7 +114,7 @@ final class WordPressExport{
    }
    $categories=array_values(array_filter($tax,fn($t)=>$t['taxonomy']==='category'));usort($categories,fn($a,$b)=>$a['id']<=>$b['id']);
    $primary=collect($categories)->first(fn($c)=>$c['id']===(int)($meta['_yoast_wpseo_primary_category']??0))??($categories[0]??null);
-   $catSlug=$primary?Str::slug(rawurldecode($primary['slug'])):'uncategorized';if($catSlug===''||strlen($catSlug)>100)$catSlug='wp-category-'.$primary['id'];
+   $catSlug=$primary?Str::slug(rawurldecode($primary['slug'])):'uncategorized';if($catSlug===''||strlen($catSlug)>100)$catSlug='wp-category-'.($primary['id']??0);
    $slug=(string)($p['post_name']??'');$targetSlug=preg_match('/^[a-zA-Z0-9_-]{1,200}$/D',$slug)?$slug:'wp-'.$id;
    if($targetSlug!==$slug)$warnings[]='Post '.$id.': non-ASCII or empty slug mapped to '.$targetSlug.'.';
    $lang=(string)($p['language']??'');$language=preg_match('/^en(?:[-_]|$)/i',$lang)?'en':(preg_match('/^ne(?:[-_]|$)/i',$lang)?'ne':(preg_match('/\p{Devanagari}/u',$title.' '.mb_substr(ArticleText::plain($body,'html'),0,600))?'ne':$fallback));
@@ -131,7 +135,7 @@ final class WordPressExport{
    $views=filter_var($meta['post_views_count']??$meta['views']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>2147483647]]);
    // Preserve only vetted source references; do not expose arbitrary plugin metadata.
    $safeMeta=array_intersect_key($meta,array_flip(['_thumbnail_id','_yoast_wpseo_title','_yoast_wpseo_metadesc','_yoast_wpseo_primary_category','_yoast_wpseo_focuskw','post_views_count','views','image_credit','photo_credit','youtube_id']));
-   $normalized[]=['legacy_id'=>$id,'slug'=>$targetSlug,'title'=>$title,'body'=>$body,'source_language'=>$language,'published_at'=>$published,'author_name'=>$this->text($p['author']??'',150),'category_slug'=>$catSlug,'category_name'=>$primary['name']??'Uncategorized','seo_description'=>$this->text($p['seo_description']??$meta['_yoast_wpseo_metadesc']??$p['post_excerpt']??'',320),'image'=>$image,'has_image'=>$hasImage,'inline'=>$inline,'image_credit'=>$this->text($meta['image_credit']??$meta['photo_credit']??'',255),'youtube_id'=>$video,'views'=>$views===false?0:$views,'comments'=>$comments,'legacy_data'=>['source'=>'wordpress','original_slug'=>$this->text($slug,200),'guid'=>$this->text($p['guid']??'',500),'permalink'=>$this->text($p['legacy_permalink']??'',500),'modified_at'=>$this->date($p['post_modified_gmt']??null),'taxonomy'=>$tax,'metadata'=>$safeMeta,'image_path'=>$image,'inline_images'=>$inline]];
+   $normalized[]=['legacy_id'=>$id,'slug'=>$targetSlug,'title'=>$title,'body'=>$body,'source_language'=>$language,'published_at'=>$published,'author_name'=>$this->text($p['author']??'',150),'category_slug'=>$catSlug,'category_name'=>$primary['name']??'Uncategorized','seo_description'=>$this->text($p['seo_description']??$meta['_yoast_wpseo_metadesc']??$p['post_excerpt']??'',320),'image'=>$image,'has_image'=>$hasImage,'inline'=>$inline,'image_credit'=>$this->text($meta['image_credit']??$meta['photo_credit']??'',255),'youtube_id'=>$video,'views'=>$views===false?0:$views,'comments'=>$comments,'legacy_data'=>['source'=>'wordpress','original_slug'=>$this->text($slug,200),'guid'=>$this->text($p['guid']??'',500),'permalink'=>$this->text($p['legacy_permalink']??'',500),'modified_at'=>$this->date($p['post_modified_gmt']??null),'taxonomy'=>$tax,'metadata'=>$safeMeta,'image_path'=>$image,'inline_images'=>$inline,'historical_statistics'=>array_values(array_filter($this->list($p['historical_statistics']??null),fn($s)=>is_scalar($s['category']??null)&&is_numeric($s['value']??null)))]];
   }
   return ['articles'=>$normalized,'available'=>$available,'prefix'=>$prefix,'warnings'=>array_slice($warnings,0,200)];
  }
