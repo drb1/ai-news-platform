@@ -79,6 +79,7 @@ jobs:
           php artisan migrate:fresh --force
           php artisan migrate:status
           vendor/bin/phpunit
+          php tests/Connector/approval-resume.php
       - name: Security dependency checks
         run: |
           composer audit
