@@ -39,6 +39,7 @@ class NewsroomController {
    $legacy=$current->legacy_data??[];$held=!empty($legacy['migration_issues'])&&empty($legacy['migration_reviewed_at']);
    $resolved=$held&&$r->boolean('resolve_migration_review');
    if($resolved&&!$this->access()->publisher())abort(403);
+   if($resolved&&str_starts_with($data['title'],'Untitled legacy article #'))throw \Illuminate\Validation\ValidationException::withMessages(['title'=>'Replace the editorial placeholder with a verified headline.']);
    if($held&&!$resolved&&!in_array($data['status'],['draft','archived'],true))throw \Illuminate\Validation\ValidationException::withMessages(['status'=>'Review and resolve the migration issues before submitting or publishing this article.']);
    if($resolved&&trim(str_replace("\xc2\xa0",' ',\App\Editorial\ArticleText::plain($data['body'],$data['body_format'])))==='')throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Recover the original article content before resolving migration review.']);
    $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);

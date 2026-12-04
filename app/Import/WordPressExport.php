@@ -129,10 +129,10 @@ final class WordPressExport{
  public function readTables(array $tables,string $prefix,string $fallback='ne'):array{
   return $this->normalize($this->fromTables($tables),$prefix,0,$fallback);
  }
- public function readTablesResilient(array $tables,string $prefix,string $fallback='ne'):array{
+ public function readTablesResilient(array $tables,string $prefix,string $fallback='ne',bool $recoverUntitled=false):array{
   $rows=$this->fromTables($tables);$result=['articles'=>[],'available'=>count($rows),'prefix'=>$prefix,'warnings'=>[],'quarantine'=>[]];
   foreach($rows as $row){
-   try{$one=$this->normalize([$row],$prefix,0,$fallback,true);$result['articles'][]=$one['articles'][0];$result['warnings']=array_merge($result['warnings'],$one['warnings']);}
+   try{$one=$this->normalize([$row],$prefix,0,$fallback,true,$recoverUntitled);$result['articles'][]=$one['articles'][0];$result['warnings']=array_merge($result['warnings'],$one['warnings']);}
    catch(\RuntimeException $e){
     // Only known source-validation errors are quarantined. Infrastructure/programming failures stop the run.
     if(!preg_match('/^(Article \d+ (has an empty title|has an invalid or future UTC publication date|exceeds the 2 MB source body limit)|Invalid or duplicate comment ID for post \d+|Post \d+ has more than 5000 comments)/D',$e->getMessage()))throw $e;
@@ -143,7 +143,7 @@ final class WordPressExport{
  }
  public static function metaKeys():array{return self::META;}
  public function readRows(array $rows,string $fallback='ne'):array{return $this->normalize($rows,null,0,$fallback);}
- private function normalize(array $rows,?string $prefix,int $limit,string $fallback,bool $resilient=false):array{
+ private function normalize(array $rows,?string $prefix,int $limit,string $fallback,bool $resilient=false,bool $recoverUntitled=false):array{
   $rows=array_values(array_filter($rows,fn($p)=>($p['post_type']??'post')==='post'&&($p['post_status']??'publish')==='publish'&&empty($p['post_password'])));
   usort($rows,fn($a,$b)=>strcmp((string)($b['post_date_gmt']??''),(string)($a['post_date_gmt']??''))?:((int)($b['ID']??0)<=>(int)($a['ID']??0)));
   if(!$rows)throw new \RuntimeException('No public published posts found in export.');
@@ -157,7 +157,10 @@ final class WordPressExport{
    $body=ArticleText::html($rawBody,'html');
    if(!preg_match('/<\/?[a-z][^>]*>/i',$rawBody))$body=ArticleText::editorHtml(html_entity_decode($rawBody,ENT_QUOTES|ENT_HTML5,'UTF-8'),'plain');
    $issues=[];
-   if($title==='')throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
+   if($title===''){
+    if(!$resilient||!$recoverUntitled)throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
+    $title='Untitled legacy article #'.$id;$issues[]='Missing original headline: replace editorial placeholder before publication.';
+   }
    if(trim(str_replace("\xc2\xa0",' ',ArticleText::plain($body,'html')))===''){
     if(!$resilient)throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
     $excerpt=$this->text($p['post_excerpt']??'',2000);

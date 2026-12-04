@@ -125,7 +125,7 @@ Artisan::command('platform:release-check',function(){
  return $errors?1:0;
 })->purpose('Check release-critical configuration without exposing secrets');
 
-Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--min-free-mb=15360}',function(){
+Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--recover-untitled} {--min-free-mb=15360}',function(){
  try{
   foreach(['domain','owner','source-id','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
   $prefix=$this->option('prefix');
@@ -134,7 +134,8 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
    if(!$dsn||!str_starts_with($dsn,'mysql:')||!$user||$password===false)throw new \RuntimeException('Configure WP_MIGRATION_DSN, WP_MIGRATION_USER and WP_MIGRATION_PASSWORD for a read-only isolated source.');
    $db=new \PDO($dsn,$user,$password,[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_EMULATE_PREPARES=>false]);
    $db->exec('SET SESSION TRANSACTION READ ONLY');
-   $source=new \App\Import\WordPressBulkSource($db,$prefix);
+   if($this->option('recover-untitled')&&(!(int)$this->option('only-id')||!$this->option('resilient')||$this->option('publish')))throw new \RuntimeException('Untitled recovery requires --only-id, --resilient and draft mode.');
+   $source=new \App\Import\WordPressBulkSource($db,$prefix,(bool)$this->option('recover-untitled'));
   }elseif($this->option('source')==='portable'){
    $prefix='portable';
    $source=new \App\Import\PortableCmsSource((string)$this->option('file'),$this->option('source-id'));
@@ -173,3 +174,27 @@ Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=}',function(
   $this->info('Verified encrypted object: '.$key);return 0;
  }catch(\Throwable $e){$this->error('Remote backup failed verification; retain the local encrypted archive.');return 1;}
 })->purpose('Upload and verify an encrypted host backup from standard input');
+
+Artisan::command('news:recover-media {--domain=} {--owner=} {--media-root=} {--only-id=0} {--limit=0} {--min-free-mb=15360} {--execute}',function(){
+ try{
+  foreach(['domain','owner','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
+  $site=Website::where('domain',strtolower($this->option('domain')))->firstOrFail();
+  $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
+  if(!$site->members()->where('users.id',$owner->id)->wherePivot('role','owner')->exists())throw new \RuntimeException('Target owner required.');
+  $limit=(int)$this->option('limit');$only=(int)$this->option('only-id');$minimum=(int)$this->option('min-free-mb');
+  if($limit<0||$only<0||$minimum<15360)throw new \RuntimeException('Invalid recovery limits; minimum reserve is 15360 MB.');
+  $execute=(bool)$this->option('execute');$root=(string)$this->option('media-root');
+  if(!is_dir($root))throw new \RuntimeException('Source uploads directory unavailable.');
+  $service=app(\App\Import\MigrationRecovery::class);
+  app(CurrentSite::class)->run($site,function()use($service,$owner,$root,$execute,$limit,$only,$minimum){
+   foreach(\App\Import\BulkMigrationMonitor::all() as $run)if(in_array($run['status'],['running','retrying'],true))throw new \RuntimeException('Stop active imports before recovery.');
+   $scanned=0;$articles=0;$images=0;
+   foreach($service->held() as $article){
+    if($only&&(int)$article->legacy_id!==$only)continue;if($limit&&$scanned>=$limit)break;$scanned++;
+    $found=$service->recover($article->id,$owner->id,$root,$execute,$minimum);
+    if($found){$articles++;$images+=count($found);$this->line('Legacy '.$article->legacy_id.': '.count($found).' exact media references.');}
+   }
+   $this->info(($execute?'Recovered ':'Would recover ').$images.' references across '.$articles.' drafts; examined '.$scanned.'. All drafts remain held.');
+  });return 0;
+ }catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?$e->getMessage():'Recovery stopped; inspect application logs.');return 1;}
+})->purpose('Preview or restore exact missing local WordPress images without publishing');

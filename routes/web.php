@@ -113,6 +113,9 @@ Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(
 Route::prefix('newsroom/wordpress-import')->name('publisher.wordpress.')->middleware(['auth','editor'])->group(function(){
  Route::get('/',[\App\Http\Controllers\WordPressImportController::class,'index'])->name('index');
  Route::post('/preview',[\App\Http\Controllers\WordPressImportController::class,'preview'])->middleware('throttle:5,1,wordpress-preview:')->name('preview');
+ Route::get('/recovery',[\App\Http\Controllers\MigrationRecoveryController::class,'index'])->name('recovery');
+ Route::post('/recovery/approve',[\App\Http\Controllers\MigrationRecoveryController::class,'approve'])->middleware('throttle:10,1')->name('recoveryApprove');
+ Route::get('/recovery/report',[\App\Http\Controllers\MigrationRecoveryController::class,'report'])->name('recoveryReport');
  Route::get('/bulk/status',[\App\Http\Controllers\WordPressImportController::class,'bulkStatus'])->middleware('throttle:60,1')->name('bulkStatus');
  Route::get('/bulk/{key}/report',[\App\Http\Controllers\WordPressImportController::class,'bulkReport'])->where('key','[a-f0-9]{64}')->name('bulkReport');
  Route::get('/{migration}/report',[\App\Http\Controllers\WordPressImportController::class,'report'])->whereNumber('migration')->name('report');
