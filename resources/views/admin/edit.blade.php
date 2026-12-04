@@ -6,7 +6,7 @@
 @if($article->exists&&$article->legacy_id&&($article->legacy_data['source']??null)==='wordpress'&&$canPublish)
 <section class="card"><details><summary>WordPress source details · #{{ $article->legacy_id }}</summary>
 <p class="muted">Read-only migration metadata. Review category mapping, original URLs and image references before publication.</p>
-<dl><dt>Original slug</dt><dd>{{ $article->legacy_data['original_slug']??'—' }}</dd><dt>Original identifier / URL</dt><dd style="overflow-wrap:anywhere">{{ $article->legacy_data['permalink']?:($article->legacy_data['guid']??'—') }}</dd><dt>Original modified date</dt><dd>{{ $article->legacy_data['modified_at']??'—' }}</dd><dt>Featured image reference</dt><dd>{{ $article->legacy_data['image_path']??'—' }}</dd></dl>
+<dl><dt>Original headline</dt><dd>{{ $article->legacy_data['original_title']??$article->title }}</dd><dt>Original slug</dt><dd>{{ $article->legacy_data['original_slug']??'—' }}</dd><dt>Original identifier / URL</dt><dd style="overflow-wrap:anywhere">{{ $article->legacy_data['permalink']?:($article->legacy_data['guid']??'—') }}</dd><dt>Original modified date</dt><dd>{{ $article->legacy_data['modified_at']??'—' }}</dd><dt>Featured image reference</dt><dd>{{ $article->legacy_data['image_path']??'—' }}</dd></dl>
 <h3>Original categories and tags</h3><ul>
 @foreach($article->legacy_data['taxonomy']??[] as $term)
 <li>{{ $term['name'] }} · {{ $term['taxonomy'] }} · source ID {{ $term['id'] }} @if($term['parent']) · parent {{ $term['parent'] }} @endif</li>
