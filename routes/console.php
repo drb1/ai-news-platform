@@ -198,3 +198,13 @@ Artisan::command('news:recover-media {--domain=} {--owner=} {--media-root=} {--o
   });return 0;
  }catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?$e->getMessage():'Recovery stopped; inspect application logs.');return 1;}
 })->purpose('Preview or restore exact missing local WordPress images without publishing');
+
+Artisan::command('news:cleanup-missing-media {--domain=} {--owner=} {--execute} {--confirm-domain=}',function(){
+ try{
+  $site=Website::where('domain',strtolower((string)$this->option('domain')))->firstOrFail();
+  $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
+  if(!$site->members()->where('users.id',$owner->id)->wherePivot('role','owner')->exists())throw new \RuntimeException('Target owner required.');
+  if($this->option('execute')&&$this->option('confirm-domain')!==$site->domain)throw new \RuntimeException('Stop all target editing/imports and explicitly confirm the exact domain.');
+  app(CurrentSite::class)->run($site,fn()=>app(\App\Import\MissingMediaCleanup::class)->run((bool)$this->option('execute'),fn($line)=>$this->line($line)));return 0;
+ }catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?$e->getMessage():'Cleanup stopped; inspect application logs.');return 1;}
+})->purpose('Preview or remove unreferenced missing local media rows with private audit backup');

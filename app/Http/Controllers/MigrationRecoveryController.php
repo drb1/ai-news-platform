@@ -19,6 +19,18 @@ final class MigrationRecoveryController{
   $done=0;$skipped=0;foreach(array_unique($d['items']) as $item){[$id,$revision]=array_map('intval',explode(':',$item));if($recovery->approve($id,$revision,$r->user()->id,$r->boolean('publish')))$done++;else $skipped++;}
   return redirect()->route('publisher.wordpress.recovery',['filter'=>'media'])->with('notice',"$done reviewed; $skipped skipped (changed, ineligible or unavailable).");
  }
+ public function placeholder(Request $r,Access $access){
+  $access->requireOwner();$d=$r->validate(['asset_id'=>'nullable|integer|min:1']);$site=app(CurrentSite::class)->get();
+  $id=$d['asset_id']??null;
+  if($id){$asset=\App\Models\MediaAsset::findOrFail($id);abort_unless(\App\Editorial\MediaObjects::exists($asset->path),422,'Select an existing media image.');}
+  $profile=$site->publisher_profile??[];$profile['recovery_placeholder_asset_id']=$id?(int)$id:null;$site->update(['publisher_profile'=>$profile]);
+  return back()->with('notice','Default story placeholder updated.');
+ }
+ public function placeholderImage(){
+  $id=app(CurrentSite::class)->get()->publisher_profile['recovery_placeholder_asset_id']??null;
+  $asset=$id?\App\Models\MediaAsset::find($id):null;abort_unless($asset&&\App\Editorial\MediaObjects::exists($asset->path),404);
+  return response()->file(\Illuminate\Support\Facades\Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($asset->path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);
+ }
  public function report(Access $access,MigrationRecovery $recovery){
   $access->requireOwner();$site=app(CurrentSite::class)->get();
   return response()->streamDownload(function()use($site,$recovery){app(CurrentSite::class)->run($site,function()use($recovery){
