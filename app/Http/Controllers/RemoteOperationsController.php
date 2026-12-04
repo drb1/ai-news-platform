@@ -42,6 +42,16 @@ final class RemoteOperationsController{
   });}catch(\Throwable $e){app(PublisherBranding::class)->cleanup($site,$written);throw $e;}
   return back()->with('notice','Configuration queued. The remote agent applies the signed revision; an existing different owner is never overwritten.');
  }
+ public function relocate(Request $r,\App\Models\Organisation $organisation,int $website){
+  $this->central();$d=$r->validate(['remote_server_id'=>'required|integer|exists:remote_servers,id','domain'=>'required|string|max:253','manifest_sha'=>'required|regex:/^[a-f0-9]{64}$/D','confirm'=>'accepted']);
+  DB::transaction(function()use($d,$organisation,$website){
+   $s=RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);$org=\App\Models\Organisation::lockForUpdate()->findOrFail($organisation->id);$site=$org->websites()->lockForUpdate()->findOrFail($website);
+   if(!$s->enabled||$s->website()->exists()||$site->remote_server_id||$site->active||$site->domain!==$d['domain']||$org->websites()->count()!==1)throw ValidationException::withMessages(['remote_server_id'=>'Require an inactive local single-site publisher, exact domain and unused enabled destination.']);
+   if(DB::table('wordpress_transfers')->where('website_id',$site->id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$site->id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$site->id)->whereIn('status',['queued','started'])->exists())throw ValidationException::withMessages(['remote_server_id'=>'Finish active work before relocating.']);
+   $site->update(['remote_server_id'=>$s->id]);$this->audit('website.relocated',$site,['remote_server_id'=>$s->id,'manifest_sha256'=>$d['manifest_sha'],'operator_attested_restore'=>true]);
+  });
+  return back()->with('notice','Remote assignment saved; original source data retained and inactive. Sync the destination licence, verify DNS/TLS and activate only after reconciliation.');
+ }
  public function logo(Request $r){
   $this->central();abort_unless($r->isSecure(),403);
   abort_unless(preg_match('/^([a-f0-9-]{36})\.([a-f0-9]{64})$/D',$r->bearerToken()??'',$m),401);

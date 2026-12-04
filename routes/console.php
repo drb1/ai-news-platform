@@ -237,3 +237,13 @@ Artisan::command('platform:remote-update-preflight',function(){
  if($this->call('news:assert-no-bulk')!==0)return 1;
  $this->info('Dedicated deployment preflight passed.');return 0;
 });
+
+Artisan::command('platform:tenant-export {--domain=} {--directory=} {--confirm-inactive}',function(){
+ try{if(!$this->option('confirm-inactive'))throw new RuntimeException('Explicit inactive, quiesced source confirmation required.');
+  $r=app(\App\Hosting\TenantRelocation::class)->export((string)$this->option('domain'),(string)$this->option('directory'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){$this->error('Tenant export stopped: '.$e->getMessage());return 1;}
+});
+Artisan::command('platform:tenant-restore {--domain=} {--directory=} {--manifest-sha=} {--execute}',function(){
+ try{$r=app(\App\Hosting\TenantRelocation::class)->restore((string)$this->option('domain'),(string)$this->option('directory'),(string)$this->option('manifest-sha'),(bool)$this->option('execute'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
+ catch(\Throwable $e){$this->error('Tenant restore stopped: '.$e->getMessage());return 1;}
+});
