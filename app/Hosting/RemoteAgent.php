@@ -47,6 +47,7 @@ final class RemoteAgent{
    try{if(!$disk->put($tmp,json_encode($envelope,JSON_THROW_ON_ERROR))||!$disk->move($tmp,RemoteLease::PATH))throw new \RuntimeException('Unable to persist signed lease.');}
    finally{if($disk->exists($tmp))$disk->delete($tmp);}
    if(($d['config_revision']??0)>$ops->appliedRevision()&&($d['active']??false)===true){
+    if($initialize&&!empty($d['config']['logo_sha256'])&&empty($d['config']['owner_email'])&&!\App\Models\User::where('role','platform_admin')->exists())return; // apply after local operator creation
     $logo=null;if(!empty($d['config']['logo_sha256'])){$res=Http::withToken((string)config('remote.token'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get($url.'/platform-admin/remote-logo',['revision'=>$d['config_revision']]);if(!$res->successful()||strlen($res->body())>5*1024*1024)throw new \RuntimeException('Remote logo unavailable.');$logo=$res->body();}
     $ops->apply(Website::where('domain',$domain)->firstOrFail(),$d,$logo);
    }

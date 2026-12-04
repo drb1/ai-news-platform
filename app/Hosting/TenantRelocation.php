@@ -77,16 +77,17 @@ final class TenantRelocation{
   if(DB::table('wordpress_transfers')->where('website_id',$id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$id)->whereIn('status',['queued','started'])->exists())throw new \RuntimeException('Resolve active transfers and AI jobs before exporting.');
   if(DB::table('website_members')->join('users','users.id','=','website_members.user_id')->where('website_members.website_id',$id)->where('users.role','platform_admin')->exists())throw new \RuntimeException('Remove platform administrator membership before relocation.');
  }
- private function copyStream(string $root,string $relative,$in):array{
+ private function copyStream(string $root,string $relative,$in,int $expected):array{
+  if(!preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$~D',$relative)||preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$relative))throw new \RuntimeException('Unsafe media path.');
   $path=$root.'/'.$relative;$dir=dirname($path);if(!is_dir($dir)&&!mkdir($dir,0700,true)&&!is_dir($dir))throw new \RuntimeException('Snapshot directory creation failed.');
   $out=fopen($path,'xb');if(!$out)throw new \RuntimeException('Snapshot file already exists.');
-  try{if(!is_resource($in)||stream_copy_to_stream($in,$out)===false)throw new \RuntimeException('Snapshot media copy failed.');}
+  try{if(!is_resource($in)||stream_copy_to_stream($in,$out)!==$expected)throw new \RuntimeException('Snapshot media copy failed.');}
   finally{if(is_resource($in))fclose($in);fclose($out);}
   return $this->record($root,$relative);
  }
  public function export(string $domain,string $directory):array{
   $this->assertSchema();$site=Website::where('domain',$domain)->firstOrFail();$this->assertSource($site);
-  $root=realpath($directory);if(!$root||!is_dir($root)||!is_writable($root)||count(scandir($root))!==2||is_link($directory)||str_starts_with($root,public_path().'/')||$root===public_path())throw new \RuntimeException('Use a new empty private directory outside the web root.');
+  $root=realpath($directory);if(!$root||!is_dir($root)||!is_writable($root)||count(scandir($root))!==2||is_link($directory)||str_starts_with($root,base_path().'/')||$root===base_path()||str_starts_with($root,Storage::disk('local')->path('')))throw new \RuntimeException('Use a new empty private directory outside the web root.');
   chmod($root,0700);umask(0077);
   $members=DB::table('website_members')->where('website_id',$site->id)->pluck('user_id')->mapWithKeys(fn($id)=>[$id=>true])->all();
   $manifest=['schema'=>1,'domain'=>$domain,'website_id'=>$site->id,'organisation_id'=>$site->organisation_id,'migrations'=>$this->migrations(),'tables'=>[],'files'=>[],'created_at'=>now()->toIso8601String()];
@@ -106,15 +107,18 @@ final class TenantRelocation{
     // Generated watermarks are regenerated, and transient locks are not portable.
     if(str_starts_with($path,$prefix.'watermarked/')||str_ends_with($path,'.lock')||str_ends_with($path,'.tmp'))continue;
     if(MediaObjects::remote($path))throw new \RuntimeException('Remote object path found in local storage; reconcile first.');
-    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,fopen($entry->getPathname(),'rb'));
+    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,fopen($entry->getPathname(),'rb'),$entry->getSize());
    }
   }
   if(config('filesystems.disks.news_objects.bucket')){
    foreach(Storage::disk('news_objects')->getDriver()->listContents($prefix.'objects',true) as $entry){
     if(!$entry->isFile())continue;$path=$entry->path();if(!str_starts_with($path,$prefix)||!MediaObjects::remote($path))throw new \RuntimeException('Unexpected remote object path.');
-    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,Storage::disk('news_objects')->readStream($path));
+    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,Storage::disk('news_objects')->readStream($path),(int)$entry->fileSize());
    }
   }
+  // Preserve consumed staging capacity without exporting unrelated article IDs.
+  $budget=DB::table('staging_translation_budget')->where('id',1)->value('article_ids');
+  if($budget!==null){$ids=json_decode($budget,true,512,JSON_THROW_ON_ERROR);$localIds=DB::table('articles')->where('website_id',$site->id)->whereIn('id',$ids)->pluck('id')->map(fn($v)=>(int)$v)->all();$reserved=$localIds;for($i=count($localIds);$i<count($ids);$i++)$reserved[]=-($i+1);$manifest['staging_budget']=$reserved;}
   // All current original references must be present. Missing legacy assets require reconciliation.
   foreach([['articles','image_path'],['media_assets','path']] as [$table,$field])foreach(DB::table($table)->where('website_id',$site->id)->whereNotNull($field)->pluck($field) as $path)if($path!==''&&!isset($manifest['files'][$path]))throw new \RuntimeException('A referenced original is missing: '.$path);
   $data=json_encode($manifest,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);if(file_put_contents($root.'/manifest.json',$data,LOCK_EX)!==strlen($data))throw new \RuntimeException('Manifest write failed.');
@@ -146,6 +150,7 @@ final class TenantRelocation{
    if(!str_starts_with($path,'sites/'.$id.'/')||$this->record($root,'media/'.$path)!==$expected)throw new \RuntimeException('Media scope or checksum mismatch.');
    if(MediaObjects::remote($path)&&!config('filesystems.disks.news_objects.bucket'))throw new \RuntimeException('Configure a dedicated destination object bucket first.');
   }
+  $budget=$m['staging_budget']??null;if($budget!==null&&(!is_array($budget)||count($budget)>80||count(array_unique($budget))!==count($budget)||count(array_filter($budget,'is_int'))!==count($budget)))throw new \RuntimeException('Invalid staging budget.');
   $result=['domain'=>$domain,'manifest_sha256'=>$sha,'rows'=>array_sum(array_column($m['tables'],'count')),'files'=>count($m['files']),'executed'=>$execute];
   if(!$execute)return $result;
   // Preserve IDs/path namespaces; no file overwrite. Identical partial copies may be resumed.
@@ -153,6 +158,7 @@ final class TenantRelocation{
    $disk=Storage::disk(MediaObjects::remote($path)?'news_objects':'local');
    if($disk->exists($path)){$in=$disk->readStream($path);$hash=hash_init('sha256');try{if(!is_resource($in)||hash_update_stream($hash,$in)!==$expected['bytes']||hash_final($hash)!==$expected['sha256'])throw new \RuntimeException('Destination media conflict.');}finally{if(is_resource($in))fclose($in);}continue;}
    $in=fopen($this->safe($root,'media/'.$path),'rb');try{if(!$in||!$disk->put($path,$in))throw new \RuntimeException('Destination media write failed.');}finally{if(is_resource($in))fclose($in);}
+   $in=$disk->readStream($path);$hash=hash_init('sha256');try{if(!is_resource($in)||hash_update_stream($hash,$in)!==$expected['bytes']||hash_final($hash)!==$expected['sha256'])throw new \RuntimeException('Destination media verification failed.');}finally{if(is_resource($in))fclose($in);}
   }
   DB::transaction(function()use($root,$m){
    foreach(self::ORDER as $table){
@@ -172,6 +178,7 @@ final class TenantRelocation{
     }
    }
    foreach($parents as $child=>$parent)DB::table('reader_comments')->where('id',$child)->update(['parent_id'=>$parent]);
+   if(isset($m['staging_budget'])){if(DB::table('staging_translation_budget')->exists())throw new \RuntimeException('Target staging budget is not empty.');DB::table('staging_translation_budget')->insert(['id'=>1,'article_ids'=>json_encode($m['staging_budget'],JSON_THROW_ON_ERROR)]);}
   });
   return $result;
  }
