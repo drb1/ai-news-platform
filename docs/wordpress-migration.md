@@ -60,3 +60,9 @@ The bulk pipeline now accepts a CmsBulkSource adapter. Besides native WordPress,
     php artisan news:cms-bulk --source=portable --file=/migration/articles.ndjson --domain=staging.example.test --owner=owner@example.test --source-id=portable-archive --media-root=/migration/uploads --batch=20
 
 Add --execute only after successful dry-run. The same progress, review, retry and media checks apply. The original small-file WordPress importer remains compatible.
+
+## Original archive URLs and automatic translations
+
+The London Nepal News source exports use /archives/{ID} as the original public permalink. Numeric archive permalinks are served directly for WordPress articles with that explicit path (or no recorded permalink); the existing internal slug remains stable for duplicate checks and old /news links redirect permanently. The source language retains /archives/{ID}; the opposite edition is /en/archives/{ID} or /ne/archives/{ID}. Other explicit permalink patterns are not rewritten to arbitrary routes. Confirm the original host is mapped to the new publisher before cutover.
+
+New and previously imported WordPress/portable articles are eligible for automatic translation even as drafts. The scheduler queues one eligible article per publisher per minute, respecting AI licensing, configured keys, publisher translation daily limit, AI attempt and token limits. Originals import independently; translations require editorial approval before public display. A failed paid attempt is never automatically reissued; manually retry in AI Studio after fixing its cause. Set IMPORT_AUTO_TRANSLATE=false to disable import-specific automation (regular publisher automation remains independent). Strict translation output uses stable segment IDs, requires every ID, and reconstructs the original sanitized DOM, preserving structure. Extremely long articles may still encounter model output limits; no silent truncation or fallback to untranslated content.

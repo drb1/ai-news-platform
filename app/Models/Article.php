@@ -40,7 +40,7 @@ class Article extends Model {use \App\Tenancy\BelongsToWebsite;
   return $q->where(fn($b)=>$b->where('articles.source_language',$english?'en':'ne')->orWhereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->orWhereNotNull('articles.retained_translation'))
    ->with(['outputs'=>fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')]);
  }
- protected function casts(): array{return ['published_at'=>'datetime','featured'=>'boolean','scheduled_at'=>'datetime','revision'=>'integer','is_demo'=>'boolean','is_short'=>'boolean','inline_media'=>'array','retained_translation'=>'array','legacy_data'=>'array'];}
+ protected function casts(): array{return ['published_at'=>'datetime','featured'=>'boolean','scheduled_at'=>'datetime','revision'=>'integer','is_demo'=>'boolean','is_short'=>'boolean','inline_media'=>'array','retained_translation'=>'array','legacy_data'=>'array','import_translation'=>'boolean'];}
  public function category(){return $this->belongsTo(Category::class);} public function user(){return $this->belongsTo(User::class);} public function outputs(){return $this->hasMany(AiOutput::class);}
  public function scopeVisible(Builder $q): Builder{return $q->where('status','published')->where('published_at','<=',now())->when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('is_demo',false));}
  public function sourceHash(): string{$parts=in_array($this->body_format,['markdown','html'],true)?[$this->title,$this->body,$this->body_format]:[$this->title,$this->body];if($this->sourceLanguage()==='en')$parts[]='source:en';return hash('sha256',json_encode($parts,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));}

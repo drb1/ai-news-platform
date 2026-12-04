@@ -128,7 +128,7 @@ final class WordPressMigration{
   }
   $a=Article::create(['legacy_id'=>$row['legacy_id'],'slug'=>$row['slug'],'title'=>$row['title'],'body'=>$row['body'],'body_format'=>'html','source_language'=>$row['source_language'],'category_id'=>$cat->id,'user_id'=>$owner,'author_name'=>$row['author_name']?:null,'status'=>$publish?'published':'draft','published_at'=>$row['published_at'],'image_path'=>$path,'image_credit'=>$row['image_credit']?:null,'seo_description'=>$row['seo_description']?:null,'youtube_id'=>$row['youtube_id'],'inline_media'=>$inline,'revision'=>1]);
   $legacy=$row['legacy_data'];$legacy['source_fingerprint']=MigrationFingerprint::of($row);
-  $a->forceFill(['legacy_data'=>$legacy,'views'=>$row['views']])->save();
+  $a->forceFill(['legacy_data'=>$legacy,'views'=>$row['views'],'import_translation'=>true])->save();
   app(Workflow::class)->record($a,null,$owner,'wordpress_import');
   $count=$this->comments($a,$row['comments']);
   return [$a,$count];

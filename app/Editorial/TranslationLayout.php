@@ -23,6 +23,22 @@ final class TranslationLayout{
   }
  }
  public function segments():array{return array_map(fn($n)=>$n->nodeValue,$this->nodes);}
+ public function keyedSegments():array{
+  $out=[];foreach($this->segments() as $i=>$text)$out['segment_'.($i+1)]=$text;
+  return $out;
+ }
+ public function responseSchema():array{
+  $props=[];foreach($this->keyedSegments() as $key=>$text)$props[$key]=['type'=>'string'];
+  return ['type'=>'object','properties'=>(object)$props,'required'=>array_keys($props),'additionalProperties'=>false];
+ }
+ public function renderResponse(array $segments):string{
+  // Positional arrays are retained for compatibility with already generated/test responses.
+  if(array_is_list($segments))return $this->render($segments);
+  $expected=$this->keyedSegments();
+  if(count($segments)!==count($expected)||array_diff_key($expected,$segments)||array_diff_key($segments,$expected))throw new RuntimeException('translation_layout_mismatch');
+  $ordered=[];foreach($expected as $key=>$source)$ordered[]=$segments[$key];
+  return $this->render($ordered);
+ }
  public function render(array $segments):string{
   if(!array_is_list($segments)||count($segments)!==count($this->nodes))throw new RuntimeException('translation_layout_mismatch');
   foreach($this->nodes as $i=>$node){
