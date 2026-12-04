@@ -162,3 +162,14 @@ Artisan::command('news:assert-no-bulk',function(){
  }
  return 0;
 })->purpose('Check that no recorded server-side bulk migration is writing');
+
+Artisan::command('news:backup-destination',function(){
+ try{$this->line(app(\App\Console\BackupDestination::class)->mode());return 0;}
+ catch(\Throwable $e){$this->error('Invalid backup destination configuration.');return 1;}
+})->purpose('Resolve configured encrypted backup destination');
+Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=}',function(){
+ try{
+  $key=app(\App\Console\BackupDestination::class)->upload((string)$this->option('name'),STDIN,(int)$this->option('bytes'),(string)$this->option('sha256'));
+  $this->info('Verified encrypted object: '.$key);return 0;
+ }catch(\Throwable $e){$this->error('Remote backup failed verification; retain the local encrypted archive.');return 1;}
+})->purpose('Upload and verify an encrypted host backup from standard input');

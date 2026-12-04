@@ -4,3 +4,6 @@
 # Runs daily at 03:15 server time. Brief maintenance window while database/media are copied.
 15 3 * * * /usr/local/sbin/news-platform-backup >> /var/log/news-platform-backup.log 2>&1
 # Restore verification is a separate operator task on an isolated host with AGE_IDENTITY.
+
+# NEWS_BACKUP_DESTINATION=auto uses S3 when configured, otherwise local.
+# BACKUP_KEEP_LOCAL=false (host wrapper only) removes this run's local archive after verified upload.
