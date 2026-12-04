@@ -5,7 +5,7 @@ use App\Editorial\ArticleText;
 use Illuminate\Support\Str;
 
 final class WordPressExport{
- private const META=['_thumbnail_id','_wp_attached_file','_wp_attachment_image_alt','_yoast_wpseo_title','_yoast_wpseo_metadesc','_yoast_wpseo_primary_category','_yoast_wpseo_focuskw','post_views_count','views','image_credit','photo_credit','youtube_id','video_url'];
+ private const META=['_thumbnail_id','_wp_attached_file','_wp_attachment_metadata','_wp_attachment_image_alt','_yoast_wpseo_title','_yoast_wpseo_metadesc','_yoast_wpseo_primary_category','_yoast_wpseo_focuskw','post_views_count','views','image_credit','photo_credit','youtube_id','video_url'];
  public static function allowedMeta(string $key):bool{return in_array($key,self::META,true);}
  private function list(mixed $value,string $field='export',?int $id=null):array{
   $context=$id===null?$field:'Post '.$id.' '.$field;
@@ -53,14 +53,14 @@ final class WordPressExport{
   $d=\DateTimeImmutable::createFromFormat('!Y-m-d H:i:s',$value,new \DateTimeZone('UTC'));
   return $d&&$d->format('Y-m-d H:i:s')===$value?$d->format('Y-m-d\TH:i:sP'):null;
  }
- private function path(mixed $value):?string{
+ private function path(mixed $value,bool $legacyFormats=false):?string{
   if(!is_string($value)||$value==='')return null;
   // Legacy exporter may prefix a year/month upload path with http:// but no hostname.
   // Resolve only this exact local path shape; never fetch a remote URL.
   if(preg_match('~^https?://([0-9]{4}/(?:0[1-9]|1[0-2])/[^?#]+)$~iD',$value,$relative))$value=$relative[1];
   if(str_contains($value,'://')){$url=parse_url($value);if(!is_array($url))return null;$value=$url['path']??'';$marker='/wp-content/uploads/';$pos=strpos($value,$marker);if($pos===false)return null;$value=substr($value,$pos+strlen($marker));}
   $value=rawurldecode($value);$value=ltrim($value,'/');
-  if(strlen($value)>500||preg_match('/[\x00-\x1f\\\\]/',$value)||preg_match('~(?:^|/)\.\.?(?:/|$)~',$value)||!preg_match('~\.(?:jpe?g|png|webp)$~iD',$value))return null;
+  if(strlen($value)>500||preg_match('/[\x00-\x1f\\\\]/',$value)||preg_match('~(?:^|/)\.\.?(?:/|$)~',$value)||!preg_match($legacyFormats?'~\.(?:jpe?g|png|webp|gif|bmp)$~iD':'~\.(?:jpe?g|png|webp)$~iD',$value))return null;
   return $value;
  }
  private function index(array $rows,string $key):array{$map=[];foreach($rows as $row){if(isset($row[$key]))$map[(string)$row[$key]][]=$row;}return $map;}
@@ -87,7 +87,7 @@ final class WordPressExport{
    $attachment=$posts[$thumb??0][0]??null;
    if($attachment&&($attachment['post_type']??'')==='attachment'){
     $p['featured_image']=$attachment['guid']??null;
-    foreach($meta[$thumb]??[] as $m)if($m['meta_key']==='_wp_attached_file')$p['featured_image_path']=$m['meta_value'];
+    foreach($meta[$thumb]??[] as $m){if($m['meta_key']==='_wp_attached_file')$p['featured_image_path']=$m['meta_value'];if($m['meta_key']==='_wp_attachment_metadata')$p['attachment_metadata']=$m['meta_value'];}
     $p['attachment_caption']=$attachment['post_excerpt']??null;
    }
    $rows[]=$p;
@@ -129,9 +129,21 @@ final class WordPressExport{
  public function readTables(array $tables,string $prefix,string $fallback='ne'):array{
   return $this->normalize($this->fromTables($tables),$prefix,0,$fallback);
  }
+ public function readTablesResilient(array $tables,string $prefix,string $fallback='ne'):array{
+  $rows=$this->fromTables($tables);$result=['articles'=>[],'available'=>count($rows),'prefix'=>$prefix,'warnings'=>[],'quarantine'=>[]];
+  foreach($rows as $row){
+   try{$one=$this->normalize([$row],$prefix,0,$fallback,true);$result['articles'][]=$one['articles'][0];$result['warnings']=array_merge($result['warnings'],$one['warnings']);}
+   catch(\RuntimeException $e){
+    // Only known source-validation errors are quarantined. Infrastructure/programming failures stop the run.
+    if(!preg_match('/^(Article \d+ (has an empty title|has an invalid or future UTC publication date|exceeds the 2 MB source body limit)|Invalid or duplicate comment ID for post \d+|Post \d+ has more than 5000 comments)/D',$e->getMessage()))throw $e;
+    $result['quarantine'][]=['id'=>(int)$row['ID'],'title'=>$this->text($row['post_title']??'',250),'date'=>(string)($row['post_date_gmt']??''),'status'=>'Quarantined','missing'=>0,'comments'=>count($row['comments']??[]),'category'=>'','language'=>'','details'=>$e->getMessage()];
+   }
+  }
+  return $result;
+ }
  public static function metaKeys():array{return self::META;}
  public function readRows(array $rows,string $fallback='ne'):array{return $this->normalize($rows,null,0,$fallback);}
- private function normalize(array $rows,?string $prefix,int $limit,string $fallback):array{
+ private function normalize(array $rows,?string $prefix,int $limit,string $fallback,bool $resilient=false):array{
   $rows=array_values(array_filter($rows,fn($p)=>($p['post_type']??'post')==='post'&&($p['post_status']??'publish')==='publish'&&empty($p['post_password'])));
   usort($rows,fn($a,$b)=>strcmp((string)($b['post_date_gmt']??''),(string)($a['post_date_gmt']??''))?:((int)($b['ID']??0)<=>(int)($a['ID']??0)));
   if(!$rows)throw new \RuntimeException('No public published posts found in export.');
@@ -144,7 +156,14 @@ final class WordPressExport{
    if(strlen($rawBody)>2000000)throw new \RuntimeException('Article '.$id.' exceeds the 2 MB source body limit.');
    $body=ArticleText::html($rawBody,'html');
    if(!preg_match('/<\/?[a-z][^>]*>/i',$rawBody))$body=ArticleText::editorHtml(html_entity_decode($rawBody,ENT_QUOTES|ENT_HTML5,'UTF-8'),'plain');
-   if($title===''||ArticleText::plain($body,'html')==='')throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
+   $issues=[];
+   if($title==='')throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
+   if(trim(str_replace("\xc2\xa0",' ',ArticleText::plain($body,'html')))===''){
+    if(!$resilient)throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
+    $excerpt=$this->text($p['post_excerpt']??'',2000);
+    $body=$excerpt!==''?ArticleText::editorHtml($excerpt,'plain'):'';
+    $issues[]=$excerpt!==''?'Empty sanitized body: original excerpt recovered; verify completeness.':'Empty sanitized body: no original text available.';
+   }
    $published=$this->date($p['post_date_gmt']??null);
    if(!$published||strtotime($published)>now()->timestamp)throw new \RuntimeException('Article '.$id.' has an invalid or future UTC publication date.');
    $meta=[];foreach($this->list($p['metadata']??null,'metadata',$id) as $m){$k=(string)($m['key']??$m['meta_key']??'');if(self::allowedMeta($k)&&is_scalar($m['value']??$m['meta_value']??null))$meta[$k]=mb_substr((string)($m['value']??$m['meta_value']),0,2000);}
@@ -166,17 +185,22 @@ final class WordPressExport{
     $comments[]=['id'=>$cid,'parent'=>max(0,(int)($c['parent']??0)),'name'=>$this->text($c['author']??'',150)?:'Legacy reader','body'=>$comment,'date'=>$this->date($c['date']??null)];
    }
    if(count($comments)>5000)throw new \RuntimeException('Post '.$id.' has more than 5000 comments; split or review separately.');
-   $image=$this->path($p['featured_image_path']??null)??$this->path($p['featured_image']??null);
+   $image=$this->path($p['featured_image_path']??null,$resilient)??$this->path($p['featured_image']??null,$resilient);
    $hasImage=!empty($p['featured_image'])||!empty($p['featured_image_path'])||!empty($meta['_thumbnail_id']);
    if($hasImage&&!$image)$warnings[]='Post '.$id.': featured image path cannot be resolved.';
    $inline=[];$unresolvedInline=0;$doc=new \DOMDocument('1.0','UTF-8');$doc->loadHTML('<?xml encoding="UTF-8"><html><body>'.$rawBody.'</body></html>',LIBXML_NONET|LIBXML_NOERROR|LIBXML_NOWARNING);
-   foreach($doc->getElementsByTagName('img') as $img){$src=$img->getAttribute('src');$local=$this->path($src);if($local)$inline[]=['path'=>$local,'alt'=>$this->text($img->getAttribute('alt'),255)];else {$unresolvedInline++;$warnings[]='Post '.$id.': unsupported inline image reference.';}}
+   foreach($doc->getElementsByTagName('img') as $img){$src=$img->getAttribute('src');$local=$this->path($src,$resilient);if($local)$inline[]=['path'=>$local,'alt'=>$this->text($img->getAttribute('alt'),255)];else {$unresolvedInline++;$warnings[]='Post '.$id.': unsupported inline image reference.';}}
    $video=null;$candidate=$meta['youtube_id']??$meta['video_url']??'';if(preg_match('/^[A-Za-z0-9_-]{11}$/D',$candidate))$video=$candidate;
    elseif(preg_match('~(?:youtube\.com/(?:watch\?v=|embed/|shorts/)|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])~i',$candidate.' '.$rawBody,$m))$video=$m[1];
    $views=filter_var($meta['post_views_count']??$meta['views']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>2147483647]]);
    // Preserve only vetted source references; do not expose arbitrary plugin metadata.
    $safeMeta=array_intersect_key($meta,array_flip(['_thumbnail_id','_yoast_wpseo_title','_yoast_wpseo_metadesc','_yoast_wpseo_primary_category','_yoast_wpseo_focuskw','post_views_count','views','image_credit','photo_credit','youtube_id']));
    $normalized[]=['legacy_id'=>$id,'slug'=>$targetSlug,'title'=>$title,'body'=>$body,'source_language'=>$language,'published_at'=>$published,'author_name'=>$this->text($p['author']??'',150),'category_slug'=>$catSlug,'category_name'=>$primary['name']??'Uncategorized','seo_description'=>$this->text($p['seo_description']??$meta['_yoast_wpseo_metadesc']??$p['post_excerpt']??'',320),'image'=>$image,'has_image'=>$hasImage,'inline'=>$inline,'unresolved_inline'=>$unresolvedInline,'image_credit'=>$this->text($meta['image_credit']??$meta['photo_credit']??'',255),'youtube_id'=>$video,'views'=>$views===false?0:$views,'comments'=>$comments,'legacy_data'=>['source'=>'wordpress','original_title'=>$fullTitle,'original_slug'=>$this->text($slug,200),'guid'=>$this->text($p['guid']??'',500),'permalink'=>$this->text($p['legacy_permalink']??'',500),'modified_at'=>$this->date($p['post_modified_gmt']??null),'taxonomy'=>$tax,'metadata'=>$safeMeta,'image_path'=>$image,'inline_images'=>$inline,'historical_statistics'=>array_values(array_filter($this->list($p['historical_statistics']??null,'historical_statistics',$id),fn($s)=>is_scalar($s['category']??null)&&is_numeric($s['value']??null)))]];
+   if($resilient){
+    $last=array_key_last($normalized);
+    if($issues)$normalized[$last]['migration_issues']=$issues;
+    if($image)$normalized[$last]['media_candidates']=LegacyMedia::candidates($image,$p['attachment_metadata']??null);
+   }
   }
   return ['articles'=>$normalized,'available'=>$available,'prefix'=>$prefix,'warnings'=>array_slice($warnings,0,200)];
  }

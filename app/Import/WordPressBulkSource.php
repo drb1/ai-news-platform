@@ -48,6 +48,7 @@ final class WordPressBulkSource implements CmsBulkSource{
  public function identity():string{return 'wordpress';}
  public function countThrough(int $through):int{return (int)$this->query('SELECT COUNT(*) AS n FROM '.$this->name('posts').' WHERE '.$this->publicPosts().' AND ID <= ?',[$through])[0]['n'];}
  public function normalize(array $page,string $language):array{return app(WordPressExport::class)->readTables($page['tables'],$this->prefix,$language);}
+ public function normalizeResilient(array $page,string $language):array{return app(WordPressExport::class)->readTablesResilient($page['tables'],$this->prefix,$language);}
  public function through():int{return (int)($this->query('SELECT MAX(ID) AS max_id FROM '.$this->name('posts').' WHERE '.$this->publicPosts())[0]['max_id']??0);}
  public function batch(int $after,int $through,int $limit):array{
   if($limit<1||$limit>50)throw new \RuntimeException('Batch size must be between 1 and 50.');
@@ -57,7 +58,7 @@ final class WordPressBulkSource implements CmsBulkSource{
   $meta=$this->related('postmeta','post_id',$ids,' AND meta_key IN ('.$this->placeholders($keys).')',$keys);
   $thumbs=[];foreach($meta as $m)if($m['meta_key']==='_thumbnail_id'&&ctype_digit((string)$m['meta_value'])&&(int)$m['meta_value']>0)$thumbs[]=(int)$m['meta_value'];
   $attachments=$this->related('posts','ID',array_values(array_unique($thumbs))," AND post_type='attachment'");
-  $meta=array_merge($meta,$this->related('postmeta','post_id',array_column($attachments,'ID')," AND meta_key='_wp_attached_file'"));
+  $meta=array_merge($meta,$this->related('postmeta','post_id',array_column($attachments,'ID')," AND meta_key IN ('_wp_attached_file','_wp_attachment_metadata')"));
   $relations=$this->related('term_relationships','object_id',$ids);
   $tax=$this->related('term_taxonomy','term_taxonomy_id',array_values(array_unique(array_column($relations,'term_taxonomy_id'))));
   return ['last'=>$last,'tables'=>[

@@ -82,6 +82,9 @@ final class WordPressImportController{
    $this->csv($out,['Record','Import ID','Legacy ID','Headline','Category','Language','Publication UTC','State','Missing images','Comments','Target article ID','Details']);
    $this->csv($out,['Summary','','','','','','',$run['status'],'','','','Source '.$run['source_id'].'; round '.($run['round']??1).'; processed '.($run['processed']??0).'/'.($run['total']??0).'; retries '.($run['retries']??0).'; '.($run['error']??'')]);
    foreach(WordPressImport::where('bulk_key',$key)->lazyById(100) as $job)$this->reportRows($out,$job->id,$job->report);
+   foreach(\App\Import\BulkMigrationMonitor::batchReports($key) as $batch){
+    foreach($batch['preview']??[] as $p)$this->csv($out,['Preflight / review',null,$p['id'],$p['title'],$p['category'],$p['language'],$p['date'],$p['status'],$p['missing'],$p['comments'],null,$p['details']??'']);
+   }
    if(isset($run['blocked_preview']))$this->reportRows($out,null,$run['blocked_preview']);
    fclose($out);
    });
@@ -104,7 +107,7 @@ final class WordPressImportController{
   $results=[];foreach($report['results']??[] as $r)$results[$r['id']]=$r;
   foreach($report['preview']??[] as $p){
    $r=$results[$p['id']]??null;
-   $this->csv($out,['Article',$id,$p['id'],$p['title'],$p['category'],$p['language'],$p['date'],$r['status']??$p['status'],$p['missing'],$r['comments']??$p['comments'],$r['article_id']??null,'']);
+   $this->csv($out,['Article',$id,$p['id'],$p['title'],$p['category'],$p['language'],$p['date'],$r['status']??$p['status'],$p['missing'],$r['comments']??$p['comments'],$r['article_id']??null,$p['details']??'']);
    unset($results[$p['id']]);
   }
   foreach($results as $r)$this->csv($out,['Article',$id,$r['id'],'','','','',$r['status'],'',$r['comments'],$r['article_id'],'']);

@@ -11,12 +11,21 @@ final class BulkMigrationMonitor{
   if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Invalid migration key.');
   return Storage::disk('local')->path(self::directory().'/bulk-'.$key.'.json');
  }
+ public static function batchReport(string $key,int $round,int $last):string{
+  return self::path($key).'.round-'.max(1,$round).'.batch-'.max(1,$last).'.report';
+ }
+ public static function batchReports(string $key):\Generator{
+  foreach(glob(self::path($key).'.round-*.batch-*.report')?:[] as $path){
+   $report=json_decode(file_get_contents($path),true);
+   if(is_array($report))yield $report;
+  }
+ }
  public static function read(string $key,bool $details=false):?array{
   $path=self::path($key);if(!is_file($path))return null;
   $raw=file_get_contents($path);if($raw===false)return null;
   $state=json_decode($raw,true);if(!is_array($state))return null;
   $blocked=$state['blocked_preview']??null;
-  $state=array_intersect_key($state,array_flip(['source_id','prefix','adapter','status','round','through','after','total','processed','imported','skipped','review','pending','next','retries','updated_at','error','compare']));
+  $state=array_intersect_key($state,array_flip(['source_id','prefix','adapter','status','round','through','after','total','processed','imported','skipped','review','pending','next','retries','updated_at','error','compare','resilient','audit','only_id','quarantined','held','missing_media']));
   if($details&&is_array($blocked))$state['blocked_preview']=$blocked;
   $state['key']=$key;$state['status']=$state['status']??(($state['after']??0)>=($state['through']??0)&&empty($state['pending'])?'completed':'paused');
   if(in_array($state['status'],['running','retrying'],true)){

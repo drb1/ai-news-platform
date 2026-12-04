@@ -125,7 +125,7 @@ Artisan::command('platform:release-check',function(){
  return $errors?1:0;
 })->purpose('Check release-critical configuration without exposing secrets');
 
-Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=}',function(){
+Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--min-free-mb=15360}',function(){
  try{
   foreach(['domain','owner','source-id','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
   $prefix=$this->option('prefix');
@@ -141,7 +141,7 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
   }else throw new \RuntimeException('Supported source adapters: wordpress and portable.');
   $site=Website::where('domain',strtolower($this->option('domain')))->firstOrFail();
   $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
-  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'));
+  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'),(bool)($this->option('resilient')||$this->option('preflight')),(bool)$this->option('preflight'),(int)$this->option('only-id'),(int)$this->option('min-free-mb'));
   return 0;
  }catch(\PDOException $e){$this->error('Database connection or query failed. Check access, schema and server logs.');return 1;}
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
