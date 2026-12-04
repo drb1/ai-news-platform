@@ -89,7 +89,7 @@ final class WordPressSql{
       $next=$sql[$i++];$value.=match($next){'0'=>"\0",'n'=>"\n",'r'=>"\r",'t'=>"\t",'b'=>"\x08",'Z'=>"\x1a",default=>$next};continue;
      }if($c==="'"){if(($sql[$i]??'')==="'"){$i++;$value.="'";continue;}$closed=true;break;}$value.=$c;}
      if(!$closed)throw new \RuntimeException('Unterminated SQL value.');$values[]=$value;
-    }elseif(preg_match('/\G(?:NULL|[-+]?\d+(?:\.\d+)?)(?=\s*[,)] )/ix',$sql,$m,0,$i)){
+    }elseif(preg_match('/\G(?:NULL|[-+]?\d+(?:\.\d+)?)(?=\s*[,\)])/i',$sql,$m,0,$i)){
      $i+=strlen($m[0]);$values[]=strcasecmp($m[0],'NULL')===0?null:$m[0];
     }else throw new \RuntimeException('Unsupported SQL value. Export plain INSERT VALUES with quoted text.');
     $space();$delimiter=$sql[$i++]??'';if($delimiter===')')break;if($delimiter!==',')throw new \RuntimeException('Invalid SQL tuple.');
