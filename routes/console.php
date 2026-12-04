@@ -213,3 +213,9 @@ Artisan::command('platform:storage-inventory {--limit=3}',function(){
  $count=app(\App\Services\StorageInventory::class)->run((int)$this->option('limit'));$this->info('Measured '.$count.' publisher storage inventories. No media changed.');return 0;
 });
 \Illuminate\Support\Facades\Schedule::command('platform:storage-inventory')->everyMinute()->withoutOverlapping(10)->runInBackground();
+
+Artisan::command('platform:remote-sync {--initialize : Initialize a fresh dedicated publisher database}',function(){
+ try{app(\App\Hosting\RemoteAgent::class)->sync((bool)$this->option('initialize'));$this->info('Signed remote licence synchronized.');return 0;}
+ catch(\Throwable $e){$this->error('Remote check-in failed. Confirm the configured origin, domain, token, signing key and local database. Existing lease retained.');return 1;}
+});
+\Illuminate\Support\Facades\Schedule::command('platform:remote-sync')->everyFiveMinutes()->when(fn()=>config('remote.mode'))->withoutOverlapping(5)->runInBackground();
