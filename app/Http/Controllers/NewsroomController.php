@@ -21,7 +21,7 @@ class NewsroomController {
   $data=$this->validated($r);$data['user_id']=$r->user()->id;$data['slug']=substr(Str::slug($data['title'])?:'news',0,150).'-'.strtolower(Str::random(10));$data['revision']=1;
   $uploaded=[];
   try{$article=DB::transaction(function()use($data,$r,&$uploaded){$a=Article::create($this->assignCategory($this->storeImages($data,$r,$uploaded)));app(\App\Editorial\Workflow::class)->record($a,null,$r->user()->id,'created');return $a;});}
-  catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
+  catch(Throwable $e){\App\Editorial\MediaObjects::delete($uploaded);throw $e;}
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>0])->delete();
   return redirect()->route('admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':new')->with('notice','Article saved.');
  }
@@ -39,7 +39,7 @@ class NewsroomController {
    $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);
    if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
-  });}catch(Throwable $e){Storage::disk('local')->delete($uploaded);throw $e;}
+  });}catch(Throwable $e){\App\Editorial\MediaObjects::delete($uploaded);throw $e;}
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>$article->id])->delete();
   return redirect()->route($article->isShortFormat()?'publisher.shorts.edit':'admin.edit',$article)->with('cleared_draft',app(\App\Tenancy\CurrentSite::class)->id().':'.$r->user()->id.':'.$article->id)->with('notice','Article saved. AI outputs for older text are hidden.');
  }
@@ -59,14 +59,14 @@ class NewsroomController {
  private function storeImages(array $data,Request $r,array &$uploaded):array{
   $site=app(\App\Tenancy\CurrentSite::class)->id();
   if($r->hasFile('image')){
-   $path=$r->file('image')->store('sites/'.$site.'/articles','local');abort_unless($path,500,'Upload failed.');$uploaded[]=$path;$data['image_path']=$path;
+   $path=\App\Editorial\MediaObjects::upload($r->file('image'),'articles');abort_unless($path,500,'Upload failed.');$uploaded[]=$path;$data['image_path']=$path;
   }
   if(array_key_exists('inline_media',$data)){
    $media=[];
    foreach($data['inline_media']??[] as $row){
     $assetId=$row['asset_id']??null;
     if(!empty($row['file'])){
-     $file=$row['file'];$path=$file->store('sites/'.$site.'/library','local');abort_unless($path,500,'Inline image upload failed.');$uploaded[]=$path;
+     $file=$row['file'];$path=\App\Editorial\MediaObjects::upload($file,'library');abort_unless($path,500,'Inline image upload failed.');$uploaded[]=$path;
      $asset=\App\Models\MediaAsset::create(['user_id'=>$r->user()->id,'path'=>$path,'name'=>mb_substr(pathinfo($file->getClientOriginalName(),PATHINFO_FILENAME)?:'Article image',0,200),'credit'=>$row['credit']??null,'alt_text'=>$row['alt_text']??null]);
      $assetId=$asset->id;
     }
@@ -137,7 +137,7 @@ class NewsroomController {
     $targetKind=$fresh->targetLanguage()==='en'?'audio_en':'audio';$fresh->outputs()->where('kind',$targetKind)->where('source_hash',$fresh->sourceHash())->delete();
    }
    $result->approved_at=$approve?now():null;$result->save();});}
- public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path,404);return \App\Editorial\MediaObjects::response($path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function previewThumbnail(Article $article,AiOutput $output){
   $this->access()->requirePublisher();
   abort_unless((int)$output->article_id===(int)$article->id&&$output->kind==='thumbnail'&&$output->source_hash===$article->sourceHash(),404);

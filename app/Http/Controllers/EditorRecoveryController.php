@@ -8,8 +8,8 @@ use Illuminate\Support\Facades\{DB,Storage};
 final class EditorRecoveryController{
  public function upload(Request $r,Access $access){
   $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','credit'=>'nullable|string|max:255','alt_text'=>'nullable|string|max:255']);
-  $file=$r->file('image');$path=$file->store('sites/'.app(CurrentSite::class)->id().'/library','local');
-  abort_unless($path,500);try{$asset=MediaAsset::create(['path'=>$path,'user_id'=>$r->user()->id,'name'=>mb_substr(pathinfo($file->getClientOriginalName(),PATHINFO_FILENAME),0,200),'credit'=>$d['credit']??null,'alt_text'=>$d['alt_text']??null]);}catch(\Throwable $e){Storage::disk('local')->delete($path);throw $e;}
+  $file=$r->file('image');$path=\App\Editorial\MediaObjects::upload($file,'library');
+  abort_unless($path,500);try{$asset=MediaAsset::create(['path'=>$path,'user_id'=>$r->user()->id,'name'=>mb_substr(pathinfo($file->getClientOriginalName(),PATHINFO_FILENAME),0,200),'credit'=>$d['credit']??null,'alt_text'=>$d['alt_text']??null]);}catch(\Throwable $e){\App\Editorial\MediaObjects::delete($path);throw $e;}
   return response()->json(['id'=>$asset->id,'name'=>$asset->name,'alt_text'=>$asset->alt_text,'url'=>route('editorial.media.image',$asset)]);
  }
  private function key(Request $r,Access $access):array{

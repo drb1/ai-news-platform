@@ -17,14 +17,14 @@ class EditorialController {
  }
  public function media(Request $r,Access $access){$access->requirePublisher();$d=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($d['q']??'');return view('admin.media',['assets'=>MediaAsset::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('credit','like','%'.$q.'%')->orWhere('alt_text','like','%'.$q.'%')))->latest('id')->paginate(24)->withQueryString(),'q'=>$q]);}
  public function updateMedia(Request $r,MediaAsset $asset,Access $access){$access->requirePublisher();$asset->update($r->validate(['name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']));return back()->with('notice','Media details updated.');}
- public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePublisher();abort_unless(Storage::disk('local')->exists($asset->path),404);return Storage::disk('local')->download($asset->path);}
+ public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store'],true);}
  public function upload(Request $r,Access $access){
   $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp|max:5120','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
-  $path=$r->file('image')->store('sites/'.app(CurrentSite::class)->id().'/library','local');abort_unless($path,500,'Upload failed.');
-  unset($d['image']);try{MediaAsset::create($d+['path'=>$path,'user_id'=>$r->user()->id]);}catch(\Throwable $e){Storage::disk('local')->delete($path);throw $e;}
+  $path=\App\Editorial\MediaObjects::upload($r->file('image'),'library');abort_unless($path,500,'Upload failed.');
+  unset($d['image']);try{MediaAsset::create($d+['path'=>$path,'user_id'=>$r->user()->id]);}catch(\Throwable $e){\App\Editorial\MediaObjects::delete($path);throw $e;}
   return back()->with('notice','Image uploaded to the private media library.');
  }
- public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();abort_unless(Storage::disk('local')->exists($asset->path),404);return response()->file(Storage::disk('local')->path($asset->path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Access $access){$access->requireOwner();return view('admin.ads',['ads'=>Advertisement::with('media')->latest('id')->paginate(25),'assets'=>MediaAsset::orderBy('name')->get()]);}
  public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
   $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(\App\Themes\Design::allSlots())],'media_asset_id'=>['required',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean']);
@@ -33,8 +33,7 @@ class EditorialController {
  }
  public function adImage(Advertisement $advertisement){
   $ad=Advertisement::visible()->with('media')->findOrFail($advertisement->id);
-  abort_unless(Storage::disk('local')->exists($ad->media->path),404);
-  return response()->file(Storage::disk('local')->path($ad->media->path),['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);
+  return \App\Editorial\MediaObjects::response($ad->media->path,['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);
  }
  public function staff(Access $access){$access->requireOwner();return view('admin.staff',['members'=>app(CurrentSite::class)->get()->members()->orderBy('name')->get()]);}
  public function addStaff(Request $r,Access $access){

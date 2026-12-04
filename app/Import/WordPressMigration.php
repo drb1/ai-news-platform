@@ -64,8 +64,8 @@ final class WordPressMigration{
  private function storeImage(?\ZipArchive $archive,?string $source,array &$written,bool $allowMissing):?string{
   if(!$source)return null;
   $image=$this->image($archive,$source);if(!$image){if(!$allowMissing)throw new \RuntimeException('Missing or unsupported image.');return null;}
-  [$bytes,$ext]=$image;$path='sites/'.app(CurrentSite::class)->id().'/articles/wp-'.Str::uuid().'.'.$ext;
-  $written[]=$path;Storage::disk('local')->put($path,$bytes);return $path;
+  [$bytes,$ext]=$image;$path=\App\Editorial\MediaObjects::newPath('articles','wp-'.Str::uuid().'.'.$ext);
+  $written[]=$path;\App\Editorial\MediaObjects::put($path,$bytes);return $path;
  }
  public function advance(int $jobId,int $owner,int $batch=5):WordPressImport{
   // Each article and its associated progress update commit together; a later
@@ -99,7 +99,7 @@ final class WordPressMigration{
      $job->save();return $job->status==='completed';
     });
    }catch(\Throwable $e){
-    foreach($written as $path)Storage::disk('local')->delete($path);
+    foreach($written as $path){try{\App\Editorial\MediaObjects::delete($path);}catch(\Throwable $cleanup){Log::warning('Media cleanup failed',['website_id'=>app(CurrentSite::class)->id()]);}}
     // Preserve progress, do not persist exception messages that may contain
     // SQL values or other confidential article content.
     Log::warning('WordPress migration stopped',['website_id'=>app(CurrentSite::class)->id(),'import_id'=>$jobId,'exception'=>get_class($e)]);
