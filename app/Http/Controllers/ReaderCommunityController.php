@@ -22,7 +22,7 @@ final class ReaderCommunityController{
   // Screen before responding to the reader. Never expose the comment until approved.
   app(\App\Editorial\CommentScreening::class)->screen($comment);
   $comment->refresh();
-  $target=route($r->input('edition')==='en'&&$article->hasEdition(true)?'article.en':($article->hasEdition(false)?'article':'article.en'),$article->slug);
+  $target=$article->publicUrl(($r->input('edition')==='en'&&$article->hasEdition(true))||!$article->hasEdition(false));
   if($comment->status==='approved')return redirect($target.'#comment-'.$comment->id);
   return redirect($target.'#comments')->with('reader_notice','Your comment is awaiting editorial review.');
  }

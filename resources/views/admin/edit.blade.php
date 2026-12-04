@@ -2,7 +2,7 @@
 @php($editingShort=$article->exists&&$article->isShortFormat())
 @section('title',$editingShort?'Edit short':($article->exists?'Edit article':'New article'))
 @section('content')
-<div class="section-heading"><div><a class="small-link" href="{{ route($editingShort?'publisher.shorts':'admin.index') }}">{{ $editingShort?'← All shorts':'← All articles' }}</a><h1>{{ $editingShort?'Edit short':($article->exists?'Edit article':'New article') }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ route($article->sourceLanguage()==='en'?'article.en':'article',$article->slug) }}">{{ $editingShort?'View live short':'View live article' }} ↗</a>@endif</div>
+<div class="section-heading"><div><a class="small-link" href="{{ route($editingShort?'publisher.shorts':'admin.index') }}">{{ $editingShort?'← All shorts':'← All articles' }}</a><h1>{{ $editingShort?'Edit short':($article->exists?'Edit article':'New article') }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ $article->publicUrl($article->sourceLanguage()==='en') }}">{{ $editingShort?'View live short':'View live article' }} ↗</a>@endif</div>
 @if($article->exists&&$article->legacy_id&&($article->legacy_data['source']??null)==='wordpress'&&$canPublish)
 <section class="card"><details><summary>WordPress source details · #{{ $article->legacy_id }}</summary>
 <p class="muted">Read-only migration metadata. Review category mapping, original URLs and image references before publication.</p>

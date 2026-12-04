@@ -30,7 +30,7 @@
                 <strong>{{ \App\Themes\Edition::say('ताजा अपडेट','Breaking news') }}</strong>
                 <div class="ticker-track" aria-live="off">
                     @foreach($tickerStories as $tickerStory)
-                        <a class="ticker-story" href="{{ \App\Themes\Edition::route('article',$tickerStory->slug) }}" @if(!$loop->first) hidden @endif>{{ \App\Themes\Edition::title($tickerStory) }}</a>
+                        <a class="ticker-story" href="{{ \App\Themes\Edition::route('article',$tickerStory) }}" @if(!$loop->first) hidden @endif>{{ \App\Themes\Edition::title($tickerStory) }}</a>
                     @endforeach
                 </div>
                 @if($tickerStories->count()>1)
@@ -44,9 +44,9 @@
             <section class="headline-stack" aria-label="{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
                 @foreach($articles->take(3) as $item)
                     @if($loop->first)
-                        <h1 class="first-headline"><a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::title($item) }}</a></h1>
+                        <h1 class="first-headline"><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h1>
                     @else
-                        <h2 class="support-headline"><a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::title($item) }}</a></h2>
+                        <h2 class="support-headline"><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2>
                     @endif
                     <div class="headline-byline story-meta"><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time><span class="story-author">{{ $item->byline() }}</span></div>
                 @endforeach
@@ -66,7 +66,7 @@
                         <button type="button" class="latest-arrow prev" data-scroll="-1" aria-label="Previous news">‹</button>
                         <div class="latest-scroll">
                             @foreach(\App\Models\Article::visible()->newsOnly()->forEdition($en)->with(['category','user'])->latest('published_at')->limit(12)->get() as $item)
-                                <a href="{{ \App\Themes\Edition::route('article',$item->slug) }}" class="latest-tile">
+                                <a href="{{ \App\Themes\Edition::route('article',$item) }}" class="latest-tile">
                                     @if($item->image_path)
                                         <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
                                     @endif
