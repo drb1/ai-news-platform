@@ -29,15 +29,16 @@ final class WordPressMigration{
     $state=$review?'Review':($same?'Existing':($conflict?'Conflict':'New'));
     $report[$review?'review':($same?'existing':($conflict?'conflicts':'new'))]++;
     if($review)$report['warnings'][]='Post '.$id.': source changed or baseline unavailable; target retained for editorial review.';
-    $missing=0;
+    $missing=0;$missingPaths=[];
     if(!$same&&!$conflict){
      $missing+=(int)($row['unresolved_inline']??0);
-     if($row['has_image']&&!$row['image'])$missing++;
-     if($row['image']&&!$this->image($archive,$row['image']))$missing++;
-     foreach($row['inline'] as $image)if(!$this->image($archive,$image['path']))$missing++;
+     if($row['has_image']&&!$row['image']){$missing++;$missingPaths[]='Unresolved featured attachment';}
+     if($row['image']&&!$this->image($archive,$row['image'])){$missing++;$missingPaths[]=$row['image'];}
+     foreach($row['inline'] as $image)if(!$this->image($archive,$image['path'])){$missing++;$missingPaths[]=$image['path'];}
+     if(!empty($row['unresolved_inline']))$missingPaths[]='Unresolved inline image references: '.$row['unresolved_inline'];
     }
     $report['missing_media']+=$missing;$report['comments']+=count($row['comments']);
-    if(count($report['preview'])<100)$report['preview'][]=['id'=>$id,'title'=>$row['title'],'category'=>$row['category_name'],'language'=>$row['source_language'],'date'=>$row['published_at'],'status'=>$state,'missing'=>$missing,'comments'=>count($row['comments'])];
+    if(count($report['preview'])<100)$report['preview'][]=['id'=>$id,'title'=>$row['title'],'category'=>$row['category_name'],'language'=>$row['source_language'],'date'=>$row['published_at'],'status'=>$state,'missing'=>$missing,'comments'=>count($row['comments']),'details'=>implode('; ',array_merge($row['migration_issues']??[],$missingPaths))];
    }
   }finally{$archive?->close();}
   return $report;
@@ -92,12 +93,12 @@ final class WordPressMigration{
      }else{
       if(Article::where('slug',$row['slug'])->exists())throw new \RuntimeException('Article slug collision.');
       $zip=$this->openZip($job->media_zip);
-      try{[$article,$count]=$this->article($row,$owner,$job->publish,$job->allow_missing_media,$zip,$written);}
+      try{[$article,$count]=$this->article($row,$owner,$job->publish&&empty($row['migration_issues']),$job->allow_missing_media,$zip,$written);}
       finally{$zip?->close();}
       $outcome='imported';
      }
      $report=$job->report;
-     $resultStatus=$outcome;
+     $resultStatus=$outcome==='imported'&&!empty($row['migration_issues'])?'held_draft':$outcome;
      if($existing&&($report['compare']??false)&&(($existing->legacy_data['source_fingerprint']??null)!==MigrationFingerprint::of($row)))$resultStatus='review';
      $report['results'][]=['id'=>$row['legacy_id'],'article_id'=>$existing?->id??$article->id,'status'=>$resultStatus,'comments'=>$count];
      $job->processed++;$job->{$outcome}++;$job->report=$report;$job->status=$job->processed===$job->total?'completed':'running';
@@ -127,8 +128,8 @@ final class WordPressMigration{
    $inline[]=['asset_id'=>$asset->id,'after'=>$after++,'alt_text'=>$image['alt']];
   }
   $a=Article::create(['legacy_id'=>$row['legacy_id'],'slug'=>$row['slug'],'title'=>$row['title'],'body'=>$row['body'],'body_format'=>'html','source_language'=>$row['source_language'],'category_id'=>$cat->id,'user_id'=>$owner,'author_name'=>$row['author_name']?:null,'status'=>$publish?'published':'draft','published_at'=>$row['published_at'],'image_path'=>$path,'image_credit'=>$row['image_credit']?:null,'seo_description'=>$row['seo_description']?:null,'youtube_id'=>$row['youtube_id'],'inline_media'=>$inline,'revision'=>1]);
-  $legacy=$row['legacy_data'];$legacy['source_fingerprint']=MigrationFingerprint::of($row);
-  $a->forceFill(['legacy_data'=>$legacy,'views'=>$row['views'],'import_translation'=>true])->save();
+  $legacy=$row['legacy_data'];$legacy['source_fingerprint']=MigrationFingerprint::of($row);if(!empty($row['migration_issues']))$legacy['migration_issues']=$row['migration_issues'];if(!empty($row['migration_media_recovery']))$legacy['migration_media_recovery']=$row['migration_media_recovery'];
+  $a->forceFill(['legacy_data'=>$legacy,'views'=>$row['views'],'import_translation'=>empty($row['migration_issues'])])->save();
   app(Workflow::class)->record($a,null,$owner,'wordpress_import');
   $count=$this->comments($a,$row['comments']);
   return [$a,$count];

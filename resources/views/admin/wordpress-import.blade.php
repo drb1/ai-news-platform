@@ -7,12 +7,13 @@
 <section class="card" data-bulk-dashboard data-status-url="{{ route('publisher.wordpress.bulkStatus',[],false) }}">
 <h2>Bulk archive migration</h2>
 <p class="muted">Monitor server-side migrations here. The secure operator command runs independently of this page. Refreshes automatically while the page is open.</p>
+<label>Show runs <select data-bulk-filter><option value="all">All runs</option><option value="audit">Preflight audits</option><option value="issues">Needs review</option><option value="completed">Completed</option><option value="blocked">Blocked / interrupted</option></select></label>
 <p data-bulk-message role="status">Loading migration status…</p>
 <div style="overflow:auto"><table data-bulk-table hidden>
-<thead><tr><th>Source / pass</th><th>Status</th><th>Progress</th><th>Imported</th><th>Skipped</th><th>Review</th><th>Retries</th><th>Report</th></tr></thead>
+<thead><tr><th>Source / pass</th><th>Status</th><th>Progress</th><th>Imported</th><th>Skipped</th><th>Review</th><th>Held drafts</th><th>Quarantined</th><th>Missing media</th><th>Retries</th><th>Report</th></tr></thead>
 <tbody data-bulk-rows></tbody>
 </table></div>
-<details><summary>Server-side migration instructions</summary><p>Restore the old database to an isolated MySQL/MariaDB snapshot, mount the old uploads privately, and run <code>php artisan news:wordpress-bulk --help</code> in the application container. Use <code>--incremental</code> for a new snapshot after a completed pass. Portable NDJSON is also supported via <code>news:cms-bulk --source=portable</code>. The web interface never requests database credentials.</p></details>
+<details><summary>Server-side migration instructions</summary><p>Restore the old database to an isolated MySQL/MariaDB snapshot, mount the old uploads privately, and run <code>php artisan news:wordpress-bulk --help</code> in the application container. Use <code>--preflight</code> for a complete read-only article audit with a CSV report, or <code>--resilient --execute</code> to import valid records and hold incomplete drafts. Use <code>--only-id=158</code> with a new source ID to retry a quarantined record after recovery. Existing drafts can be repaired in the article editor; the importer never overwrites them. Use <code>--incremental</code> for a new snapshot after a completed pass. Portable NDJSON is also supported via <code>news:cms-bulk --source=portable</code>. The web interface never requests database credentials.</p></details>
 </section>
 <section class="card">
 <h2>Prepare an import</h2>
@@ -74,9 +75,9 @@
 @endforeach
 </ul></section>
 @endif
-<section class="card"><h2>Article preview (first 100)</h2><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Category</th><th>Language</th><th>UTC date</th><th>State</th><th>Missing images</th><th>Comments</th></tr></thead><tbody>
+<section class="card"><h2>Article preview (first 100)</h2><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Category</th><th>Language</th><th>UTC date</th><th>State</th><th>Missing images</th><th>Comments</th><th>Details</th></tr></thead><tbody>
 @foreach($job->report['preview'] as $row)
-<tr><td>{{ $row['id'] }}</td><td>{{ $row['title'] }}</td><td>{{ $row['category'] }}</td><td>{{ $row['language'] }}</td><td>{{ $row['date'] }}</td><td>{{ $row['status'] }}</td><td>{{ $row['missing'] }}</td><td>{{ $row['comments'] }}</td></tr>
+<tr><td>{{ $row['id'] }}</td><td>{{ $row['title'] }}</td><td>{{ $row['category'] }}</td><td>{{ $row['language'] }}</td><td>{{ $row['date'] }}</td><td>{{ $row['status'] }}</td><td>{{ $row['missing'] }}</td><td>{{ $row['comments'] }}</td><td>{{ $row['details']??'' }}</td></tr>
 @endforeach
 </tbody></table></div></section>
 @if($job->report['results'])
@@ -88,5 +89,5 @@
 @endif
 @endif
 <script src="/js/wordpress-import.js?v=1" defer></script>
-<script src="/js/bulk-migration.js?v=1" defer></script>
+<script src="/js/bulk-migration.js?v=2" defer></script>
 @endsection
