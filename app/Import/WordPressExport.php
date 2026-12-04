@@ -7,11 +7,41 @@ use Illuminate\Support\Str;
 final class WordPressExport{
  private const META=['_thumbnail_id','_wp_attached_file','_wp_attachment_image_alt','_yoast_wpseo_title','_yoast_wpseo_metadesc','_yoast_wpseo_primary_category','_yoast_wpseo_focuskw','post_views_count','views','image_credit','photo_credit','youtube_id','video_url'];
  public static function allowedMeta(string $key):bool{return in_array($key,self::META,true);}
- private function list(mixed $value):array{
+ private function list(mixed $value,string $field='export',?int $id=null):array{
+  $context=$id===null?$field:'Post '.$id.' '.$field;
   if($value===null||$value==='')return [];
-  if(is_string($value))$value=json_decode($value,true,512,JSON_THROW_ON_ERROR);
-  if(!is_array($value)||!array_is_list($value))throw new \RuntimeException('Expected JSON array of related records.');
-  foreach($value as $row)if(!is_array($row))throw new \RuntimeException('Invalid related record.');
+  if(is_string($value)){
+   try{$value=json_decode($value,true,512,JSON_THROW_ON_ERROR);}
+   catch(\JsonException $e){throw new \RuntimeException($context.': invalid JSON in related records.');}
+  }
+  if($value===null)return [];
+  if(is_array($value)&&!array_is_list($value)){
+   // PHP filtering can leave numeric keys which json_encode serializes as an object.
+   if(count(array_filter(array_keys($value),'is_int'))===count($value))$value=array_values($value);
+   elseif(match($field){
+    'metadata'=>isset($value['key'])||isset($value['meta_key']),
+    'categories_and_tags'=>isset($value['taxonomy'])&&isset($value['name']),
+    'comments'=>isset($value['id'])&&array_key_exists('content',$value),
+    'historical_statistics'=>isset($value['category'])&&array_key_exists('value',$value),
+    default=>false,
+   })$value=[$value];
+   elseif($field==='metadata'){
+    // WordPress get_post_meta can return a map of keys to scalar value lists.
+    $rows=[];
+    foreach($value as $key=>$values){
+     if(!is_string($key)||$key==='')throw new \RuntimeException($context.': invalid metadata key.');
+     if(!self::allowedMeta($key))continue;
+     $values=is_array($values)&&array_is_list($values)?$values:[$values];
+     foreach($values as $v){
+      if(!is_scalar($v)&&$v!==null)throw new \RuntimeException($context.': invalid metadata value.');
+      $rows[]=['key'=>$key,'value'=>$v];
+     }
+    }
+    $value=$rows;
+   }
+  }
+  if(!is_array($value)||!array_is_list($value))throw new \RuntimeException($context.': expected JSON array of related records.');
+  foreach($value as $row)if(!is_array($row))throw new \RuntimeException($context.': invalid related record.');
   return $value;
  }
  private function text(mixed $value,int $max):string{
@@ -106,8 +136,8 @@ final class WordPressExport{
    if($title===''||ArticleText::plain($body,'html')==='')throw new \RuntimeException('Article '.$id.' has an empty title or sanitized body.');
    $published=$this->date($p['post_date_gmt']??null);
    if(!$published||strtotime($published)>now()->timestamp)throw new \RuntimeException('Article '.$id.' has an invalid or future UTC publication date.');
-   $meta=[];foreach($this->list($p['metadata']??null) as $m){$k=(string)($m['key']??$m['meta_key']??'');if(self::allowedMeta($k)&&is_scalar($m['value']??$m['meta_value']??null))$meta[$k]=mb_substr((string)($m['value']??$m['meta_value']),0,2000);}
-   $tax=[];foreach($this->list($p['categories_and_tags']??null) as $t){
+   $meta=[];foreach($this->list($p['metadata']??null,'metadata',$id) as $m){$k=(string)($m['key']??$m['meta_key']??'');if(self::allowedMeta($k)&&is_scalar($m['value']??$m['meta_value']??null))$meta[$k]=mb_substr((string)($m['value']??$m['meta_value']),0,2000);}
+   $tax=[];foreach($this->list($p['categories_and_tags']??null,'categories_and_tags',$id) as $t){
     if(!in_array($t['taxonomy']??null,['category','post_tag'],true))continue;
     $tid=(int)($t['id']??$t['term_id']??0);$name=$this->text($t['name']??'',255);if($tid<=0||$name==='')continue;
     $tax[]=['id'=>$tid,'name'=>$name,'slug'=>$this->text($t['slug']??'',200),'taxonomy'=>$t['taxonomy'],'parent'=>(int)($t['parent']??0)];
@@ -119,7 +149,7 @@ final class WordPressExport{
    if($targetSlug!==$slug)$warnings[]='Post '.$id.': non-ASCII or empty slug mapped to '.$targetSlug.'.';
    $lang=(string)($p['language']??'');$sample=$title.' '.mb_substr(ArticleText::plain($body,'html'),0,600);$ne=preg_match_all('/\p{Devanagari}/u',$sample);$en=preg_match_all('/\p{Latin}/u',$sample);$inferred=$ne>=5&&$ne>=max(1,$en)*0.1?'ne':($en>=20?'en':$fallback);$language=preg_match('/^en(?:[-_]|$)/i',$lang)?'en':(preg_match('/^ne(?:[-_]|$)/i',$lang)?'ne':$inferred);
    $comments=[];$commentIds=[];
-   foreach($this->list($p['comments']??null) as $c){
+   foreach($this->list($p['comments']??null,'comments',$id) as $c){
     $cid=filter_var($c['id']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);if(!$cid||isset($commentIds[$cid]))throw new \RuntimeException('Invalid or duplicate comment ID for post '.$id.'.');$commentIds[$cid]=true;
     $comment=$this->text($c['content']??'',15000);if($comment==='')continue;
     $comments[]=['id'=>$cid,'parent'=>max(0,(int)($c['parent']??0)),'name'=>$this->text($c['author']??'',150)?:'Legacy reader','body'=>$comment,'date'=>$this->date($c['date']??null)];
@@ -135,7 +165,7 @@ final class WordPressExport{
    $views=filter_var($meta['post_views_count']??$meta['views']??0,FILTER_VALIDATE_INT,['options'=>['min_range'=>0,'max_range'=>2147483647]]);
    // Preserve only vetted source references; do not expose arbitrary plugin metadata.
    $safeMeta=array_intersect_key($meta,array_flip(['_thumbnail_id','_yoast_wpseo_title','_yoast_wpseo_metadesc','_yoast_wpseo_primary_category','_yoast_wpseo_focuskw','post_views_count','views','image_credit','photo_credit','youtube_id']));
-   $normalized[]=['legacy_id'=>$id,'slug'=>$targetSlug,'title'=>$title,'body'=>$body,'source_language'=>$language,'published_at'=>$published,'author_name'=>$this->text($p['author']??'',150),'category_slug'=>$catSlug,'category_name'=>$primary['name']??'Uncategorized','seo_description'=>$this->text($p['seo_description']??$meta['_yoast_wpseo_metadesc']??$p['post_excerpt']??'',320),'image'=>$image,'has_image'=>$hasImage,'inline'=>$inline,'unresolved_inline'=>$unresolvedInline,'image_credit'=>$this->text($meta['image_credit']??$meta['photo_credit']??'',255),'youtube_id'=>$video,'views'=>$views===false?0:$views,'comments'=>$comments,'legacy_data'=>['source'=>'wordpress','original_title'=>$fullTitle,'original_slug'=>$this->text($slug,200),'guid'=>$this->text($p['guid']??'',500),'permalink'=>$this->text($p['legacy_permalink']??'',500),'modified_at'=>$this->date($p['post_modified_gmt']??null),'taxonomy'=>$tax,'metadata'=>$safeMeta,'image_path'=>$image,'inline_images'=>$inline,'historical_statistics'=>array_values(array_filter($this->list($p['historical_statistics']??null),fn($s)=>is_scalar($s['category']??null)&&is_numeric($s['value']??null)))]];
+   $normalized[]=['legacy_id'=>$id,'slug'=>$targetSlug,'title'=>$title,'body'=>$body,'source_language'=>$language,'published_at'=>$published,'author_name'=>$this->text($p['author']??'',150),'category_slug'=>$catSlug,'category_name'=>$primary['name']??'Uncategorized','seo_description'=>$this->text($p['seo_description']??$meta['_yoast_wpseo_metadesc']??$p['post_excerpt']??'',320),'image'=>$image,'has_image'=>$hasImage,'inline'=>$inline,'unresolved_inline'=>$unresolvedInline,'image_credit'=>$this->text($meta['image_credit']??$meta['photo_credit']??'',255),'youtube_id'=>$video,'views'=>$views===false?0:$views,'comments'=>$comments,'legacy_data'=>['source'=>'wordpress','original_title'=>$fullTitle,'original_slug'=>$this->text($slug,200),'guid'=>$this->text($p['guid']??'',500),'permalink'=>$this->text($p['legacy_permalink']??'',500),'modified_at'=>$this->date($p['post_modified_gmt']??null),'taxonomy'=>$tax,'metadata'=>$safeMeta,'image_path'=>$image,'inline_images'=>$inline,'historical_statistics'=>array_values(array_filter($this->list($p['historical_statistics']??null,'historical_statistics',$id),fn($s)=>is_scalar($s['category']??null)&&is_numeric($s['value']??null)))]];
   }
   return ['articles'=>$normalized,'available'=>$available,'prefix'=>$prefix,'warnings'=>array_slice($warnings,0,200)];
  }
