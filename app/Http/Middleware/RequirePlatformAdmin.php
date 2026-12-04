@@ -7,7 +7,11 @@ class RequirePlatformAdmin {
  public function handle(Request $request,Closure $next) {
   $user=Auth::guard('platform')->user();
   if (!$user) return redirect()->route('platform.login');
-  abort_unless($user->role==='platform_admin',403);
+  abort_unless($user->role==='platform_admin'&&!$user->suspended_at,403);
+  if(\App\Security\PlatformTotp::required()&&!\App\Security\PlatformTotp::verified($request,$user)){
+   if($request->session()->get('platform.password.user')!==$user->id||(string)$request->session()->get('platform.password.version')!==(string)$user->session_version||$request->session()->get('platform.password.until',0)<now()->timestamp){Auth::guard('platform')->logout();$request->session()->invalidate();$request->session()->regenerateToken();return redirect()->route('platform.login');}
+   return redirect()->route('platform.mfa.form');
+  }
   return $next($request);
  }
 }

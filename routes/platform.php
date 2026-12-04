@@ -4,10 +4,12 @@ use App\Http\Middleware\RequirePlatformAdmin;
 use Illuminate\Support\Facades\Route;
 Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::get('/login',[PlatformAuthController::class,'form'])->name('login');
- Route::post('/login',[PlatformAuthController::class,'login'])->middleware('throttle:5,1')->name('authenticate');
+ Route::post('/login',[PlatformAuthController::class,'login'])->middleware('throttle:5,1,platform-login:')->name('authenticate');
+ Route::get('/mfa',[\App\Http\Controllers\PlatformMfaController::class,'form'])->name('mfa.form');
+ Route::post('/mfa',[\App\Http\Controllers\PlatformMfaController::class,'verify'])->middleware('throttle:5,1,platform-mfa:')->name('mfa.verify');
+ Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
   Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
-  Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
   Route::get('/',[PlatformController::class,'index'])->name('index');
   Route::get('/organisations',[PlatformController::class,'organisations'])->name('organisations');
   Route::post('/organisations',[PlatformController::class,'createOrganisation'])->name('organisations.create');
@@ -31,9 +33,9 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  });
 });
 
-Route::prefix('platform-admin')->name('platform.')->middleware('throttle:5,1')->group(function(){
- Route::get('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'form'])->name('password.request');
- Route::post('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'requestLink'])->name('password.email');
- Route::get('/reset-password/{token}',[\App\Http\Controllers\PasswordRecoveryController::class,'resetForm'])->name('password.reset');
- Route::post('/reset-password',[\App\Http\Controllers\PasswordRecoveryController::class,'reset'])->name('password.update');
+Route::prefix('platform-admin')->name('platform.')->group(function(){
+ Route::get('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'form'])->middleware('throttle:60,1,platform-recovery-form:')->name('password.request');
+ Route::post('/forgot-password',[\App\Http\Controllers\PasswordRecoveryController::class,'requestLink'])->middleware('throttle:5,1,platform-recovery-email:')->name('password.email');
+ Route::get('/reset-password/{token}',[\App\Http\Controllers\PasswordRecoveryController::class,'resetForm'])->middleware('throttle:60,1,platform-recovery-form:')->name('password.reset');
+ Route::post('/reset-password',[\App\Http\Controllers\PasswordRecoveryController::class,'reset'])->middleware('throttle:5,1,platform-recovery-reset:')->name('password.update');
 });

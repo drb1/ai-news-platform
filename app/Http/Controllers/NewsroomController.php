@@ -34,7 +34,8 @@ class NewsroomController {
    $current=Article::lockForUpdate()->findOrFail($article->id);$this->access()->editable($current);
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
    $old=$current->status;$previous=$current->approved('translation');$oldHash=$current->sourceHash();$oldLanguage=$current->sourceLanguage();$snapshot=$previous?['language'=>$current->targetLanguage(),'payload'=>$previous->payload,'source_hash'=>$oldHash,'approved_at'=>$previous->approved_at->toIso8601String(),'inline_media'=>$current->inline_media??[],'image_path'=>$current->image_path,'image_credit'=>$current->image_credit]:$current->retained_translation;
-   if($data['status']==='published'&&$old==='published'&&$current->published_at)$data['published_at']=$current->published_at;
+   if($data['status']==='published'&&($old==='published'||$current->legacy_id!==null)&&$current->published_at)$data['published_at']=$current->published_at;
+   if($current->legacy_id!==null&&$current->published_at&&in_array($data['status'],['draft','review','archived'],true))$data['published_at']=$current->published_at;
    $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);
    if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
@@ -87,7 +88,7 @@ class NewsroomController {
  }
  public function aiJobs(Request $r,Article $article){
   $this->access()->requirePublisher();
-  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:11','ids.*'=>'integer|min:1']);
+  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:12','ids.*'=>'integer|min:1']);
   if(!hash_equals($article->sourceHash(),$d['source']))return response()->json(['changed'=>true],409);
   $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$d['source'])->whereIn('id',$d['ids'])->get();
   $outputs=$article->outputs()->where('source_hash',$d['source'])->get()->keyBy('kind');
@@ -102,7 +103,7 @@ class NewsroomController {
   if(!$r->expectsJson())return back()->with('notice',$notice);
   $article->refresh();$out=$article->outputs()->where('kind',$kind)->where('source_hash',$article->sourceHash())->first();
   $job=\App\Models\AiUsage::where('article_id',$article->id)->where('kind',$kind)->where('source_hash',$article->sourceHash())->latest('id')->first();
-  $related=[];if($kind==='translation'){$audio=$article->outputs()->where('kind','audio')->where('source_hash',$article->sourceHash())->first();$audioJob=\App\Models\AiUsage::where('article_id',$article->id)->where('kind','audio')->where('source_hash',$article->sourceHash())->latest('id')->first();$related[]=['kind'=>'audio','approved'=>(bool)$audio?->approved_at,'generated'=>(bool)$audio,'html'=>view('admin.ai-result',['article'=>$article,'kind'=>'audio','out'=>$audio,'job'=>$audioJob])->render()];}
+  $related=[];if($kind==='translation'){foreach(['audio','audio_en'] as $audioKind){$audio=$article->outputs()->where('kind',$audioKind)->where('source_hash',$article->sourceHash())->first();$audioJob=\App\Models\AiUsage::where('article_id',$article->id)->where('kind',$audioKind)->where('source_hash',$article->sourceHash())->latest('id')->first();$related[]=['kind'=>$audioKind,'approved'=>(bool)$audio?->approved_at,'generated'=>(bool)$audio,'html'=>view('admin.ai-result',['article'=>$article,'kind'=>$audioKind,'out'=>$audio,'job'=>$audioJob])->render()];}}
   return response()->json(['related'=>$related,'notice'=>$notice,'kind'=>$kind,'approved'=>(bool)$out?->approved_at,'generated'=>(bool)$out,'source'=>$article->sourceHash(),'revision'=>$article->revision,'fields'=>$article->only(['category_id','seo_description','image_credit']),'image_url'=>$article->image_path?route('admin.previewImage',$article,false).'?v='.$article->revision:null,'html'=>view('admin.ai-result',compact('article','kind','out','job'))->render()])->header('Cache-Control','private, no-store');
  }
  private function aiError(Request $r,array $errors){return $r->expectsJson()?response()->json(['message'=>collect($errors)->flatten()->first(),'errors'=>$errors],422):back()->withErrors($errors);}
@@ -128,12 +129,12 @@ class NewsroomController {
   });
   return $this->aiReply($r,$article,$output->kind,'Reviewed suggestion applied.');
  }
- public function approve(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio'],true),422,'Editorial suggestions are not public outputs.');$this->checkAiSource($r,$article);$this->review($article,$output,true,$r->input('pending_version'));return $this->aiReply($r,$article,$output->kind,'Result approved. It will be visible only for the current published revision.');}
+ public function approve(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless(in_array($output->kind,['summary','translation','audio','audio_en'],true),422,'Editorial suggestions are not public outputs.');$this->checkAiSource($r,$article);$this->review($article,$output,true,$r->input('pending_version'));return $this->aiReply($r,$article,$output->kind,'Result approved. It will be visible only for the current published revision.');}
  public function revoke(Request $r,Article $article,AiOutput $output){$this->access()->requirePublisher();$this->checkAiSource($r,$article);$this->review($article,$output,false);return $this->aiReply($r,$article,$output->kind,'Approval removed.');}
- private function review(Article $article,AiOutput $output,bool $approve,?string $pendingVersion=null):void{DB::transaction(function()use($article,$output,$approve,$pendingVersion){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);if($result->kind==='translation'){
+ private function review(Article $article,AiOutput $output,bool $approve,?string $pendingVersion=null):void{DB::transaction(function()use($article,$output,$approve,$pendingVersion){$fresh=Article::lockForUpdate()->findOrFail($article->id);$result=$fresh->outputs()->findOrFail($output->id);abort_unless($result->source_hash===$fresh->sourceHash(),409);if($approve&&\App\Editorial\Narration::isAudio($result->kind))abort_unless(\App\Editorial\Narration::matches($fresh,$result->kind,$result->payload),409,'Narration does not match the current edition.');if($result->kind==='translation'){
     if($approve&&$result->pending_payload){abort_unless(is_string($pendingVersion)&&hash_equals(TranslationEditController::version($result),$pendingVersion),409,'The pending translation changed. Reopen the editor.');$result->payload=$result->pending_payload;$result->pending_payload=null;}
     $fresh->update(['retained_translation'=>null]);
-    if($approve&&$fresh->sourceLanguage()==='en')$fresh->outputs()->where('kind','audio')->where('source_hash',$fresh->sourceHash())->delete();
+    $targetKind=$fresh->targetLanguage()==='en'?'audio_en':'audio';$fresh->outputs()->where('kind',$targetKind)->where('source_hash',$fresh->sourceHash())->delete();
    }
    $result->approved_at=$approve?now():null;$result->save();});}
  public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path&&Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
@@ -143,5 +144,5 @@ class NewsroomController {
   $path=$output->payload['path']??null;abort_unless(is_string($path)&&Storage::disk('local')->exists($path),404);
   return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'image/jpeg','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
  }
- public function previewAudio(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless($output->article_id===$article->id&&$output->kind==='audio'&&$output->source_hash===$article->sourceHash(),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-store']);}
+ public function previewAudio(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless($output->article_id===$article->id&&\App\Editorial\Narration::isAudio($output->kind)&&$output->source_hash===$article->sourceHash()&&\App\Editorial\Narration::matches($article,$output->kind,$output->payload),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-store']);}
 }

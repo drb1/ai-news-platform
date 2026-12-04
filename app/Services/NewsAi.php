@@ -10,7 +10,7 @@ class NewsAi {
   $region=$lic->ai_mode==='byok'?$credentials?->speech_region:config('lnn.speech_region');
   if($kind==='embedding')return ['model'=>'text-embedding-3-small','vector'=>app(SemanticNews::class)->embed($article->title."\n".\App\Editorial\ArticleText::plain($article->body,$article->body_format??'plain'),$lic)];
   if($kind==='duplicate')return app(SemanticNews::class)->duplicates($article,$lic);
-  if($kind==='audio')return $this->audio($article,$speech,$region,$credentials?->speech_voice);
+  if(\App\Editorial\Narration::isAudio($kind)){ $en=$kind==='audio_en';return $this->audio($article,$speech,$region,$en,$en?$credentials?->speech_voice_en:$credentials?->speech_voice,$usage); }
   if(!$openai)throw new RuntimeException('Configure the OpenAI key first.');
   if($kind==='thumbnail')return $this->thumbnail($article,$openai,$usage);
   $language=$article->sourceLanguage()==='en'?'British English':'Nepali';
@@ -61,16 +61,17 @@ class NewsAi {
   if(!Storage::disk('local')->put($path,$bytes))throw new RuntimeException('Could not store generated thumbnail.');
   return ['path'=>$path,'credit'=>'AI-generated illustration','model'=>$model,'format'=>$portrait?'short-9:14':'landscape'];
  }
- private function audio(Article $article,?string $key,?string $region,?string $selectedVoice=null): array {
-  $voice=$selectedVoice??config('lnn.speech_voice');
-  if(!$key||!preg_match('/^[a-z0-9]+$/D',(string)$region)||!in_array($voice,['ne-NP-HemkalaNeural','ne-NP-SagarNeural'],true))throw new RuntimeException('Configure Azure Speech first.');
-  if(!$article->hasEdition(false))throw new RuntimeException('Approve Nepali translation before generating audio.');
-  $text=$article->editionTitle(false)."।
-".(\App\Editorial\ArticleText::plain($article->editionBody(false),$article->editionFormat(false)));if(mb_strlen($text)>8000)throw new RuntimeException('Audio currently supports up to 8,000 characters.');
-  $escaped=htmlspecialchars($text,ENT_XML1|ENT_QUOTES,'UTF-8');
-  $ssml='<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ne-NP"><voice name="'.$voice.'">'.$escaped.'</voice></speak>';
-  $res=Http::withHeaders(['Ocp-Apim-Subscription-Key'=>$key,'X-Microsoft-OutputFormat'=>'audio-24khz-48kbitrate-mono-mp3','User-Agent'=>'AI-News-Platform'])->connectTimeout(10)->timeout(90)->withBody($ssml,'application/ssml+xml')->post('https://'.$region.'.tts.speech.microsoft.com/cognitiveservices/v1')->throw();
-  if(strlen($res->body())<100)throw new RuntimeException('Empty audio response.');
-  $path='sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/audio/'.$article->id.'/'.Str::uuid().'.mp3';Storage::disk('local')->put($path,$res->body());return ['path'=>$path,'voice'=>$voice];
+ private function audio(Article $article,?string $key,?string $region,bool $en,?string $selectedVoice=null,?\App\Models\AiUsage $usage=null):array{
+  $voice=$selectedVoice??config($en?'lnn.speech_voice_en':'lnn.speech_voice');
+  if(!$key||!preg_match('/^[a-z0-9]{2,32}$/D',(string)$region))throw new RuntimeException('Configure Azure Speech first.');
+  [$title,$body]=\App\Editorial\Narration::text($article,$en);
+  $chars=mb_strlen($title.$body);if($chars>8000)throw new RuntimeException('narration_too_long');
+  $ssml=\App\Editorial\Narration::ssml($title,$body,$en,$voice);
+  if($usage)$usage->update(['input_chars'=>$chars,'model'=>$voice]);
+  $res=Http::withHeaders(['Ocp-Apim-Subscription-Key'=>$key,'X-Microsoft-OutputFormat'=>'audio-24khz-96kbitrate-mono-mp3','User-Agent'=>'AI-News-Platform'])->withOptions(['allow_redirects'=>false])->connectTimeout(10)->timeout(110)->withBody($ssml,'application/ssml+xml')->post('https://'.$region.'.tts.speech.microsoft.com/cognitiveservices/v1')->throw();
+  $bytes=$res->body();if(strlen($bytes)<100||strlen($bytes)>16*1024*1024)throw new RuntimeException('Invalid audio response.');
+  $path='sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/audio/'.$article->id.'/'.Str::uuid().'.mp3';
+  if(!Storage::disk('local')->put($path,$bytes))throw new RuntimeException('Audio storage failed.');
+  return ['path'=>$path,'voice'=>$voice,'language'=>$en?'en':'ne','narration_hash'=>\App\Editorial\Narration::hash($article,$en),'format'=>'audio-24khz-96kbitrate-mono-mp3'];
  }
 }

@@ -43,7 +43,7 @@ class ReaderCommunityTest extends TestCase{
   $owner=User::create(['name'=>'Owner','email'=>'moderator@example.test','password'=>'test-password-123456']);
   $site->members()->attach($owner->id,['role'=>'owner']);
   $root='http://'.$site->domain.'/news/'.$article->id.'/comments';
-  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>false,'categories'=>[]]]])]);
+  Http::fake(['https://api.openai.com/v1/moderations'=>Http::sequence()->push(['results'=>[['flagged'=>false,'categories'=>[]]]])->push(['results'=>[['flagged'=>false,'categories'=>[]]]])->push(['results'=>[['flagged'=>true,'categories'=>['harassment'=>true]]]])]);
   $this->actingAs($reader,'reader')->post($root,['body'=>'Useful article'])->assertRedirect()->assertSessionMissing('reader_notice');
   $clean=app(CurrentSite::class)->run($site,fn()=>ReaderComment::firstOrFail());
   $this->assertDatabaseHas('reader_comments',['id'=>$clean->id,'status'=>'approved']);
@@ -53,7 +53,6 @@ class ReaderCommunityTest extends TestCase{
   $this->postJson($url,['reaction'=>'dislike'])->assertOk()->assertJson(['likes'=>0,'dislikes'=>0]);
   $this->post($root,['body'=>'A useful reply','parent_id'=>$clean->id])->assertRedirect()->assertSessionMissing('reader_notice');
   $this->assertDatabaseHas('reader_comments',['parent_id'=>$clean->id,'body'=>'A useful reply','status'=>'approved']);
-  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>true,'categories'=>['harassment'=>true]]]])]);
   $this->post($root,['body'=>'Flagged test fixture','parent_id'=>$clean->id])->assertRedirect()->assertSessionHas('reader_notice');
   $reply=app(CurrentSite::class)->run($site,fn()=>ReaderComment::where('parent_id',$clean->id)->where('body','Flagged test fixture')->firstOrFail());
   $this->assertDatabaseHas('reader_comments',['id'=>$reply->id,'status'=>'pending']);
@@ -66,5 +65,21 @@ class ReaderCommunityTest extends TestCase{
   $this->assertSame(70,\App\Http\Controllers\ReaderCommunityController::demoShareCount($a));
   $a->published_at=now()->subDays(2);
   $this->assertSame(2930,\App\Http\Controllers\ReaderCommunityController::demoShareCount($a));
+ }
+
+ public function test_discussion_limits_are_per_reader_and_keep_reply_text():void{
+  [$site,$article,$reader]=$this->fixtures();config(['lnn.openai_key'=>'test-key']);
+  Http::fake(['https://api.openai.com/v1/moderations'=>Http::response(['results'=>[['flagged'=>false,'categories'=>[]]]])]);
+  $url='http://'.$site->domain.'/news/'.$article->id.'/comments';
+  $page='http://'.$site->domain.'/news/'.$article->slug;
+  $this->actingAs($reader,'reader');
+  for($i=0;$i<12;$i++)$this->post($url,['body'=>'Comment '.$i])->assertRedirect()->assertSessionMissing('reader_rate_notice');
+  $this->postJson($url,['body'=>'Extra comment'])->assertStatus(429)->assertJsonStructure(['message','retry_after']);
+  $parent=app(CurrentSite::class)->run($site,fn()=>ReaderComment::firstOrFail());
+  $this->from($page)->post($url,['body'=>'Retained reply','parent_id'=>$parent->id])->assertRedirect($page)->assertSessionHas('reader_rate_notice')->assertSessionHasInput('body','Retained reply');
+  $this->assertDatabaseCount('reader_comments',12);
+  $other=app(CurrentSite::class)->run($site,fn()=>ReaderAccount::create(['provider'=>'google','provider_subject'=>'different-reader','name'=>'Other reader']));
+  $this->actingAs($other,'reader')->post($url,['body'=>'Different reader reply','parent_id'=>$parent->id])->assertRedirect();
+  $this->assertDatabaseCount('reader_comments',13);
  }
 }

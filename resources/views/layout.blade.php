@@ -16,7 +16,7 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <title>@yield('title',$d['name'])</title>
     <meta name="description" content="@yield('description',$d['tagline']?:$d['name'])">
-    @if($design->preview() || $demo || !app(\App\Tenancy\CurrentSite::class)->get()->search_indexing || !app()->environment('production'))
+    @if($design->preview() || $demo || !app(\App\Tenancy\CurrentSite::class)->get()->search_indexing || !app()->environment('production') || config('lnn.deployment_role')!=='production')
         <meta name="robots" content="noindex,nofollow">
     @endif
     @if($logoUrl)

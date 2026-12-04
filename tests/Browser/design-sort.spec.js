@@ -4,6 +4,7 @@ test('homepage section controls move the whole section and reindex submitted fie
  await page.locator('input[name=email]').fill('ci-editor@example.test');
  await page.locator('input[name=password]').fill('CI-only-password-123');
  await page.locator('form').filter({has:page.locator('input[name=password]')}).getByRole('button',{name:'Sign in'}).click();
+ await expect(page).toHaveURL(/\/newsroom\/?$/);
  await page.goto('/newsroom/design');
  const rows=page.locator('[data-sort-row]');
  await expect(rows).toHaveCount(8);

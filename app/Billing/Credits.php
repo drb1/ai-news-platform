@@ -11,7 +11,7 @@ class Credits {
   DB::transaction(function()use($organisation,$kind,$reference,$units){
    Organisation::lockForUpdate()->findOrFail($organisation);
    $lic=Licence::where('organisation_id',$organisation)->lockForUpdate()->firstOrFail();
-   if(!$lic->isActive()||$lic->ai_mode!=='prepaid'||!in_array('ai.'.($kind==='thumbnail'?'editor':$kind),$lic->plan?->features??[],true))throw ValidationException::withMessages(['ai'=>'AI entitlement changed.']);
+   if(!$lic->isActive()||$lic->ai_mode!=='prepaid'||!in_array('ai.'.($kind==='thumbnail'?'editor':($kind==='audio_en'?'audio':$kind)),$lic->plan?->features??[],true))throw ValidationException::withMessages(['ai'=>'AI entitlement changed.']);
    if(AiCreditEntry::where('reference',$reference)->exists())throw new \LogicException('Duplicate credit operation.');
    if($this->balance($organisation)<$units)throw ValidationException::withMessages(['ai'=>'Insufficient AI credits.']);
    AiCreditEntry::create(['organisation_id'=>$organisation,'units'=>-$units,'reference'=>$reference,'reason'=>'attempt_'.$kind,'test_mode'=>true]);

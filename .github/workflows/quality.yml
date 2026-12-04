@@ -45,7 +45,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.5"
-          extensions: mbstring, dom, gd, pdo_sqlite, pdo_pgsql, curl, pcntl
+          extensions: mbstring, dom, gd, pdo_sqlite, pdo_pgsql, curl, pcntl, zip
           coverage: none
           tools: composer:v2
       - uses: actions/setup-node@v4
@@ -73,6 +73,7 @@ jobs:
           php artisan view:clear
           find public/js -name '*.js' -print0 | xargs -0 -n1 node --check
           php artisan route:list
+          bash -n deploy/backup.sh deploy/verify-backup.sh
       - name: Fresh migration and feature tests
         run: |
           php artisan migrate:fresh --force

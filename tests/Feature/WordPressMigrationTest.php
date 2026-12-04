@@ -1,0 +1,87 @@
+<?php
+namespace Tests\Feature;
+use App\Import\{WordPressExport,WordPressSql};
+use App\Models\{Article,Category,Organisation,ReaderComment,User,Website,WordPressImport};
+use App\Tenancy\CurrentSite;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+final class WordPressMigrationTest extends TestCase{
+ use RefreshDatabase;
+ private function fixtures():array{
+  $this->seed();$site=Website::firstOrFail();$owner=User::create(['name'=>'Migration owner','email'=>'wp-owner@example.test','password'=>'test-password-123456']);$site->members()->attach($owner->id,['role'=>'owner']);
+  return [$site,$owner,'http://'.$site->domain.'/newsroom/wordpress-import'];
+ }
+ private function row(int $id):array{
+  return ['ID'=>(string)$id,'post_title'=>'नेपाल समाचार '.$id,'post_content'=>'<p>First paragraph</p><script>alert(1)</script><p>Second paragraph</p>','post_name'=>'wordpress-article-'.$id,'post_date_gmt'=>'2025-11-20 10:30:00','post_modified_gmt'=>'2025-11-21 10:30:00','author'=>'Original journalist','metadata'=>json_encode([['key'=>'_yoast_wpseo_primary_category','value'=>'4'],['key'=>'_yoast_wpseo_metadesc','value'=>'Original SEO'],['key'=>'post_views_count','value'=>'29'],['key'=>'private_api_key','value'=>'not-for-import']]),'categories_and_tags'=>json_encode([['id'=>1,'name'=>'General','slug'=>'general','taxonomy'=>'category','parent'=>0],['id'=>4,'name'=>'UK','slug'=>'uk','taxonomy'=>'category','parent'=>0],['id'=>7,'name'=>'London','slug'=>'london','taxonomy'=>'post_tag','parent'=>0]]),'comments'=>json_encode([['id'=>$id*10+2,'parent'=>$id*10+1,'author'=>'Reply reader','content'=>'A reply','date'=>'2025-11-21 11:00:00'],['id'=>$id*10+1,'parent'=>0,'author'=>'Original reader','content'=>'Original comment','date'=>'2025-11-21 10:00:00']]),'featured_image'=>null];
+ }
+ private function upload(array $rows):UploadedFile{return UploadedFile::fake()->createWithContent('sample.json',json_encode([['type'=>'header','version'=>'5.2.3'],['type'=>'table','name'=>'SERVMASK_PREFIX_posts','data'=>$rows]],JSON_UNESCAPED_UNICODE));}
+ public function test_owner_preview_import_resume_and_duplicates():void{
+  [$site,$owner,$base]=$this->fixtures();Storage::fake('local');$this->actingAs($owner);
+  $rows=[];for($i=1;$i<=6;$i++)$rows[]=$this->row(9000+$i);
+  $this->get($base)->assertOk()->assertSee('WordPress migration');
+  $this->post($base.'/preview',['export'=>$this->upload($rows),'limit'=>'10','language'=>'en'])->assertRedirect();
+  $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::sole());
+  $this->assertSame(6,$job->total);$this->assertSame(0,$job->processed);$this->assertSame(6,$job->report['new']);
+  $this->assertDatabaseMissing('articles',['legacy_id'=>9006]);
+  $this->get($base.'/'.$job->id)->assertOk()->assertSee('नेपाल समाचार')->assertSee('Start import');
+  $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
+  $job=app(CurrentSite::class)->run($site,fn()=>$job->fresh());$this->assertSame(5,$job->processed);
+  $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
+  $job=app(CurrentSite::class)->run($site,fn()=>$job->fresh());$this->assertSame('completed',$job->status);$this->assertSame(6,$job->imported);$this->assertNull($job->payload);
+  app(CurrentSite::class)->run($site,function(){
+   $article=Article::where('legacy_id',9006)->sole();
+   $this->assertSame('draft',$article->status);$this->assertSame('ne',$article->source_language);$this->assertSame('Original journalist',$article->author_name);$this->assertSame('uk',$article->category->slug);$this->assertSame('Original SEO',$article->seo_description);$this->assertEquals(29,$article->views);
+   $this->assertStringNotContainsString('<script>',$article->body);$this->assertCount(3,$article->legacy_data['taxonomy']);$this->assertArrayNotHasKey('private_api_key',$article->legacy_data['metadata']);
+   $root=ReaderComment::where('legacy_id',90061)->sole();$reply=ReaderComment::where('legacy_id',90062)->sole();
+   $this->assertSame('pending',$root->status);$this->assertEquals($root->id,$reply->parent_id);$this->assertSame('wordpress-legacy',$root->reader->provider);
+  });
+  $this->post($base.'/preview',['export'=>$this->upload($rows),'limit'=>'10','language'=>'en'])->assertRedirect();
+  $duplicate=app(CurrentSite::class)->run($site,fn()=>WordPressImport::latest('id')->firstOrFail());$this->assertSame(6,$duplicate->report['existing']);
+  $this->post($base.'/'.$duplicate->id.'/advance')->assertRedirect();
+  $this->post($base.'/'.$duplicate->id.'/advance')->assertRedirect();
+  $this->assertDatabaseHas('wordpress_imports',['id'=>$duplicate->id,'skipped'=>6,'imported'=>0]);
+  $this->assertDatabaseCount('reader_comments',12);
+ }
+ public function test_sql_dump_is_parsed_not_executed_and_relationships_mapped():void{
+  $sql=<<<'SQL'
+-- phpMyAdmin SQL Dump
+CREATE TABLE irrelevant (id int);
+INSERT INTO SERVMASK_PREFIX_posts (ID,post_author,post_date_gmt,post_title,post_content,post_name,post_type,post_status,post_password,guid) VALUES
+(501,5,'2025-11-20 10:00:00','A journalist\'s story','<p>Text; apostrophe \' and comma,</p>','sample','post','publish','','https://example.test/?p=501'),
+(502,5,'2025-11-20 10:00:00','Private','<p>Private</p>','private','post','draft','','');
+INSERT INTO SERVMASK_PREFIX_users (ID,display_name,user_pass,user_email) VALUES (5,'Original author','secret-hash','hidden@example.test');
+INSERT INTO SERVMASK_PREFIX_postmeta (post_id,meta_key,meta_value) VALUES (501,'_yoast_wpseo_metadesc','Description'),(501,'private_token','do-not-retain');
+INSERT INTO SERVMASK_PREFIX_terms (term_id,name,slug) VALUES (9,'Politics','politics');
+INSERT INTO SERVMASK_PREFIX_term_taxonomy (term_taxonomy_id,term_id,taxonomy,parent) VALUES (10,9,'category',0);
+INSERT INTO SERVMASK_PREFIX_term_relationships (object_id,term_taxonomy_id,term_order) VALUES (501,10,0);
+DROP TABLE users;
+SQL;
+  $parsed=app(WordPressSql::class)->read($sql);$this->assertSame('SERVMASK_PREFIX_',$parsed['prefix']);$this->assertArrayNotHasKey('user_pass',$parsed['tables']['users'][0]);$this->assertCount(1,$parsed['tables']['postmeta']);
+  $file=tempnam(sys_get_temp_dir(),'wp-sql-');try{file_put_contents($file,$sql);$mapped=app(WordPressExport::class)->read($file,'sql',0,'en');}finally{unlink($file);}
+  $this->assertCount(1,$mapped['articles']);$row=$mapped['articles'][0];$this->assertSame("A journalist's story",$row['title']);$this->assertSame('politics',$row['category_slug']);$this->assertSame('Original author',$row['author_name']);$this->assertSame('Description',$row['seo_description']);
+ }
+ public function test_only_owner_can_import_and_missing_media_blocks_commit():void{
+  [$site,$owner,$base]=$this->fixtures();Storage::fake('local');$editor=User::create(['name'=>'Editor','email'=>'wp-editor@example.test','password'=>'test-password-123456']);$site->members()->attach($editor->id,['role'=>'editor']);
+  $this->actingAs($editor)->get($base)->assertForbidden();
+  $row=$this->row(9010);$row['featured_image']='https://old.example.test/wp-content/uploads/2025/11/featured.jpg';
+  $this->actingAs($owner)->post($base.'/preview',['export'=>$this->upload([$row]),'limit'=>'10','language'=>'ne'])->assertRedirect();
+  $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::sole());$this->assertSame(1,$job->report['missing_media']);
+  $this->post($base.'/'.$job->id.'/advance')->assertRedirect()->assertSessionHasErrors('import');$this->assertDatabaseMissing('articles',['legacy_id'=>9010]);
+  $this->actingAs($editor)->get($base.'/'.$job->id)->assertForbidden();
+ }
+ public function test_featured_zip_and_staging_publication():void{
+  [$site,$owner,$base]=$this->fixtures();Storage::fake('local');config(['lnn.deployment_role'=>'staging']);
+  $row=$this->row(9011);$row['featured_image']='https://old.example.test/wp-content/uploads/2025/11/featured.png';
+  $path=tempnam(sys_get_temp_dir(),'wp-media-');$zip=new \ZipArchive();$zip->open($path,\ZipArchive::OVERWRITE);$image=imagecreatetruecolor(20,20);ob_start();imagepng($image);$bytes=ob_get_clean();$zip->addFromString('2025/11/featured.png',$bytes);$zip->close();
+  try{
+   $this->actingAs($owner)->post($base.'/preview',['export'=>$this->upload([$row]),'media'=>new UploadedFile($path,'uploads.zip','application/zip',null,true),'limit'=>'10','language'=>'ne','publish'=>'1'])->assertRedirect();
+   $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::sole());$this->assertSame(0,$job->report['missing_media']);
+   $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
+   $article=app(CurrentSite::class)->run($site,fn()=>Article::where('legacy_id',9011)->sole());$this->assertSame('published',$article->status);Storage::disk('local')->assertExists($article->image_path);
+   $this->get('http://'.$site->domain.'/news/'.$article->slug)->assertOk()->assertDontSee('Original comment');
+  }finally{if(is_file($path))unlink($path);}
+ }
+}

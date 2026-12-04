@@ -47,6 +47,20 @@ jobs:
           docker exec -u www-data news-app php artisan migrate:status
           docker exec -u www-data news-app php artisan schedule:list
           docker exec news-app supervisorctl status
+      - name: Encrypted backup and isolated restore rehearsal
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y age
+          mkdir -p "$RUNNER_TEMP/news-backups"
+          age-keygen -o "$RUNNER_TEMP/news-backup-key" 2>/dev/null
+          export AGE_RECIPIENT="$(age-keygen -y "$RUNNER_TEMP/news-backup-key")"
+          export APP_CONTAINER=news-app DB_CONTAINER=news-db BACKUP_DIR="$RUNNER_TEMP/news-backups"
+          bash deploy/backup.sh
+          export BACKUP_FILE="$(find "$BACKUP_DIR" -name 'news-*.tar.age' -print -quit)"
+          export AGE_IDENTITY="$RUNNER_TEMP/news-backup-key"
+          bash deploy/verify-backup.sh
+          curl -fsS -H 'Host: platform.example.test' http://127.0.0.1:18080/ >/dev/null
+          rm -f "$AGE_IDENTITY" "$BACKUP_FILE"
       - name: Container diagnostics
         if: always()
         run: |
