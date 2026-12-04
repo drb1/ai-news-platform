@@ -10,6 +10,7 @@ final class StagingTranslationBudget{
  public const LIMIT=80;
  public static function restricted():bool{return config('lnn.deployment_role')!=='production';}
  private static function lockedIds():array{
+  DB::table('staging_translation_budget')->insertOrIgnore(['id'=>1,'article_ids'=>null]);
   $row=DB::table('staging_translation_budget')->where('id',1)->lockForUpdate()->first();
   if(!$row)throw new \RuntimeException('Translation budget is not initialized.');
   if($row->article_ids!==null)return json_decode($row->article_ids,true,512,JSON_THROW_ON_ERROR);
