@@ -8,26 +8,34 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Storage,Log};
 
 final class WordPressTransferController{
+ private const ACTIVE=['created','preflight','awaiting_approval','importing'];
+ private function activeTransfer():?WordPressTransfer{
+  return WordPressTransfer::whereIn('status',self::ACTIVE)->latest('id')->first();
+ }
  private function page($t=null,?string $token=null){
   $items=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('state','imported_ready')->whereNull('released_at')->orderBy('id')->paginate(50,['*'],'release_page')->withQueryString():collect();
   $recent=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->latest('id')->limit(10)->get():collect();
   return response()->view('admin.wordpress-transfer',['transfers'=>WordPressTransfer::latest()->paginate(15),'transfer'=>$t,'token'=>$token,'items'=>$items,'recent'=>$recent,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
  }
- public function index(Access $access){$access->requireOwner();return $this->page();}
+ public function index(Access $access){
+  $access->requireOwner();$active=$this->activeTransfer();
+  return $active?redirect()->route('publisher.wordpress.transferShow',$active):$this->page();
+ }
  public function show(WordPressTransfer $transfer,Access $access){$access->requireOwner();return $this->page($transfer);}
  public function create(Request $r,Access $access){
   $access->requireOwner();$d=$r->validate(['language'=>'required|in:ne,en']);
-  $secret=bin2hex(random_bytes(32));$t=DB::transaction(function()use($r,$d,$secret){
+  $secret=bin2hex(random_bytes(32));[$t,$created]=DB::transaction(function()use($r,$d,$secret){
    Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());
-   abort_if(WordPressTransfer::whereIn('status',['created','preflight','awaiting_approval','importing'])->exists(),409,'Resume or revoke the existing transfer first.');
-   return WordPressTransfer::create(['user_id'=>$r->user()->id,'session_version'=>(int)$r->user()->session_version,'token_hash'=>hash('sha256',$secret),'expires_at'=>now()->addDays(30),'language'=>$d['language']]);
+   if($active=$this->activeTransfer())return [$active,false];
+   return [WordPressTransfer::create(['user_id'=>$r->user()->id,'session_version'=>(int)$r->user()->session_version,'token_hash'=>hash('sha256',$secret),'expires_at'=>now()->addDays(30),'language'=>$d['language']]),true];
   });
+  if(!$created)return redirect()->route('publisher.wordpress.transferShow',$t)->with('notice','An unfinished transfer already exists. Resume it, renew its token, or revoke it before starting a new transfer. Existing progress is retained.');
   return $this->page($t,$t->id.'.'.$secret);
  }
  public function rotate(Request $r,WordPressTransfer $transfer,Access $access,WordPressPush $push){
   $access->requireOwner();$secret=bin2hex(random_bytes(32));
   return $push->locked($transfer->id,function()use($r,$transfer,$secret){
-   $t=$transfer->fresh();abort_unless(in_array($t->status,['created','preflight','awaiting_approval','importing'],true)&&(int)$t->user_id===(int)$r->user()->id,403);
+   $t=$transfer->fresh();abort_unless(in_array($t->status,self::ACTIVE,true)&&(int)$t->user_id===(int)$r->user()->id,403);
    $t->update(['token_hash'=>hash('sha256',$secret),'session_version'=>(int)$r->user()->session_version,'expires_at'=>now()->addDays(30)]);
    return $this->page($t,$t->id.'.'.$secret);
   });

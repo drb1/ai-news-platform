@@ -54,4 +54,28 @@ final class WordPressTransferTest extends TestCase{
   $this->post($wizard.'/revoke')->assertRedirect();$push(['op'=>'status'])->assertUnauthorized();
   $this->assertDatabaseMissing('articles',['legacy_id'=>90001]);
  }
+ public function test_duplicate_create_resumes_existing_transfer_and_renewal_keeps_cursor():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();
+  $wizard=$host.'/newsroom/wordpress-import/transfer';$existing=$wizard.'/'.$t->id;$receiver=$host.'/migration/wordpress/receive';
+  $push=fn($d)=>$this->postJson($receiver,$d,['Authorization'=>'Bearer '.$token]);
+  $push(['op'=>'begin','source_url'=>'https://old.example/','through'=>90002,'total'=>2])->assertOk();
+  $push($this->row(90001))->assertOk()->assertJsonPath('audited',1);
+  $this->actingAs($owner)->get($wizard)->assertRedirect($existing);
+  $this->get($existing)->assertOk()->assertSee('Rotate / renew token')->assertDontSee('Create transfer token');
+  $this->post($wizard,['language'=>'ne'])->assertRedirect($existing)->assertSessionHas('notice');
+  $this->assertDatabaseCount('wordpress_transfers',1);
+  app(CurrentSite::class)->run($site,function()use($t){
+   $fresh=$t->fresh();$this->assertSame('en',$fresh->language);$this->assertSame(1,$fresh->audited);$this->assertSame(90001,$fresh->audit_cursor);$this->assertSame($t->token_hash,$fresh->token_hash);
+   $fresh->update(['expires_at'=>now()->subMinute()]);
+  });
+  $this->get($existing)->assertOk()->assertSee('Token expired.');
+  $renewal=$this->post($existing.'/rotate')->assertOk()->assertSee('Copy this token now');
+  $this->assertSame(1,preg_match('/value="('.$t->id.'\.[a-f0-9]{64})"/',$renewal->getContent(),$m));
+  $push(['op'=>'status'])->assertUnauthorized();
+  $this->postJson($receiver,['op'=>'status'],['Authorization'=>'Bearer '.$m[1]])->assertOk()->assertJsonPath('audited',1)->assertJsonPath('audit_cursor',90001);
+  $this->post($existing.'/revoke')->assertRedirect();
+  $this->get($wizard)->assertOk()->assertSee('Create transfer token');
+  $this->post($wizard,['language'=>'ne'])->assertOk()->assertSee('Copy this token now');
+  $this->assertDatabaseCount('wordpress_transfers',2);
+ }
 }

@@ -7,6 +7,9 @@
 <p>Install the ZIP in the old WordPress dashboard (Plugins → Add New → Upload Plugin). Activate it, then open Tools → News Platform Migration. Enter this publisher's HTTPS endpoint and the one-time transfer token. No database password is required.</p>
 <p><label>Receiver URL <input readonly value="https://{{ app(\App\Tenancy\CurrentSite::class)->get()->domain }}/migration/wordpress/receive"></label></p>
 @if($token)<p><label>Copy this token now (shown only once) <input readonly value="{{ $token }}" autocomplete="off"></label></p><p>Keep this credential private. It expires in 30 days and is valid only for this publisher.</p>@endif
+@if($transfer && in_array($transfer->status,['completed','revoked'],true))
+<p><a class="button" href="{{ route('publisher.wordpress.transfer') }}">Start another migration</a></p>
+@endif
 @if(!$transfer)
 <form method="post" action="{{ route('publisher.wordpress.transferCreate') }}">@csrf
 <label>Fallback article language <select name="language"><option value="ne">Nepali</option><option value="en">English</option></select></label>
@@ -31,8 +34,13 @@
 <p>After approval, resume the source WordPress plugin. A changed article or image blocks the import rather than silently replacing the reviewed source.</p>
 @endif
 @if(in_array($transfer->status,['created','preflight','awaiting_approval','importing'],true))
+<p>An unfinished transfer already exists. Continue with your saved token, or renew it if lost or expired. Renewing the token does not restart the preflight or import.</p>
+@if($transfer->expires_at->isPast())<p role="status"><strong>Token expired.</strong> Renew it before resuming the source connector.</p>@endif
 @if((int)$transfer->user_id===(int)auth()->id())
 <form method="post" action="{{ route('publisher.wordpress.transferRotate',$transfer) }}">@csrf<button class="button secondary">Rotate / renew token</button></form>
+<p class="muted">Renewal invalidates the old token. Paste the new token into the same WordPress connector.</p>
+@else
+<p class="muted">The owner who created this transfer can renew its token. Alternatively, revoke the transfer and create a new one.</p>
 @endif
 <form method="post" action="{{ route('publisher.wordpress.transferRevoke',$transfer) }}">@csrf<button class="button secondary">Revoke and stop transfer (retains committed drafts)</button></form>
 @endif
