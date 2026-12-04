@@ -11,6 +11,10 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
   Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
   Route::get('/',[PlatformController::class,'index'])->name('index');
+  Route::get('/server-storage',[\App\Http\Controllers\PlatformStorageController::class,'index'])->name('server.index');
+  Route::get('/server-storage/status',[\App\Http\Controllers\PlatformStorageController::class,'status'])->middleware('throttle:30,1,platform-server-status:')->name('server.status');
+  Route::post('/server-storage/{website}/inventory',[\App\Http\Controllers\PlatformStorageController::class,'inventory'])->whereNumber('website')->middleware('throttle:10,1,platform-storage-scan:')->name('server.inventory');
+  Route::post('/server-storage/{website}/budget',[\App\Http\Controllers\PlatformStorageController::class,'budget'])->whereNumber('website')->middleware('throttle:20,1,platform-storage-budget:')->name('server.budget');
   Route::get('/organisations',[PlatformController::class,'organisations'])->name('organisations');
   Route::post('/organisations',[PlatformController::class,'createOrganisation'])->name('organisations.create');
   Route::get('/organisations/{organisation}',[PlatformController::class,'organisation'])->name('organisation');

@@ -24,7 +24,7 @@
     }
    }
    const history=document.querySelector('[data-transfer-history="'+root.dataset.transferId+'"]');
-   if(history){const progress=next.querySelector('progress[aria-label="Import progress"]');history.textContent=next.dataset.state+' · '+(progress?.value??0)+'/'+(progress?.getAttribute('data-total')??next.querySelector('[data-transfer-total]')?.textContent??progress?.max??0)+' imported or accounted for';}
+   if(history){const progress=root.querySelector('progress[aria-label="Import progress"]');history.textContent=next.dataset.state+' · '+(progress?.value??0)+'/'+(progress?.getAttribute('data-total')??next.querySelector('[data-transfer-total]')?.textContent??progress?.max??0)+' imported or accounted for';}
    notice.textContent='Live · Updated '+new Date().toLocaleTimeString();
    if(!active.has(next.dataset.state)){notice.textContent='Transfer '+next.dataset.state.replaceAll('_',' ')+'. Live monitoring finished.';stopped=true;return;}
    schedule();

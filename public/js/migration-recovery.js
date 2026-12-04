@@ -1,1 +1,1 @@
-document.querySelector('[data-recovery-select]')?.addEventListener('click',()=>{document.querySelectorAll('[data-recovery-item]').forEach(item=>{item.checked=true;});});
+document.addEventListener('click',event=>{if(event.target.closest?.('[data-recovery-select]'))document.querySelectorAll('[data-recovery-item]').forEach(item=>{item.checked=true;});});

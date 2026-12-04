@@ -7,9 +7,6 @@
 <p>Install the ZIP in the old WordPress dashboard (Plugins → Add New → Upload Plugin). Activate it, then open Tools → News Platform Migration. Enter this publisher's HTTPS endpoint and the one-time transfer token. No database password is required.</p>
 <p><label>Receiver URL <input readonly value="https://{{ app(\App\Tenancy\CurrentSite::class)->get()->domain }}/migration/wordpress/receive"></label></p>
 @if($token)<p><label>Copy this token now (shown only once) <input readonly value="{{ $token }}" autocomplete="off"></label></p><p>Keep this credential private. It expires in 30 days and is valid only for this publisher.</p>@endif
-@if($transfer && in_array($transfer->status,['completed','revoked'],true))
-<p><a class="button" href="{{ route('publisher.wordpress.transfer') }}">Start another migration</a></p>
-@endif
 @if(!$transfer)
 <form method="post" action="{{ route('publisher.wordpress.transferCreate') }}">@csrf
 <label>Fallback article language <select name="language"><option value="ne">Nepali</option><option value="en">English</option></select></label>

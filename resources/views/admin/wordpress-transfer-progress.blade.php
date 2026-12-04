@@ -34,6 +34,9 @@
 @endif
 </div>
 </section>
+@if(in_array($transfer->status,['completed','revoked'],true))
+<p><a class="button" href="{{ route('publisher.wordpress.transfer') }}">Start another migration</a></p>
+@endif
 @if($transfer->status==='completed')
 <section class="card"><h2>3. Review and release verified drafts</h2>
 <p>All imports are drafts until explicitly published. Ready records can be released in batches of 50, preserving original publication dates. Held records require <a href="{{ route('publisher.wordpress.recovery') }}">migration recovery</a>. Changed records are skipped. Publication enables translation eligibility under existing limits.</p>
