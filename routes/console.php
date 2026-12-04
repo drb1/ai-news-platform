@@ -146,3 +146,19 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
  }catch(\PDOException $e){$this->error('Database connection or query failed. Check access, schema and server logs.');return 1;}
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
 })->setAliases(['news:cms-bulk'])->purpose('Dry-run, resume or reconcile a large CMS archive with local uploads');
+
+Artisan::command('news:objects-backup {--destination=}',function(){
+ try{$count=app(\App\Console\NewsObjectBackup::class)->backup((string)$this->option('destination'));$this->info('Copied '.$count.' remote originals.');return 0;}
+ catch(\Throwable $e){$this->error('Object backup failed; no complete backup may be claimed.');return 1;}
+})->purpose('Copy private object originals into an empty operator backup directory');
+Artisan::command('news:objects-restore {--directory=} {--execute}',function(){
+ try{$count=app(\App\Console\NewsObjectBackup::class)->restore((string)$this->option('directory'),(bool)$this->option('execute'));$this->info(($this->option('execute')?'Restored ':'Would restore ').$count.' missing originals.');return 0;}
+ catch(\Throwable $e){$this->error('Object restore stopped; verify the destination bucket and existing files.');return 1;}
+})->purpose('Dry-run or restore private remote originals without overwriting different objects');
+Artisan::command('news:assert-no-bulk',function(){
+ foreach(Website::lazyById(100) as $site){
+  $busy=app(CurrentSite::class)->run($site,fn()=>collect(\App\Import\BulkMigrationMonitor::all())->contains(fn($run)=>in_array($run['status'],['running','retrying'],true)));
+  if($busy){$this->error('Pause the active bulk migration before backing up.');return 1;}
+ }
+ return 0;
+})->purpose('Check that no recorded server-side bulk migration is writing');

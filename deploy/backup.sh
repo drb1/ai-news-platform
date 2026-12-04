@@ -15,8 +15,10 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 archive="$BACKUP_DIR/news-$stamp.tar.age"
 maintenance=0
 paused=0
+remote_dir=
 cleanup(){
  status=$?
+ if [ -n "$remote_dir" ]; then docker exec "$APP_CONTAINER" rm -rf -- "$remote_dir" >&2 || status=1; fi
  if [ "$paused" = 1 ]; then docker exec "$APP_CONTAINER" supervisorctl start web news-ai scheduler >&2 || status=1; fi
  if [ "$maintenance" = 1 ]; then docker exec -u www-data "$APP_CONTAINER" php artisan up >&2 || status=1; fi
  rm -rf -- "$work"
@@ -38,10 +40,18 @@ docker exec "$DB_CONTAINER" sh -ec 'test "$POSTGRES_DB" = "$1"' sh "$db"
 # Maintenance is intentional: stop all writers before capturing DB and media.
 docker exec -u www-data "$APP_CONTAINER" php artisan down --retry=60
 maintenance=1
+docker exec -u www-data "$APP_CONTAINER" php artisan news:assert-no-bulk
 paused=1
 docker exec "$APP_CONTAINER" supervisorctl stop web news-ai scheduler
 docker exec "$DB_CONTAINER" sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$1" -Fc --no-owner --no-acl' sh "$db" >"$work/database.dump"
 docker exec "$APP_CONTAINER" tar -C /var/www/html/storage/app -cf - private public >"$work/media.tar"
+# Snapshot private object originals as part of the same encrypted media archive.
+remote_dir=$(docker exec -u www-data "$APP_CONTAINER" mktemp -d /tmp/news-objects.XXXXXXXX)
+docker exec -u www-data "$APP_CONTAINER" mkdir -m 700 "$remote_dir/private"
+docker exec -u www-data "$APP_CONTAINER" php artisan news:objects-backup --destination="$remote_dir/private"
+docker exec "$APP_CONTAINER" tar -C "$remote_dir" -cf - private >"$work/objects.tar"
+tar --concatenate --file "$work/media.tar" "$work/objects.tar"
+rm -f -- "$work/objects.tar"
 # APP_KEY is needed to decrypt credentials and MFA secrets. Capture it only inside encrypted bundle.
 docker exec -u www-data "$APP_CONTAINER" php -r 'require "/var/www/html/vendor/autoload.php";$a=require "/var/www/html/bootstrap/app.php";$a->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();echo config("app.key");' >"$work/app-key"
 test -s "$work/app-key"

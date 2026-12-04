@@ -51,6 +51,7 @@ final class MediaObjects{
   if($download)return $disk->download($path,null,$headers);
   if(!self::remote($path))return response()->file($disk->path($path),$headers);
   // Do not use public bucket URLs or signed original URLs in article pages.
+  $headers['Content-Type']=$headers['Content-Type']??match(strtolower(pathinfo($path,PATHINFO_EXTENSION))){'jpg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp',default=>'application/octet-stream'};
   return $disk->response($path,null,$headers);
  }
 }

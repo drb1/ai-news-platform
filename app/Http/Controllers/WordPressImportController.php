@@ -75,13 +75,16 @@ final class WordPressImportController{
   $access->requireOwner();
   $run=\App\Import\BulkMigrationMonitor::read($key,true);
   abort_unless($run,404);
-  return response()->streamDownload(function()use($key,$run){
+  $site=app(CurrentSite::class)->get();
+  return response()->streamDownload(function()use($key,$run,$site){
+   app(CurrentSite::class)->run($site,function()use($key,$run){
    $out=fopen('php://output','wb');
    $this->csv($out,['Record','Import ID','Legacy ID','Headline','Category','Language','Publication UTC','State','Missing images','Comments','Target article ID','Details']);
    $this->csv($out,['Summary','','','','','','',$run['status'],'','','','Source '.$run['source_id'].'; round '.($run['round']??1).'; processed '.($run['processed']??0).'/'.($run['total']??0).'; retries '.($run['retries']??0).'; '.($run['error']??'')]);
    foreach(WordPressImport::where('bulk_key',$key)->lazyById(100) as $job)$this->reportRows($out,$job->id,$job->report);
    if(isset($run['blocked_preview']))$this->reportRows($out,null,$run['blocked_preview']);
    fclose($out);
+   });
   },'bulk-migration-'.substr($key,0,12).'.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
  }
  public function report(WordPressImport $migration,Access $access){

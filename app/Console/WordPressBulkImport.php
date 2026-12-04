@@ -11,6 +11,7 @@ final class WordPressBulkImport{
   if(!$site->members()->where('users.id',$owner->id)->wherePivot('role','owner')->exists())throw new \RuntimeException('Import author must be a target website owner.');
   if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published pilot imports require staging.');
   if(!preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$sourceId)||!in_array($language,['ne','en'],true)||$batch<1||$batch>50||$maxBatches<0)throw new \RuntimeException('Invalid bulk import options.');
+  if(app()->isDownForMaintenance())throw new \RuntimeException('Bulk migration is paused during maintenance.');
   $root=realpath($mediaRoot);if(!$root||!is_dir($root))throw new \RuntimeException('Media root must be an existing server-side uploads directory.');
   app(CurrentSite::class)->run($site,function()use($site,$owner,$source,$prefix,$sourceId,$root,$batch,$maxBatches,$language,$execute,$publish,$report,$incremental){
    $disk=Storage::disk('local');$dir=BulkMigrationMonitor::directory();$disk->makeDirectory($dir);
@@ -39,6 +40,7 @@ final class WordPressBulkImport{
     $report(($execute?'Execute':'Dry run').': source IDs through '.$state['through'].', starting after '.$state['after'].'.');
     $migration=app(WordPressMigration::class);$count=0;
     while(!$maxBatches||$count<$maxBatches){
+     if(app()->isDownForMaintenance()){$state['status']='paused';$persist();$report('Paused for maintenance.');return;}
      $state['status']='running';$persist();
      if($execute&&$state['pending']){
       $job=WordPressImport::findOrFail($state['pending']);
@@ -66,6 +68,7 @@ final class WordPressBulkImport{
      }
      while($job->status!=='completed'){
       if(!in_array($job->status,['ready','running'],true))throw new \RuntimeException('Pending import is not resumable; review the import history.');
+      if(app()->isDownForMaintenance()){$state['status']='paused';$persist();$report('Paused for maintenance.');return;}
       $job=MigrationRetry::run(fn()=>$migration->advance($job->id,$owner->id,5),$retry);
       $state['status']='running';$persist();
      }
