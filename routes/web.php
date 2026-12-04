@@ -112,6 +112,6 @@ Route::prefix('newsroom/wordpress-import')->name('publisher.wordpress.')->middle
  Route::get('/',[\App\Http\Controllers\WordPressImportController::class,'index'])->name('index');
  Route::post('/preview',[\App\Http\Controllers\WordPressImportController::class,'preview'])->middleware('throttle:5,1,wordpress-preview:')->name('preview');
  Route::get('/{migration}',[\App\Http\Controllers\WordPressImportController::class,'show'])->whereNumber('migration')->name('show');
- Route::post('/{migration}/advance',[\App\Http\Controllers\WordPressImportController::class,'advance'])->whereNumber('migration')->middleware('throttle:30,1,wordpress-advance:')->name('advance');
+ Route::post('/{migration}/advance',[\App\Http\Controllers\WordPressImportController::class,'advance'])->whereNumber('migration')->middleware('throttle:120,1,wordpress-advance:')->name('advance');
  Route::post('/{migration}/cancel',[\App\Http\Controllers\WordPressImportController::class,'cancel'])->whereNumber('migration')->name('cancel');
 });
