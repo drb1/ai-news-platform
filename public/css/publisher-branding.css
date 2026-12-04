@@ -1,0 +1,27 @@
+/* Shared published tenant colours. Platform administration and semantic statuses are independent. */
+.admin-body .newsroom-sidebar{border-right:1px solid color-mix(in srgb,var(--navy) 18%,#e2e6ed)}
+.admin-body .newsroom-brand{color:var(--navy);background:color-mix(in srgb,var(--navy) 6%,white);border-radius:8px;padding:12px 8px;margin-bottom:12px}
+.admin-body .newsroom-topbar{background:var(--navy);color:var(--header-ink)}
+.admin-body .newsroom-topbar-title,.admin-body .newsroom-account>a,.admin-body .newsroom-user{color:var(--header-ink)}
+.admin-body .newsroom-account>a:hover{text-decoration:underline}
+.admin-body .newsroom-menu-toggle,.admin-body .newsroom-topbar .button.secondary{background:var(--navy);border-color:var(--header-ink);color:var(--header-ink)}
+.admin-body .newsroom-menu-link.active{background:var(--red);color:var(--accent-ink);font-weight:650}
+.admin-body .newsroom-menu-link:not(.active):hover{background:color-mix(in srgb,var(--navy) 10%,white);color:#142539}
+.admin-body .brand-mark{border-color:var(--navy);color:var(--navy)}
+.admin-body .visual-toolbar button:hover,.admin-body .inline-preview-actions button:hover{border-color:var(--navy);background:color-mix(in srgb,var(--navy) 8%,white)}
+.admin-body .visual-body:focus,.admin-body .visual-body .tiptap:focus-visible,.admin-body .structured-photo.ProseMirror-selectednode{outline-color:var(--red);border-color:var(--red)}
+.admin-body .visual-body blockquote{border-left-color:var(--navy)}
+.admin-body .inline-category summary{color:color-mix(in srgb,var(--navy) 65%,#000)}
+.admin-body :is(a:not(.button):focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible){outline:2px solid color-mix(in srgb,var(--red) 65%,#000);outline-offset:2px}
+.public-site :is(.wordmark-accent,.empty-video-icon){color:var(--red)}
+.public-site .theme-lead .demo-ad-3,.public-site.theme-lead .demo-ad-3{background:var(--navy);color:var(--header-ink)}
+.public-site .mobile-menu-toggle:is(:hover,[aria-expanded=true]){color:var(--red)}
+.public-site.theme-lead .lead-menu-track a[aria-current=page]{border-color:var(--red)}
+.public-site .hero-overlay-controls button:hover{background:var(--red);color:var(--accent-ink)}
+.public-site :is(.edition-switch a[aria-current=true],.footer-search button,.footer-subscribe-row button,.row-more span,.section-more span,.section-dot,.demo-ad-1){color:var(--accent-ink)}
+.public-site .hero-video-frame .hero-youtube-link:is(:hover,:focus-visible){background:var(--red);color:var(--accent-ink)}
+.public-site .share-button:hover{color:var(--accent-ink)!important}
+.public-site .auth-card,.admin-body .auth-card{--auth-button:var(--red);--auth-button-hover:var(--red);--auth-link:color-mix(in srgb,var(--red) 60%,#000);--auth-link-hover:color-mix(in srgb,var(--red) 50%,#000);--auth-focus:var(--auth-link)}
+[data-reader-theme=dark] :is(.public-site,.admin-body) .auth-card{--auth-link:color-mix(in srgb,var(--red) 45%,#fff);--auth-link-hover:color-mix(in srgb,var(--red) 30%,#fff)}
+body:is(.public-site,.admin-body) .auth-card :is(button,.button),.public-site .auth-card .button:not(.secondary){background:var(--red);border-color:var(--red);color:var(--accent-ink)}
+body:is(.public-site,.admin-body) .auth-card :is(button,.button):hover,.public-site .auth-card .button:not(.secondary):hover{background:var(--red);border-color:var(--red);color:var(--accent-ink);box-shadow:0 0 0 2px color-mix(in srgb,var(--red) 40%,transparent)}
