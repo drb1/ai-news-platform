@@ -6,13 +6,13 @@ umask 077
 : "${DB_CONTAINER:?Set DB_CONTAINER}"
 : "${BACKUP_DIR:?Set BACKUP_DIR (dedicated private directory)}"
 : "${AGE_RECIPIENT:?Set public age encryption recipient}"
-for cmd in docker age flock tar sha256sum; do command -v "$cmd" >/dev/null; done
+for cmd in docker age flock tar sha256sum openssl; do command -v "$cmd" >/dev/null; done
 mkdir -p "$BACKUP_DIR"
 exec 9>"$BACKUP_DIR/.backup.lock"
 flock -n 9 || { echo 'Backup already running' >&2; exit 1; }
 work=$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-archive="$BACKUP_DIR/news-$stamp.tar.age"
+archive="$BACKUP_DIR/news-$stamp-$(openssl rand -hex 8).tar.age"
 maintenance=0
 paused=0
 remote_dir=
@@ -37,6 +37,8 @@ app_host=$(docker exec -u www-data "$APP_CONTAINER" php -r 'require "/var/www/ht
 db_ip=$(docker exec "$APP_CONTAINER" getent ahostsv4 "$app_host" | awk 'NR==1{print $1}')
 docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress}}{{end}}' "$DB_CONTAINER" | grep -Fxq "$db_ip"
 docker exec "$DB_CONTAINER" sh -ec 'test "$POSTGRES_DB" = "$1"' sh "$db"
+destination=$(docker exec -u www-data "$APP_CONTAINER" php artisan news:backup-destination --no-ansi)
+case "$destination" in local|s3) ;; *) echo 'Unknown backup destination' >&2; exit 1;; esac
 # Maintenance is intentional: stop all writers before capturing DB and media.
 docker exec -u www-data "$APP_CONTAINER" php artisan down --retry=60
 maintenance=1
@@ -64,4 +66,22 @@ tar -C "$work" -cf - database.dump media.tar app-key database.list postgres-imag
 test -s "$archive.partial"
 mv "$archive.partial" "$archive"
 echo "Encrypted backup created: $archive"
-# No automatic deletion. Retention and offsite replication are operator-controlled.
+# Resume service before network replication; the immutable encrypted archive is already safe.
+docker exec "$APP_CONTAINER" rm -rf -- "$remote_dir"
+remote_dir=
+docker exec "$APP_CONTAINER" supervisorctl start web news-ai scheduler
+paused=0
+docker exec -u www-data "$APP_CONTAINER" php artisan up
+maintenance=0
+if [ "$destination" = s3 ]; then
+ bytes=$(stat -c '%s' "$archive")
+ sha=$(sha256sum "$archive" | awk '{print $1}')
+ docker exec -i -u www-data "$APP_CONTAINER" php artisan news:backup-upload \
+   --no-ansi --name="$(basename "$archive")" --bytes="$bytes" --sha256="$sha" <"$archive"
+ echo 'Remote encrypted backup verified.'
+ # Remove this run's local archive ONLY after verified remote upload and explicit opt-in.
+ if [ "${BACKUP_KEEP_LOCAL:-true}" = false ]; then rm -- "$archive"; fi
+else
+ echo 'Local backup retained; no S3 destination configured.'
+fi
+# Retention of older archives remains operator-controlled.
