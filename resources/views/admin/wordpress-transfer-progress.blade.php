@@ -2,6 +2,7 @@
 <section class="card"><div data-transfer-metrics><h2>2. Transfer #{{ $transfer->id }} · {{ str_replace('_',' ',$transfer->status) }}</h2>
 <p>Source: {{ $transfer->source_url??'Waiting for connector' }} · Token expires {{ $transfer->expires_at->format('Y-m-d H:i') }}</p>
 <p>Preflight {{ $transfer->audited }} / {{ $transfer->total }} · Import {{ $transfer->processed }} / {{ $transfer->total }}</p>
+@if(in_array($transfer->status,['importing','completed'],true))<p>Drafts created: {{ (int)($importCounts['imported_ready']??0)+(int)($importCounts['imported_held']??0) }} · Ready drafts {{ $importCounts['imported_ready']??0 }} · Held drafts {{ $importCounts['imported_held']??0 }} · Other records accounted for {{ max(0,$transfer->processed-(int)($importCounts['imported_ready']??0)-(int)($importCounts['imported_held']??0)) }}</p>@endif
 <progress aria-label="Preflight progress" max="{{ max(1,$transfer->total) }}" value="{{ $transfer->audited }}" style="width:100%"></progress>
 <progress aria-label="Import progress" data-total="{{ $transfer->total }}" max="{{ max(1,$transfer->total) }}" value="{{ $transfer->processed }}" style="width:100%"></progress>
 <p>{{ $transfer->ready }} ready · {{ $transfer->held }} held · {{ $transfer->quarantined }} quarantined · {{ $transfer->existing }} existing / changed</p>
@@ -13,7 +14,7 @@
 <form method="post" action="{{ route('publisher.wordpress.transferApprove',$transfer) }}">@csrf
 <label><input type="checkbox" name="confirm" value="1" required> I have reviewed the preflight report and authorise importing the listed source records as drafts.</label>
 <button class="button" type="submit">Approve import</button></form>
-<p>After approval, resume the source WordPress plugin. A changed article or image blocks the import rather than silently replacing the reviewed source.</p>
+<p>Connector v1.1 waits for approval and resumes automatically if running. With an older or paused connector, return to WordPress → Tools → News Platform Migration and click Start / Resume. A changed article or image still blocks import.</p>
 @endif
 @if(in_array($transfer->status,['created','preflight','awaiting_approval','importing'],true))
 <p>An unfinished transfer already exists. Continue with your saved token, or renew it if lost or expired. Renewing the token does not restart the preflight or import.</p>
@@ -27,8 +28,9 @@
 <form method="post" action="{{ route('publisher.wordpress.transferRevoke',$transfer) }}">@csrf<button class="button secondary">Revoke and stop transfer (retains committed drafts)</button></form>
 @endif
 <div data-transfer-recent>
+@if($transfer->status==='importing'&&!$transfer->processed)<p role="status">Import approved; waiting for the first source record. If the counter stays at zero, check the WordPress connector status and click Start / Resume if needed. The preflight does not store the full source media, so the source connector must send the second pass.</p>@endif
 @if(count($recent))
-<h3>Recent records</h3><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Status</th><th>Details</th></tr></thead><tbody>
+<h3>{{ in_array($transfer->status,['importing','completed'],true)?'Recently processed import records':'Recent preflight records' }}</h3><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Status</th><th>Details</th></tr></thead><tbody>
 @foreach($recent as $i)<tr><td>{{ $i->legacy_id }}</td><td>{{ $i->report['title']??'' }}</td><td>{{ $i->state }}</td><td>{{ $i->report['details']??'' }}</td></tr>@endforeach
 </tbody></table></div>
 @endif
