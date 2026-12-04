@@ -12,6 +12,7 @@ final class WordPressSql{
   'users'=>'ID user_login user_pass user_nicename user_email user_url user_registered user_activation_key user_status display_name',
   'comments'=>'comment_ID comment_post_ID comment_author comment_author_email comment_author_url comment_author_IP comment_date comment_date_gmt comment_content comment_karma comment_approved comment_agent comment_type comment_parent user_id',
   'yoast_primary_term'=>'id post_id term_id taxonomy created_at updated_at blog_id',
+  'yoast_indexable'=>'id permalink permalink_hash object_id object_type object_sub_type author_id post_parent title description breadcrumb_title post_status is_public is_protected has_public_posts number_of_pages canonical primary_focus_keyword primary_focus_keyword_score readability_score is_cornerstone is_robots_noindex is_robots_nofollow is_robots_noarchive is_robots_noimageindex is_robots_nosnippet twitter_title twitter_image twitter_description twitter_image_id twitter_image_source open_graph_title open_graph_description open_graph_image open_graph_image_id open_graph_image_source open_graph_image_meta link_count incoming_link_count prominent_words_version created_at updated_at blog_id language region schema_page_type schema_article_type has_ancestors estimated_reading_time_minutes version object_last_modified object_published_at inclusive_language_score',
   'statistics_historical'=>'ID category page_id uri value',
  ];
  private const KEEP=[
