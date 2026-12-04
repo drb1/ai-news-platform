@@ -30,6 +30,7 @@ final class GenerateNewsAi implements ShouldQueue{
     $upgrade=$this->replaceLegacy&&$usage->kind==='translation'&&$existing&&!isset($existing->payload['body_html']);
     $replaceAudio=$this->replaceLegacy&&$existing&&\App\Editorial\Narration::isAudio($usage->kind);
     if($existing&&!$upgrade&&!$replaceAudio){$usage->update(['status'=>'skipped']);return;}
+    if($usage->kind==='translation'&&!\App\Editorial\StagingTranslationBudget::reserve((int)$a->id)){$usage->update(['status'=>'failed','error_code'=>'staging_translation_limit']);return;}
     if(!AiUsage::whereKey($usage->id)->where('status','queued')->update(['status'=>'started']))return;
     $usage->refresh();
     if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000))){$usage->update(['status'=>'failed','error_code'=>'daily_token_threshold']);return;}

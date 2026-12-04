@@ -36,6 +36,7 @@ final class AiGeneration{
    $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
    if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);
    if(AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(input_tokens,0)+COALESCE(output_tokens,0)'))>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
+   if($kind==='translation'&&!StagingTranslationBudget::reserve((int)$a->id))throw ValidationException::withMessages(['ai'=>'Staging translation limit reached (80 distinct articles). Full archive translation is available only in production.']);
    $usage=AiUsage::create(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash,'status'=>'queued','input_chars'=>mb_strlen($a->title.$a->body),'billing_mode'=>$lic->ai_mode]);
    Bus::dispatch((new \App\Jobs\GenerateNewsAi($site,$usage->id,$replaceLegacy))->onConnection('database')->onQueue('news-ai'));
    return 'AI generation queued. The result will appear in AI Studio when the worker completes; review before approval.';
