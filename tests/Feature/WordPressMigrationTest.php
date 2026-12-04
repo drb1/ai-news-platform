@@ -18,6 +18,25 @@ final class WordPressMigrationTest extends TestCase{
   return ['ID'=>(string)$id,'post_title'=>'नेपाल समाचार '.$id,'post_content'=>'<p>First paragraph</p><script>alert(1)</script><p>Second paragraph</p>','post_name'=>'wordpress-article-'.$id,'post_date_gmt'=>'2025-11-20 10:30:00','post_modified_gmt'=>'2025-11-21 10:30:00','author'=>'Original journalist','metadata'=>json_encode([['key'=>'_yoast_wpseo_primary_category','value'=>'4'],['key'=>'_yoast_wpseo_metadesc','value'=>'Original SEO'],['key'=>'post_views_count','value'=>'29'],['key'=>'private_api_key','value'=>'not-for-import']]),'categories_and_tags'=>json_encode([['id'=>1,'name'=>'General','slug'=>'general','taxonomy'=>'category','parent'=>0],['id'=>4,'name'=>'UK','slug'=>'uk','taxonomy'=>'category','parent'=>0],['id'=>7,'name'=>'London','slug'=>'london','taxonomy'=>'post_tag','parent'=>0]]),'comments'=>json_encode([['id'=>$id*10+2,'parent'=>$id*10+1,'author'=>'Reply reader','content'=>'A reply','date'=>'2025-11-21 11:00:00'],['id'=>$id*10+1,'parent'=>0,'author'=>'Original reader','content'=>'Original comment','date'=>'2025-11-21 10:00:00']]),'featured_image'=>null];
  }
  private function upload(array $rows):UploadedFile{return UploadedFile::fake()->createWithContent('sample.json',json_encode([['type'=>'header','version'=>'5.2.3'],['type'=>'table','name'=>'SERVMASK_PREFIX_posts','data'=>$rows]],JSON_UNESCAPED_UNICODE));}
+ public function test_exporter_related_record_shapes_are_normalized_without_losing_data():void{
+  $row=$this->row(9020);
+  $row['metadata']=['_yoast_wpseo_primary_category'=>['4'],'_yoast_wpseo_metadesc'=>'Original SEO','post_views_count'=>['29'],'private_api_key'=>['secret']];
+  $row['categories_and_tags']=[4=>['id'=>4,'name'=>'UK','slug'=>'uk','taxonomy'=>'category','parent'=>0],7=>['id'=>7,'name'=>'London','slug'=>'london','taxonomy'=>'post_tag','parent'=>0]];
+  $row['comments']=['id'=>90201,'parent'=>0,'author'=>'Original reader','content'=>'Original comment','date'=>'2025-11-21 10:00:00'];
+  $row['historical_statistics']='null';
+  $file=tempnam(sys_get_temp_dir(),'wp-json-');
+  try{
+   file_put_contents($file,json_encode(['articles'=>[$row]]));
+   $article=app(WordPressExport::class)->read($file,'json',10,'ne')['articles'][0];
+   $this->assertSame('uk',$article['category_slug']);$this->assertSame('Original SEO',$article['seo_description']);$this->assertSame(29,$article['views']);
+   $this->assertCount(2,$article['legacy_data']['taxonomy']);$this->assertCount(1,$article['comments']);$this->assertSame(90201,$article['comments'][0]['id']);
+   $this->assertArrayNotHasKey('private_api_key',$article['legacy_data']['metadata']);$this->assertSame([],$article['legacy_data']['historical_statistics']);
+   $row['comments']=['unexpected'=>'invalid'];
+   file_put_contents($file,json_encode(['articles'=>[$row]]));
+   $this->expectException(\RuntimeException::class);$this->expectExceptionMessage('Post 9020 comments: expected JSON array of related records.');
+   app(WordPressExport::class)->read($file,'json',10,'ne');
+  }finally{unlink($file);}
+ }
  public function test_owner_preview_import_resume_and_duplicates():void{
   [$site,$owner,$base]=$this->fixtures();Storage::fake('local');$this->actingAs($owner);
   $rows=[];for($i=1;$i<=6;$i++)$rows[]=$this->row(9000+$i);
