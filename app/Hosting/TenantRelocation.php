@@ -1,0 +1,185 @@
+<?php
+namespace App\Hosting;
+
+use App\Models\Website;
+use App\Editorial\MediaObjects;
+use App\Tenancy\CurrentSite;
+use Illuminate\Support\Facades\{DB,Schema,Storage,Hash};
+use Illuminate\Support\Str;
+
+/**
+ * Operator-only, offline tenant snapshot. IDs and paths are preserved.
+ * Never copy a shared database, global accounts, central billing, credentials or sessions.
+ */
+final class TenantRelocation{
+ private const TENANT=['website_members','categories','articles','media_assets','advertisements','editorial_events','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ private const ROOT=['organisations','plans','licences','users','websites'];
+ private const ORDER=['organisations','plans','licences','users','websites','website_members','categories','articles','media_assets','advertisements','editorial_events','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ private const MAX_LINE=32*1024*1024;
+ private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
+ private function assertSchema():void{
+  // Unknown site-owned tables must be explicitly added; never silently omit data.
+  foreach(Schema::getTables() as $t){$name=$t['name'];if(!in_array($name,array_merge(self::ORDER,['news_vectors']),true)&&Schema::hasColumn($name,'website_id'))throw new \RuntimeException('Unreviewed tenant table: '.$name);}
+ }
+ private function safe(string $root,string $relative):string{
+  if(!preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$~D',$relative)||preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$relative))throw new \RuntimeException('Unsafe snapshot path.');
+  $file=$root.'/'.$relative;$resolved=realpath($file);
+  if(!$resolved||!is_file($resolved)||$resolved!==$file||!str_starts_with($resolved,$root.'/'))throw new \RuntimeException('Missing or unsafe snapshot file.');
+  return $file;
+ }
+ private function record(string $root,string $relative):array{
+  $p=$this->safe($root,$relative);return ['bytes'=>filesize($p),'sha256'=>hash_file('sha256',$p)];
+ }
+ private function write($stream,array $row):void{
+  $line=json_encode($row,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES)."\n";
+  if(strlen($line)>self::MAX_LINE||fwrite($stream,$line)!==strlen($line))throw new \RuntimeException('Snapshot row too large or disk write failed.');
+ }
+ private function read(string $path):\Generator{
+  $fp=fopen($path,'rb');if(!$fp)throw new \RuntimeException('Cannot open snapshot rows.');
+  try{while(($line=fgets($fp,self::MAX_LINE+1))!==false){if(!str_ends_with($line,"\n"))throw new \RuntimeException('Incomplete snapshot row.');$row=json_decode($line,true,512,JSON_THROW_ON_ERROR);if(!is_array($row))throw new \RuntimeException('Invalid row.');yield $row;}if(!feof($fp))throw new \RuntimeException('Snapshot read failed.');}
+  finally{fclose($fp);}
+ }
+ private function userRow(array $row,array $members,int $site):array{
+  $id=(int)$row['id'];$member=isset($members[$id])&&$row['role']!=='platform_admin';
+  // Preserve historical author IDs without exporting unrelated account identities.
+  if(!$member){$row['name']='Newsroom';$row['email']='historical-'.$site.'-'.$id.'@invalid.example';}
+  $row['role']='editor';$row['password']=Hash::make(Str::random(64));$row['remember_token']=null;
+  $row['must_change_password']=false;$row['password_setup_pending']=true;$row['session_version']=0;$row['last_login_at']=null;
+  $row['platform_totp_secret']=null;$row['platform_totp_step']=null;
+  return $row;
+ }
+ private function rows(Website $site,string $table):iterable{
+  $id=$site->id;$org=$site->organisation_id;
+  if($table==='organisations')return DB::table($table)->where('id',$org)->cursor();
+  if($table==='websites')return DB::table($table)->where('id',$id)->cursor();
+  if($table==='licences')return DB::table($table)->where('organisation_id',$org)->cursor();
+  if($table==='plans')return DB::table($table)->where('id',$site->organisation->licence->plan_id)->cursor();
+  if($table==='users'){
+   $q=DB::table('users')->whereIn('id',DB::table('website_members')->where('website_id',$id)->select('user_id'));
+   foreach(self::TENANT as $t)if(Schema::hasColumn($t,'user_id'))$q->orWhereIn('id',DB::table($t)->where('website_id',$id)->whereNotNull('user_id')->select('user_id'));
+   return $q->orderBy('id')->cursor();
+  }
+  $q=DB::table($table)->where('website_id',$id);
+  return $q->orderBy($table==='website_members'?'user_id':'id')->cursor();
+ }
+ private function clean(string $table,array $row,array $members,int $id):array{
+  if($table==='users')return $this->userRow($row,$members,$id);
+  if($table==='websites'){$row['active']=false;$row['remote_server_id']=null;$row['integration_secrets']=null;$row['domain_verified_at']=null;$row['domain_token']=bin2hex(random_bytes(24));$row['auto_translation']=false;}
+  if($table==='licences')$row['ai_mode']='disabled';
+  if($table==='reader_accounts')$row['remember_token']=null;
+  if($table==='wordpress_transfers'){$row['token_hash']=hash('sha256',random_bytes(32));$row['expires_at']=now()->subDay()->toDateTimeString();if($row['status']!=='completed')$row['status']='revoked';}
+  if($table==='wordpress_imports'){$row['payload']=null;$row['media_zip']=null;}
+  return $row;
+ }
+ private function assertSource(Website $site):void{
+  if($site->active||$site->remote_server_id||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Deactivate the local source; relocation requires exactly one website in this organisation.');
+  $id=$site->id;
+  if(DB::table('wordpress_transfers')->where('website_id',$id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$id)->whereIn('status',['queued','started'])->exists())throw new \RuntimeException('Resolve active transfers and AI jobs before exporting.');
+  if(DB::table('website_members')->join('users','users.id','=','website_members.user_id')->where('website_members.website_id',$id)->where('users.role','platform_admin')->exists())throw new \RuntimeException('Remove platform administrator membership before relocation.');
+ }
+ private function copyStream(string $root,string $relative,$in,int $expected):array{
+  if(!preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$~D',$relative)||preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$relative))throw new \RuntimeException('Unsafe media path.');
+  $path=$root.'/'.$relative;$dir=dirname($path);if(!is_dir($dir)&&!mkdir($dir,0700,true)&&!is_dir($dir))throw new \RuntimeException('Snapshot directory creation failed.');
+  $out=fopen($path,'xb');if(!$out)throw new \RuntimeException('Snapshot file already exists.');
+  try{if(!is_resource($in)||stream_copy_to_stream($in,$out)!==$expected)throw new \RuntimeException('Snapshot media copy failed.');}
+  finally{if(is_resource($in))fclose($in);fclose($out);}
+  return $this->record($root,$relative);
+ }
+ public function export(string $domain,string $directory):array{
+  $this->assertSchema();$site=Website::where('domain',$domain)->firstOrFail();$this->assertSource($site);
+  $root=realpath($directory);if(!$root||!is_dir($root)||!is_writable($root)||count(scandir($root))!==2||is_link($directory)||str_starts_with($root,base_path().'/')||$root===base_path()||str_starts_with($root,Storage::disk('local')->path('')))throw new \RuntimeException('Use a new empty private directory outside the web root.');
+  chmod($root,0700);umask(0077);
+  $members=DB::table('website_members')->where('website_id',$site->id)->pluck('user_id')->mapWithKeys(fn($id)=>[$id=>true])->all();
+  $manifest=['schema'=>1,'domain'=>$domain,'website_id'=>$site->id,'organisation_id'=>$site->organisation_id,'migrations'=>$this->migrations(),'tables'=>[],'files'=>[],'created_at'=>now()->toIso8601String()];
+  foreach(self::ORDER as $table){
+   $relative='rows/'.$table.'.jsonl';if(!is_dir($root.'/rows'))mkdir($root.'/rows',0700);
+   $fp=fopen($root.'/'.$relative,'xb');if(!$fp)throw new \RuntimeException('Snapshot already exists.');
+   $count=0;try{foreach($this->rows($site,$table) as $r){$this->write($fp,$this->clean($table,(array)$r,$members,$site->id));$count++;}}finally{fclose($fp);}
+   $manifest['tables'][$table]=['count'=>$count]+$this->record($root,$relative);
+  }
+  $disk=Storage::disk('local');$prefix='sites/'.$site->id.'/';$local=$disk->path(rtrim($prefix,'/'));
+  if(is_dir($local)){
+   $real=realpath($local);if(!$real||$real!==$local||is_link($local))throw new \RuntimeException('Unsafe source media root.');
+   foreach(new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($real,\FilesystemIterator::SKIP_DOTS)) as $entry){
+    if($entry->isLink())throw new \RuntimeException('Symlink in source media.');
+    if(!$entry->isFile())continue;
+    $path=$prefix.substr($entry->getPathname(),strlen($real)+1);
+    // Generated watermarks are regenerated, and transient locks are not portable.
+    if(str_starts_with($path,$prefix.'watermarked/')||str_ends_with($path,'.lock')||str_ends_with($path,'.tmp'))continue;
+    if(MediaObjects::remote($path))throw new \RuntimeException('Remote object path found in local storage; reconcile first.');
+    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,fopen($entry->getPathname(),'rb'),$entry->getSize());
+   }
+  }
+  if(config('filesystems.disks.news_objects.bucket')){
+   foreach(Storage::disk('news_objects')->getDriver()->listContents($prefix.'objects',true) as $entry){
+    if(!$entry->isFile())continue;$path=$entry->path();if(!str_starts_with($path,$prefix)||!MediaObjects::remote($path))throw new \RuntimeException('Unexpected remote object path.');
+    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,Storage::disk('news_objects')->readStream($path),(int)$entry->fileSize());
+   }
+  }
+  // Preserve consumed staging capacity without exporting unrelated article IDs.
+  $budget=DB::table('staging_translation_budget')->where('id',1)->value('article_ids');
+  if($budget!==null){$ids=json_decode($budget,true,512,JSON_THROW_ON_ERROR);$localIds=DB::table('articles')->where('website_id',$site->id)->whereIn('id',$ids)->pluck('id')->map(fn($v)=>(int)$v)->all();$reserved=$localIds;for($i=count($localIds);$i<count($ids);$i++)$reserved[]=-($i+1);$manifest['staging_budget']=$reserved;}
+  // All current original references must be present. Missing legacy assets require reconciliation.
+  foreach([['articles','image_path'],['media_assets','path']] as [$table,$field])foreach(DB::table($table)->where('website_id',$site->id)->whereNotNull($field)->pluck($field) as $path)if($path!==''&&!isset($manifest['files'][$path]))throw new \RuntimeException('A referenced original is missing: '.$path);
+  $data=json_encode($manifest,JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES);if(file_put_contents($root.'/manifest.json',$data,LOCK_EX)!==strlen($data))throw new \RuntimeException('Manifest write failed.');
+  return ['domain'=>$domain,'manifest_sha256'=>hash('sha256',$data),'rows'=>array_sum(array_column($manifest['tables'],'count')),'files'=>count($manifest['files'])];
+ }
+ public function restore(string $domain,string $directory,string $sha,bool $execute):array{
+  $this->assertSchema();
+  if(!config('remote.mode')||config('remote.domain')!==$domain||!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new \RuntimeException('A dedicated remote target and exact manifest digest are required.');
+  $root=realpath($directory);if(!$root||!is_dir($root)||is_link($directory))throw new \RuntimeException('Invalid snapshot directory.');
+  $raw=file_get_contents($this->safe($root,'manifest.json'));if(!hash_equals($sha,hash('sha256',$raw)))throw new \RuntimeException('Manifest digest mismatch.');
+  $m=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$id=(int)($m['website_id']??0);$org=(int)($m['organisation_id']??0);
+  if(($m['schema']??null)!==1||($m['domain']??null)!==$domain||$id<1||$org<1||$m['migrations']!==$this->migrations()||array_keys($m['tables'])!==self::ORDER)throw new \RuntimeException('Snapshot does not match target schema or publisher.');
+  foreach(self::ORDER as $table){
+   if(DB::table($table)->exists())throw new \RuntimeException('Target is not empty: '.$table);
+   $relative='rows/'.$table.'.jsonl';$actual=$this->record($root,$relative);$expected=$m['tables'][$table];
+   if($actual['sha256']!==$expected['sha256']||$actual['bytes']!==$expected['bytes'])throw new \RuntimeException('Row file checksum mismatch.');
+   $count=0;$columns=Schema::getColumnListing($table);sort($columns);
+   foreach($this->read($this->safe($root,$relative)) as $row){
+    $keys=array_keys($row);sort($keys);if($keys!==$columns)throw new \RuntimeException('Snapshot column mismatch.');
+    if(in_array($table,self::TENANT,true)&&(int)$row['website_id']!==$id)throw new \RuntimeException('Cross-tenant snapshot row.');
+    if($table==='websites'&&((int)$row['id']!==$id||(int)$row['organisation_id']!==$org||$row['domain']!==$domain||$row['active']||$row['remote_server_id']!==null))throw new \RuntimeException('Invalid website row.');
+    if($table==='organisations'&&(int)$row['id']!==$org||$table==='licences'&&(int)$row['organisation_id']!==$org)throw new \RuntimeException('Invalid organisation row.');
+    if($table==='users'&&($row['role']!=='editor'||!$row['password_setup_pending']||$row['platform_totp_secret']!==null||$row['remember_token']!==null))throw new \RuntimeException('Unsafe account row.');
+    $count++;
+   }
+   if($count!==$expected['count'])throw new \RuntimeException('Row count mismatch.');
+  }
+  foreach($m['files'] as $path=>$expected){
+   if(!str_starts_with($path,'sites/'.$id.'/')||$this->record($root,'media/'.$path)!==$expected)throw new \RuntimeException('Media scope or checksum mismatch.');
+   if(MediaObjects::remote($path)&&!config('filesystems.disks.news_objects.bucket'))throw new \RuntimeException('Configure a dedicated destination object bucket first.');
+  }
+  $budget=$m['staging_budget']??null;if($budget!==null&&(!is_array($budget)||count($budget)>80||count(array_unique($budget))!==count($budget)||count(array_filter($budget,'is_int'))!==count($budget)))throw new \RuntimeException('Invalid staging budget.');
+  $result=['domain'=>$domain,'manifest_sha256'=>$sha,'rows'=>array_sum(array_column($m['tables'],'count')),'files'=>count($m['files']),'executed'=>$execute];
+  if(!$execute)return $result;
+  // Preserve IDs/path namespaces; no file overwrite. Identical partial copies may be resumed.
+  foreach($m['files'] as $path=>$expected){
+   $disk=Storage::disk(MediaObjects::remote($path)?'news_objects':'local');
+   if($disk->exists($path)){$in=$disk->readStream($path);$hash=hash_init('sha256');try{if(!is_resource($in)||hash_update_stream($hash,$in)!==$expected['bytes']||hash_final($hash)!==$expected['sha256'])throw new \RuntimeException('Destination media conflict.');}finally{if(is_resource($in))fclose($in);}continue;}
+   $in=fopen($this->safe($root,'media/'.$path),'rb');try{if(!$in||!$disk->put($path,$in))throw new \RuntimeException('Destination media write failed.');}finally{if(is_resource($in))fclose($in);}
+   $in=$disk->readStream($path);$hash=hash_init('sha256');try{if(!is_resource($in)||hash_update_stream($hash,$in)!==$expected['bytes']||hash_final($hash)!==$expected['sha256'])throw new \RuntimeException('Destination media verification failed.');}finally{if(is_resource($in))fclose($in);}
+  }
+  DB::transaction(function()use($root,$m){
+   foreach(self::ORDER as $table){
+    if(DB::getDriverName()==='pgsql')DB::statement('LOCK TABLE "'.$table.'" IN ACCESS EXCLUSIVE MODE');
+    if(DB::table($table)->exists())throw new \RuntimeException('Destination changed during preflight.');
+   }
+   $parents=[];
+   foreach(self::ORDER as $table){
+    foreach($this->read($this->safe($root,'rows/'.$table.'.jsonl')) as $row){
+     if($table==='reader_comments'&&$row['parent_id']!==null){$parents[$row['id']]=$row['parent_id'];$row['parent_id']=null;}
+     DB::table($table)->insert($row);
+    }
+    if(DB::table($table)->count()!==$m['tables'][$table]['count'])throw new \RuntimeException('Destination row count mismatch.');
+    if(DB::getDriverName()==='pgsql'&&Schema::hasColumn($table,'id')){
+     $seq=DB::selectOne("SELECT pg_get_serial_sequence(?, 'id') AS name",['public.'.$table])->name;
+     if($seq){$max=DB::table($table)->max('id');DB::selectOne('SELECT setval(CAST(? AS regclass), ?, CAST(? AS boolean))',[$seq,$max??1,$max===null?'false':'true']);}
+    }
+   }
+   foreach($parents as $child=>$parent)DB::table('reader_comments')->where('id',$child)->update(['parent_id'=>$parent]);
+   if(isset($m['staging_budget'])){if(DB::table('staging_translation_budget')->exists())throw new \RuntimeException('Target staging budget is not empty.');DB::table('staging_translation_budget')->insert(['id'=>1,'article_ids'=>json_encode($m['staging_budget'],JSON_THROW_ON_ERROR)]);}
+  });
+  return $result;
+ }
+}

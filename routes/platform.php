@@ -8,10 +8,15 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::get('/mfa',[\App\Http\Controllers\PlatformMfaController::class,'form'])->name('mfa.form');
  Route::post('/mfa',[\App\Http\Controllers\PlatformMfaController::class,'verify'])->middleware('throttle:5,1,platform-mfa:')->name('mfa.verify');
  Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
+ Route::get('/remote-logo',[\App\Http\Controllers\RemoteOperationsController::class,'logo'])->middleware('throttle:20,1,remote-logo:')->name('remote.logo');
  Route::post('/remote-heartbeat',[\App\Http\Controllers\RemoteServerController::class,'heartbeat'])->middleware('throttle:120,1,remote-heartbeat:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('remote.heartbeat');
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
   Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
   Route::get('/',[PlatformController::class,'index'])->name('index');
+  Route::post('/organisations/{organisation}/sites/{website}/relocate',[\App\Http\Controllers\RemoteOperationsController::class,'relocate'])->whereNumber('website')->middleware('throttle:5,1,remote-relocate:')->name('remote.relocate');
+  Route::post('/remote-releases',[\App\Http\Controllers\RemoteOperationsController::class,'release'])->name('remote.release');
+  Route::post('/remote-servers/{server}/release',[\App\Http\Controllers\RemoteOperationsController::class,'assign'])->name('remote.assignRelease');
+  Route::post('/remote-servers/{server}/configuration',[\App\Http\Controllers\RemoteOperationsController::class,'configure'])->name('remote.configure');
   Route::get('/remote-servers',[\App\Http\Controllers\RemoteServerController::class,'index'])->name('remote.index');
   Route::post('/remote-servers',[\App\Http\Controllers\RemoteServerController::class,'create'])->middleware('throttle:10,1,remote-register:')->name('remote.create');
   Route::post('/remote-servers/{server}/rotate',[\App\Http\Controllers\RemoteServerController::class,'rotate'])->middleware('throttle:5,1,remote-rotate:')->name('remote.rotate');

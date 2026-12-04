@@ -43,8 +43,7 @@ class PlatformController {
    $remote=null;if(!empty($d['remote_server_id'])){
     $remote=\App\Models\RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);
     if(!$remote->enabled||$remote->website()->exists())throw ValidationException::withMessages(['remote_server_id'=>'Choose an enabled, unassigned server.']);
-    if(!empty($d['owner_email']))throw ValidationException::withMessages(['owner_email'=>'Create the owner on the remote installation after initialization.']);
-    if($r->hasFile('logo_upload'))throw ValidationException::withMessages(['logo_upload'=>'Upload the logo on the remote installation after initialization.']);
+    if(!empty($d['owner_email'])&&($d['password_setup']??'email')==='manual')throw ValidationException::withMessages(['password_setup'=>'Remote owners use email setup; passwords are never sent to a remote installation.']);
    }
    $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
@@ -52,14 +51,17 @@ class PlatformController {
    $site=$this->newSite($org,$d['name'],$d['domain']);
    if($remote)$site->update(['remote_server_id'=>$remote->id]);
    $brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
-   if(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
+   if($remote){$desired=array_filter(array_intersect_key($d,array_flip(['owner_name','owner_email','primary_color','secondary_color'])),fn($v)=>$v!==null&&$v!=='');
+    if($written)$desired['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
+    if($desired)$remote->update(['desired_config'=>$desired,'operation_revision'=>1]);
+   }elseif(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
    return $org;
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
   return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI billing is disabled.');
  }
  public function organisation(Organisation $organisation){
-  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
  }
  public function renameOrganisation(Request $r,Organisation $organisation){
   $d=$r->validate(['name'=>'required|string|max:255']);

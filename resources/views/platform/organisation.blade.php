@@ -30,7 +30,12 @@
 @if($brand['logo_id'])<label class="check"><input type="checkbox" name="remove_logo" value="1"> Remove current logo (use website name instead)</label>@endif
 <button>Save and publish branding</button>
 <p class="muted">Only branding changes are published; unpublished layout edits remain drafts.</p></form></details>
-@include('platform.owner-management',['site'=>$site])@endif
+@include('platform.owner-management',['site'=>$site])
+@if(!config('remote.mode')&&!$site->active&&$organisation->websites->count()===1&&count($relocationServers))
+<details><summary>Relocate to dedicated server</summary><p class="muted">Export this inactive publisher using platform:tenant-export, transfer the encrypted snapshot privately, and restore/verify on an empty dedicated destination. This action only changes the central assignment after your attestation; it never deletes the original data or transfers files.</p>
+<form method="post" action="{{ route('platform.remote.relocate',[$organisation,$site->id]) }}">@csrf<label>Destination<select name="remote_server_id" required>@foreach($relocationServers as $server)<option value="{{ $server->id }}">{{ $server->name }}</option>@endforeach</select></label><label>Type exact domain<input name="domain" required></label><label>Verified manifest SHA-256<input name="manifest_sha" pattern="[a-f0-9]{64}" required></label><label class="check"><input type="checkbox" name="confirm" value="1" required> Source frozen; destination restored and reconciled; DNS/TLS cutover approved</label><button>Assign restored installation</button></form></details>
+@endif
+@endif
 @endforeach
 @if(!config('remote.mode')&&!$organisation->websites->contains(fn($site)=>$site->remote_server_id!==null))
 <form method="post" enctype="multipart/form-data" action="{{ route('platform.sites.create',$organisation) }}">@csrf<div class="fields"><label>Website name<input name="name" required></label><label>Domain<input name="domain" @unless(config('lnn.publisher_base_domain')) required @endunless placeholder="Custom domain or managed subdomain"></label></div>@include('platform.branding-fields',['brand'=>null])<button>Add inactive website</button></form>@endif</section>

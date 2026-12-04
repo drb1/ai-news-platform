@@ -219,3 +219,31 @@ Artisan::command('platform:remote-sync {--initialize : Initialize a fresh dedica
  catch(\Throwable $e){$this->error('Remote check-in failed. Confirm the configured origin, domain, token, signing key and local database. Existing lease retained.');return 1;}
 });
 \Illuminate\Support\Facades\Schedule::command('platform:remote-sync')->everyFiveMinutes()->when(fn()=>config('remote.mode'))->withoutOverlapping(5)->runInBackground();
+
+Artisan::command('platform:remote-release',function(){
+ try{$this->line(json_encode(app(\App\Hosting\RemoteOperations::class)->deployment(),JSON_THROW_ON_ERROR));return 0;}catch(\Throwable){$this->error('No verified release assignment.');return 1;}
+});
+Artisan::command('platform:remote-report {--image=} {--status=} {--backup-sha=}',function(){
+ if(!config('remote.mode'))return 1;
+ $d=[];$image=$this->option('image');$status=$this->option('status');$sha=$this->option('backup-sha');
+ if($image){if(!\App\Hosting\RemoteOperations::validImage($image)||!in_array($status,['applied','failed','rolled_back'],true))return 1;$d+=['deployed_image'=>$image,'deployment_status'=>$status];}
+ if($sha){if(!preg_match('/^[a-f0-9]{64}$/D',$sha))return 1;$d+=['backup_sha256'=>$sha,'backup_verified_at'=>now()->toIso8601String()];}
+ if(!$d)return 1;app(\App\Hosting\RemoteOperations::class)->saveReport($d);return 0;
+});
+
+Artisan::command('platform:remote-update-preflight',function(){
+ if(!config('remote.mode')||Website::count()!==1||Website::where('domain',config('remote.domain'))->whereNull('remote_server_id')->count()!==1){$this->error('Dedicated installation required.');return 1;}
+ if(DB::table('wordpress_transfers')->whereIn('status',['preflight','importing'])->exists()||DB::table('wordpress_imports')->whereIn('status',['ready','running'])->exists()){$this->error('Pause and resolve active imports before updating.');return 1;}
+ if($this->call('news:assert-no-bulk')!==0)return 1;
+ $this->info('Dedicated deployment preflight passed.');return 0;
+});
+
+Artisan::command('platform:tenant-export {--domain=} {--directory=} {--confirm-inactive}',function(){
+ try{if(!$this->option('confirm-inactive'))throw new RuntimeException('Explicit inactive, quiesced source confirmation required.');
+  $r=app(\App\Hosting\TenantRelocation::class)->export((string)$this->option('domain'),(string)$this->option('directory'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){$this->error('Tenant export stopped: '.$e->getMessage());return 1;}
+});
+Artisan::command('platform:tenant-restore {--domain=} {--directory=} {--manifest-sha=} {--execute}',function(){
+ try{$r=app(\App\Hosting\TenantRelocation::class)->restore((string)$this->option('domain'),(string)$this->option('directory'),(string)$this->option('manifest-sha'),(bool)$this->option('execute'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
+ catch(\Throwable $e){$this->error('Tenant restore stopped: '.$e->getMessage());return 1;}
+});

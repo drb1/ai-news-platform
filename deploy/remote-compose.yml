@@ -1,0 +1,31 @@
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    env_file: db.env
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+  app:
+    image: ${NEWS_IMAGE:?Set a digest-pinned NEWS_IMAGE}
+    restart: unless-stopped
+    env_file: app.env
+    environment:
+      NEWS_RELEASE_VERSION: ${NEWS_RELEASE_VERSION:?Set NEWS_RELEASE_VERSION}
+      RUN_MIGRATIONS: "false"
+      DB_HOST: db
+      DB_PORT: "5432"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${NEWS_HTTP_PORT:-18080}:80"
+    volumes:
+      - media:/var/www/html/storage/app
+volumes:
+  database:
+  media:

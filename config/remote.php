@@ -7,4 +7,5 @@ return [
  'public_key'=>env('REMOTE_SIGNING_PUBLIC_KEY',''),
  'secret_key'=>env('REMOTE_SIGNING_SECRET_KEY',''),
  'version'=>env('NEWS_RELEASE_VERSION','unknown'),
+ 'image_repository'=>env('REMOTE_IMAGE_REPOSITORY','ghcr.io/drb1/ai-news-platform'),
 ];

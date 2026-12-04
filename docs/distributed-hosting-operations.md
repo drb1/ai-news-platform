@@ -1,0 +1,37 @@
+# Distributed hosting operations
+
+The same Laravel application runs in managed mode or dedicated remote mode. These operations require migrations on the central and remote databases. See distributed-hosting.md for initial registration and signing keys. Never copy the control-plane private signing key to a publisher.
+
+## Publish and install
+
+After a reviewed main commit passes both Quality gate and Container smoke test, run the manual Publish verified remote image workflow in GitHub Actions. It refuses non-main commits and unsuccessful exact-commit push checks. Register its GHCR repo digest in Superadmin > Remote servers > Release catalogue, and use private, read-only registry access scoped to the package on the remote host. No credentials are distributed by the central platform.
+
+Copy deploy/remote-compose.yml, remote-install.sh, remote-update.sh, backup.sh and verify-backup.sh from the reviewed release into a private host directory. Create chmod 600 files:
+- release.env: NEWS_IMAGE=ghcr.io/drb1/ai-news-platform@sha256:VERIFIED_DIGEST, NEWS_RELEASE_VERSION=COMMIT, optional NEWS_HTTP_PORT=18080.
+- db.env: POSTGRES_DB=news, POSTGRES_USER=news, POSTGRES_PASSWORD=unique_secret.
+- app.env: the documented Laravel deployment settings, APP_KEY=new unique persistent key, DB_CONNECTION=pgsql, DB_DATABASE=news, DB_USERNAME=news, DB_PASSWORD=matching_secret, SESSION_DRIVER=database, CACHE_STORE=file, QUEUE_CONNECTION=database, APP_ENV=production, APP_DEBUG=false, REMOTE_INSTALLATION_MODE=true, REMOTE_CONTROL_URL, REMOTE_INSTALLATION_TOKEN, REMOTE_SIGNING_PUBLIC_KEY, REMOTE_PUBLISHER_DOMAIN and local platform hostnames. Configure SMTP, CAPTCHA, object storage and actual trusted reverse proxy IP separately.
+- Export COMPOSE_PROJECT_NAME to a unique dedicated installation name, then run bash remote-install.sh. The database has no public port; the app listens on a local loopback port. Set up the host's own HTTPS reverse proxy to that port. Do not reuse an existing app directory or Compose project.
+
+Create a separate local platform admin with platform:create-admin. A centrally queued owner is created with email password setup only; setup email is sent only after activation and working SMTP. The local operator can resend. Initial logo and colours are signed, downloaded by authenticated HTTPS and verified by SHA-256. Existing different owner accounts are not overwritten. Central edits are explicit revisions; local branding/layout editing remains available. Never share temporary passwords or central owner credentials.
+
+## Releases and backup
+
+Assign a registered digest to an installation. The control plane signs the assignment, respecting licence update eligibility. The remote operator opts in by running remote-update.sh with REMOTE_UPDATE_ENABLED=true and REMOTE_MAINTENANCE_CONFIRMED=true during an externally enforced write-freeze window. Configure BACKUP_DIR, AGE_RECIPIENT and AGE_IDENTITY locally. The runner validates the signed release, checks dedicated scope and active imports, pulls only the approved registry digest, takes an encrypted backup with the existing backup script, performs a disposable database/media restore rehearsal, then stops the app writers, migrates and starts the new image. The prior release and backup remain available. Schema-compatible automatic rollback is permitted only when the operator explicitly marked the release as compatible in the catalogue; otherwise a failed upgrade stops the application and requires verified database/media restoration before rollback. Do not schedule unattended updates without a genuine write-freeze policy.
+
+Backups and deployment outcomes are reported on successful check-ins; backup timestamps are operator/agent reports, not independently attested proof. Configure a separate backup schedule and off-site retention using the existing scripts. Central cannot read the encrypted archive or the private age identity. Remote local/object inventory reports are bounded estimates and may be incomplete.
+
+## Relocating an existing local publisher
+
+This workflow supports one-site organisations. Keep the source data unchanged until full reconciliation, a verified backup, and a controlled DNS cutover. Stop publisher editing, scheduled/AI writers and active transfers; deactivate the publisher centrally. Export a private empty directory accessible only to the operator, outside the application tree. Example:
+
+    php artisan platform:tenant-export --domain=news.example.com --directory=/migration/publisher-snapshot --confirm-inactive
+
+Record the reported manifest SHA-256 through a separate trusted channel. Encrypt the entire directory for the destination operator (for example tar piped to age with the destination's public recipient), verify archive checksum before decrypting, use an isolated private directory and never upload plaintext snapshots to a web directory. The source remains inactive. The export is tenant-scoped and preserves IDs, articles, revisions, media, reader accounts, comments, newsletter records and import history. It deliberately excludes global billing, other publishers, sessions, credentials, original staff password hashes, generated watermarks and vector caches. Staff accounts require fresh password setup; historical non-member author references use synthetic accounts. Reconfigure AI and integration keys locally. If referenced media are missing or the schema has an unreviewed tenant table, export stops. Preserve the original files and correct missing data; do not bypass validation.
+
+Register an unused remote server centrally, but do not assign it yet. Prepare a fresh dedicated target with identical migrations and separate database, storage and APP_KEY. Run platform:tenant-restore with --domain, --directory and --manifest-sha first without --execute, then with --execute. The Compose installer also accepts TENANT_SNAPSHOT, TENANT_DOMAIN and TENANT_MANIFEST_SHA for a fresh restore. The container application user must be able to read the protected snapshot mount. Existing destination records are refused. Media copies are checked by digest; an identical partial copy can be resumed, conflicts stop. Verify counts, images, historical links, reader data and settings. Target remains inactive.
+
+Only after the operator has verified the restore, open the source publisher's central detail page, choose Relocate to dedicated server, select the destination and enter the exact domain and manifest hash with explicit confirmation. Central assignment does not transfer or delete data. Run platform:remote-sync on the destination to activate its signed licence. Verify DNS ownership/TLS, create local administrator, configure credentials and activate the remote website. Change DNS after approval. Keep the source inactive. A rollback after destination writes requires a fresh reconciliation or reviewed restore; never simply reactivate stale source data. The initial release does not automatically move DNS, provision a VPS, or perform an unattended cross-server data transfer.
+
+## Acceptance
+
+Before using this on a real customer, rehearse a dedicated VPS installation, update, schema-compatible rollback, encrypted backup restore, licence outage and relocation on disposable data. Run both CI workflows, then test the browser and verify the actual VPS/DNS/registry settings. This documentation does not attest that any external host or registry has been provisioned.
