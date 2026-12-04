@@ -37,6 +37,19 @@ final class WordPressMigrationTest extends TestCase{
    app(WordPressExport::class)->read($file,'json',10,'ne');
   }finally{unlink($file);}
  }
+ public function test_exporter_numeric_host_inline_images_resolve_to_zip_paths():void{
+  $row=$this->row(9021);
+  $row['post_content']='<p>First<img src="http://2026/12/IMG_7929.jpeg" alt="Caption"></p><p>Second<img src="https://2026/11/example.jpg"><img src="http://2026/12/../unsafe.jpg"><img src="https://unrelated.example/2026/12/photo.jpg"></p>';
+  $row['featured_image_path']='2026/12/featured.jpeg';
+  $file=tempnam(sys_get_temp_dir(),'wp-json-');
+  try{
+   file_put_contents($file,json_encode(['articles'=>[$row]]));
+   $article=app(WordPressExport::class)->read($file,'json',10,'ne')['articles'][0];
+   $this->assertSame('2026/12/featured.jpeg',$article['image']);
+   $this->assertSame([['path'=>'2026/12/IMG_7929.jpeg','alt'=>'Caption'],['path'=>'2026/11/example.jpg','alt'=>'']],$article['inline']);
+   $this->assertSame(2,$article['unresolved_inline']);
+  }finally{unlink($file);}
+ }
  public function test_owner_preview_import_resume_and_duplicates():void{
   [$site,$owner,$base]=$this->fixtures();Storage::fake('local');$this->actingAs($owner);
   $rows=[];for($i=1;$i<=6;$i++)$rows[]=$this->row(9000+$i);

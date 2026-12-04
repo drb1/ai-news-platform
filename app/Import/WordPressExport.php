@@ -55,6 +55,9 @@ final class WordPressExport{
  }
  private function path(mixed $value):?string{
   if(!is_string($value)||$value==='')return null;
+  // Legacy exporter may prefix a year/month upload path with http:// but no hostname.
+  // Resolve only this exact local path shape; never fetch a remote URL.
+  if(preg_match('~^https?://([0-9]{4}/(?:0[1-9]|1[0-2])/[^?#]+)$~iD',$value,$relative))$value=$relative[1];
   if(str_contains($value,'://')){$url=parse_url($value);if(!is_array($url))return null;$value=$url['path']??'';$marker='/wp-content/uploads/';$pos=strpos($value,$marker);if($pos===false)return null;$value=substr($value,$pos+strlen($marker));}
   $value=rawurldecode($value);$value=ltrim($value,'/');
   if(strlen($value)>500||preg_match('/[\x00-\x1f\\\\]/',$value)||preg_match('~(?:^|/)\.\.?(?:/|$)~',$value)||!preg_match('~\.(?:jpe?g|png|webp)$~iD',$value))return null;
