@@ -99,4 +99,18 @@ final class WordPressTransferTest extends TestCase{
    $this->travelBack();
   }finally{\Illuminate\Support\Facades\RateLimiter::clear($key);}
  }
+ public function test_live_progress_is_owner_only_and_tracks_committed_state():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();
+  $url=$host.'/newsroom/wordpress-import/transfer/'.$t->id.'/progress';
+  $this->get($url)->assertRedirect();
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('data-state="created"',false)->assertDontSee($token)->assertDontSee($t->token_hash);
+  app(CurrentSite::class)->run($site,fn()=>$t->update(['status'=>'awaiting_approval','total'=>20,'audited'=>20,'ready'=>19,'held'=>1]));
+  $this->get($url)->assertOk()->assertSee('data-state="awaiting_approval"',false)->assertSee('Approve import')->assertSee('Preflight 20 / 20')->assertSee('19 ready');
+  $other=Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Other live site','domain'=>'other-live.example.test','active'=>true]);
+  $other->members()->attach($owner->id,['role'=>'owner']);
+  $this->get('http://'.$other->domain.'/newsroom/wordpress-import/transfer/'.$t->id.'/progress')->assertNotFound();
+  $editor=User::create(['name'=>'Editor','email'=>'transfer-live-editor@example.test','password'=>'test-password-123456']);
+  $site->members()->attach($editor->id,['role'=>'editor']);
+  $this->actingAs($editor)->get($url)->assertForbidden();
+ }
 }

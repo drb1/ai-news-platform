@@ -12,10 +12,17 @@ final class WordPressTransferController{
  private function activeTransfer():?WordPressTransfer{
   return WordPressTransfer::whereIn('status',self::ACTIVE)->latest('id')->first();
  }
- private function page($t=null,?string $token=null){
-  $items=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('state','imported_ready')->whereNull('released_at')->orderBy('id')->paginate(50,['*'],'release_page')->withQueryString():collect();
+ private function progressData(?WordPressTransfer $t):array{
+  $items=$t&&$t->status==='completed'?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('state','imported_ready')->whereNull('released_at')->orderBy('id')->paginate(50,['*'],'release_page')->withPath(route('publisher.wordpress.transferShow',$t))->withQueryString():collect();
   $recent=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->latest('id')->limit(10)->get():collect();
-  return response()->view('admin.wordpress-transfer',['transfers'=>WordPressTransfer::latest()->paginate(15),'transfer'=>$t,'token'=>$token,'items'=>$items,'recent'=>$recent,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+  return ['transfer'=>$t,'items'=>$items,'recent'=>$recent,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))];
+ }
+ private function page($t=null,?string $token=null){
+  return response()->view('admin.wordpress-transfer',$this->progressData($t)+['transfers'=>WordPressTransfer::latest()->paginate(15),'token'=>$token])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+ }
+ public function progress(WordPressTransfer $transfer,Access $access){
+  $access->requireOwner();
+  return response()->view('admin.wordpress-transfer-progress',$this->progressData($transfer))->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
  }
  public function index(Access $access){
   $access->requireOwner();$active=$this->activeTransfer();

@@ -27,10 +27,10 @@ class AppServiceProvider extends ServiceProvider {
   $transferResponse=static function(Request $r,array $headers){
    $seconds=max(1,(int)($headers['Retry-After']??60));
    $message='Too many migration requests. Please try again in '.$seconds.' seconds. Your transfer and progress are unchanged.';
-   if($r->expectsJson())return response()->json(['message'=>$message,'retry_after'=>$seconds],429,$headers);
+   if($r->expectsJson()||$r->routeIs('publisher.wordpress.transferProgress'))return response()->json(['message'=>$message,'retry_after'=>$seconds],429,$headers);
    return redirect()->route('publisher.wordpress.transfer')->with('notice',$message)->withHeaders($headers);
   };
-  foreach(['create'=>10,'rotate'=>5,'approve'=>10,'revoke'=>10,'release'=>10] as $action=>$max){
+  foreach(['create'=>10,'rotate'=>5,'approve'=>10,'revoke'=>10,'release'=>10,'progress'=>30] as $action=>$max){
    RateLimiter::for('wordpress-transfer-'.$action,fn(Request $r)=>Limit::perMinute($max)->by($transferKey($r))->response($transferResponse));
   }
   RateLimiter::for('reader-comments',fn(Request $r)=>Limit::perMinute(12)->by($key($r))->response($response));

@@ -208,3 +208,8 @@ Artisan::command('news:cleanup-missing-media {--domain=} {--owner=} {--execute} 
   app(CurrentSite::class)->run($site,fn()=>app(\App\Import\MissingMediaCleanup::class)->run((bool)$this->option('execute'),fn($line)=>$this->line($line)));return 0;
  }catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?$e->getMessage():'Cleanup stopped; inspect application logs.');return 1;}
 })->purpose('Preview or remove unreferenced missing local media rows with private audit backup');
+
+Artisan::command('platform:storage-inventory {--limit=3}',function(){
+ $count=app(\App\Services\StorageInventory::class)->run((int)$this->option('limit'));$this->info('Measured '.$count.' publisher storage inventories. No media changed.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('platform:storage-inventory')->everyMinute()->withoutOverlapping(10)->runInBackground();
