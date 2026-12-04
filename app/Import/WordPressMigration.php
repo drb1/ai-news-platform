@@ -89,7 +89,7 @@ final class WordPressMigration{
       finally{$zip?->close();}
       $outcome='imported';
      }
-     $report=$job->report;$report['results'][]=['id'=>$row['legacy_id'],'status'=>$outcome,'comments'=>$count];
+     $report=$job->report;$report['results'][]=['id'=>$row['legacy_id'],'article_id'=>$existing?->id??$article->id,'status'=>$outcome,'comments'=>$count];
      $job->processed++;$job->{$outcome}++;$job->report=$report;$job->status=$job->processed===$job->total?'completed':'running';
      if($job->status==='completed')$job->payload=null;
      $job->save();return $job->status==='completed';
