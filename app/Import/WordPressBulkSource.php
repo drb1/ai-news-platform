@@ -13,7 +13,7 @@ final class WordPressBulkSource implements CmsBulkSource{
   'statistics_historical'=>'category page_id value',
  ];
  private array $columns=[];
- public function __construct(private PDO $db,private string $prefix){
+ public function __construct(private PDO $db,private string $prefix,private bool $recoverUntitled=false){
   if(!preg_match('/^[A-Za-z0-9_]{1,50}_$/D',$prefix))throw new \RuntimeException('Invalid WordPress table prefix.');
   foreach(self::COLS as $table=>$columns){
    $name=$this->name($table);
@@ -48,7 +48,7 @@ final class WordPressBulkSource implements CmsBulkSource{
  public function identity():string{return 'wordpress';}
  public function countThrough(int $through):int{return (int)$this->query('SELECT COUNT(*) AS n FROM '.$this->name('posts').' WHERE '.$this->publicPosts().' AND ID <= ?',[$through])[0]['n'];}
  public function normalize(array $page,string $language):array{return app(WordPressExport::class)->readTables($page['tables'],$this->prefix,$language);}
- public function normalizeResilient(array $page,string $language):array{return app(WordPressExport::class)->readTablesResilient($page['tables'],$this->prefix,$language);}
+ public function normalizeResilient(array $page,string $language):array{return app(WordPressExport::class)->readTablesResilient($page['tables'],$this->prefix,$language,$this->recoverUntitled);}
  public function through():int{return (int)($this->query('SELECT MAX(ID) AS max_id FROM '.$this->name('posts').' WHERE '.$this->publicPosts())[0]['max_id']??0);}
  public function batch(int $after,int $through,int $limit):array{
   if($limit<1||$limit>50)throw new \RuntimeException('Batch size must be between 1 and 50.');

@@ -4,6 +4,7 @@
 <h1>WordPress migration</h1>
 <p class="muted">Import public published WordPress posts and their related editorial data. The source database is never modified. Preview first, then commit in small resumable batches.</p>
 @if(!$job)
+<p><a class="button" href="{{ route('publisher.wordpress.recovery') }}">Open migration recovery</a></p>
 <section class="card" data-bulk-dashboard data-status-url="{{ route('publisher.wordpress.bulkStatus',[],false) }}">
 <h2>Bulk archive migration</h2>
 <p class="muted">Monitor server-side migrations here. The secure operator command runs independently of this page. Refreshes automatically while the page is open.</p>

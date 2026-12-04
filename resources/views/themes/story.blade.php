@@ -9,6 +9,8 @@
             <button type="button" class="story-image short-trigger" data-short-id="{{ $shortId??'' }}" aria-label="Play {{ $storyTitle }}">
                 @if($item->image_path)
                     <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
+                @elseif(!empty($d['recovery_placeholder_asset_id']))
+                    <img src="{{ route('article.placeholder') }}" alt="{{ \App\Themes\Edition::say('प्रतीकात्मक तस्बिर','Placeholder image') }}" loading="lazy">
                 @else
                     <span class="image-placeholder">{{ mb_substr($d['name'],0,3) }}</span>
                 @endif
@@ -25,7 +27,9 @@
         <a class="story-image" href="{{ \App\Themes\Edition::route('article',$item) }}" aria-label="{{ $storyTitle }}">
             @if($item->image_path)
                 <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
-            @else
+            @elseif(!empty($d['recovery_placeholder_asset_id']))
+                    <img src="{{ route('article.placeholder') }}" alt="{{ \App\Themes\Edition::say('प्रतीकात्मक तस्बिर','Placeholder image') }}" loading="lazy">
+                @else
                 <div class="image-placeholder">{{ mb_substr($d['name'],0,3) }}</div>
             @endif
             @if($item->youtube_id || ($item->is_demo && $item->demo_media_type))
