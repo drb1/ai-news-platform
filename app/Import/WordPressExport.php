@@ -157,7 +157,7 @@ final class WordPressExport{
    $primary=collect($categories)->first(fn($c)=>$c['id']===(int)($meta['_yoast_wpseo_primary_category']??0))??($categories[0]??null);
    $catSlug=$primary?Str::slug(rawurldecode($primary['slug'])):'uncategorized';if($catSlug===''||strlen($catSlug)>100)$catSlug='wp-category-'.($primary['id']??0);
    $slug=(string)($p['post_name']??'');$targetSlug=preg_match('/^[a-zA-Z0-9_-]{1,200}$/D',$slug)?$slug:'wp-'.$id;
-   if($targetSlug!==$slug)$warnings[]='Post '.$id.': non-ASCII or empty slug mapped to '.$targetSlug.'.';
+   if($targetSlug!==$slug)$warnings[]='Post '.$id.': internal slug mapped to '.$targetSlug.'; numeric archive permalink retained when applicable.';
    $lang=(string)($p['language']??'');$sample=$title.' '.mb_substr(ArticleText::plain($body,'html'),0,600);$ne=preg_match_all('/\p{Devanagari}/u',$sample);$en=preg_match_all('/\p{Latin}/u',$sample);$inferred=$ne>=5&&$ne>=max(1,$en)*0.1?'ne':($en>=20?'en':$fallback);$language=preg_match('/^en(?:[-_]|$)/i',$lang)?'en':(preg_match('/^ne(?:[-_]|$)/i',$lang)?'ne':$inferred);
    $comments=[];$commentIds=[];
    foreach($this->list($p['comments']??null,'comments',$id) as $c){

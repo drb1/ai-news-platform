@@ -10,6 +10,17 @@ class Article extends Model {use \App\Tenancy\BelongsToWebsite;
  public function isShortFormat():bool{return (bool)$this->is_short||$this->demo_media_type==='shorts'||($this->youtube_id&&in_array($this->category?->slug,['shorts','demo-shorts'],true));}
  public function scopeShorts(Builder $q):Builder{return $q->where(fn($b)=>$b->where('is_short',true)->orWhere('demo_media_type','shorts')->orWhere(fn($v)=>$v->whereNotNull('youtube_id')->whereHas('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts']))));}
  public function scopeNewsOnly(Builder $q):Builder{return $q->where('is_short',false)->where(fn($b)=>$b->whereNull('demo_media_type')->orWhere('demo_media_type','<>','shorts'))->where(fn($b)=>$b->whereNull('youtube_id')->orWhereDoesntHave('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts'])));}
+ public function archivePermalink():bool{
+  if(!$this->legacy_id||($this->legacy_data['source']??null)!=='wordpress')return false;
+  $permalink=$this->legacy_data['permalink']??'';
+  if($permalink==='')return true;
+  $path=parse_url($permalink,PHP_URL_PATH);
+  return is_string($path)&&rtrim($path,'/')==='/archives/'.$this->legacy_id;
+ }
+ public function publicUrl(bool $english=false,bool $absolute=true):string{
+  if($this->archivePermalink())return route($english===($this->sourceLanguage()==='en')?'legacy':($english?'legacy.en':'legacy.ne'),['legacy'=>$this->legacy_id],$absolute);
+  return route($english?'article.en':'article',['article'=>$this->slug],$absolute);
+ }
  public function sourceLanguage():string{return $this->source_language==='en'?'en':'ne';}
  public function targetLanguage():string{return $this->sourceLanguage()==='en'?'ne':'en';}
  public function publicTranslation():?AiOutput{

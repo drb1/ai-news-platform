@@ -3,9 +3,9 @@ namespace App\Themes;
 use App\Models\{Article,Category};
 use Carbon\CarbonInterface;
 final class Edition {
- public static function english():bool{return request()->routeIs('home.en','shorts.en','category.en','search.en','article.en','about.en','team.en','contact.en','privacy.en','terms.en');}
+ public static function english():bool{if(request()->routeIs('legacy','legacy.en','legacy.ne')){$a=request()->route('article');return request()->routeIs('legacy.en')||(request()->routeIs('legacy')&&$a instanceof Article&&$a->sourceLanguage()==='en');}return request()->routeIs('home.en','shorts.en','category.en','search.en','article.en','about.en','team.en','contact.en','privacy.en','terms.en');}
  public static function say(string $ne,string $en):string{return self::english()?$en:$ne;}
- public static function route(string $name,mixed $parameters=[]):string{return route(self::english()?$name.'.en':$name,$parameters);}
+ public static function route(string $name,mixed $parameters=[]):string{if($name==='article'&&$parameters instanceof Article)return $parameters->publicUrl(self::english());return route(self::english()?$name.'.en':$name,$parameters);}
  public static function category(Category $category):string{return self::say($category->name_ne,$category->name_en);}
  public static function title(Article $article):string{return $article->editionTitle(self::english());}
  public static function body(Article $article):string{return \App\Editorial\ArticleText::plain($article->editionBody(self::english()),$article->editionFormat(self::english()));}
@@ -23,9 +23,9 @@ final class Edition {
  }
  public static function switchUrl(bool $english):string{
   $r=request();$suffix=$english?'.en':'';
-  if($r->routeIs('article','article.en')){
+  if($r->routeIs('article','article.en','legacy','legacy.en','legacy.ne')){
    $a=$r->route('article');
-   if($a instanceof Article && $a->hasEdition($english))return route('article'.$suffix,$a->slug);
+   if($a instanceof Article && $a->hasEdition($english))return $a->publicUrl($english);
    return route('home'.$suffix);
   }
   if($r->routeIs('shorts','shorts.en'))return route('shorts'.$suffix);
