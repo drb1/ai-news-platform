@@ -74,7 +74,7 @@ Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
 Artisan::command('news:screen-comments',function(){
  $count=0;foreach(Website::where('active',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
   $n=0;
-  foreach(\App\Models\ReaderComment::where('status','pending')->where(function($q){$q->where(fn($b)=>$b->whereNull('ai_screen')->where('screen_attempts','<',3)->where(fn($x)=>$x->whereNull('screen_attempted_at')->orWhere('screen_attempted_at','<=',now()->subMinutes(5))))->orWhereNull('review_notified_at');})->oldest('screen_attempted_at')->limit(20)->get() as $c){if(app(\App\Editorial\CommentScreening::class)->screen($c))$n++;}
+  foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('legacy_id')->where(function($q){$q->where(fn($b)=>$b->whereNull('ai_screen')->where('screen_attempts','<',3)->where(fn($x)=>$x->whereNull('screen_attempted_at')->orWhere('screen_attempted_at','<=',now()->subMinutes(5))))->orWhereNull('review_notified_at');})->oldest('screen_attempted_at')->limit(20)->get() as $c){if(app(\App\Editorial\CommentScreening::class)->screen($c))$n++;}
   return $n;
  });$this->info('Screened '.$count.' comments; clean comments published, flagged comments held for review.');
 });
