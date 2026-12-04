@@ -33,8 +33,8 @@
 @else
 <a href="{{ route('publisher.wordpress.index') }}">← All imports</a>
 <section class="card"><h2>Import #{{ $job->id }} · {{ ucfirst($job->status) }}</h2>
-<p>{{ $job->processed }} / {{ $job->total }} articles processed. {{ $job->imported }} imported · {{ $job->skipped }} skipped.</p>
-<progress max="{{ $job->total }}" value="{{ $job->processed }}" style="width:100%"></progress>
+<p data-import-status>{{ $job->processed }} / {{ $job->total }} articles processed. {{ $job->imported }} imported · {{ $job->skipped }} skipped.</p>
+<progress data-import-progress max="{{ $job->total }}" value="{{ $job->processed }}" style="width:100%"></progress>
 <p>Mode: {{ $job->publish?'Published staging pilot':'Drafts' }} · Available in export: {{ $job->report['available'] }}</p>
 <p>New: {{ $job->report['new'] }} · Existing: {{ $job->report['existing'] }} · Conflicts: {{ $job->report['conflicts'] }} · Missing media: {{ $job->report['missing_media'] }} · Comments: {{ $job->report['comments'] }}</p>
 @if($job->report['prefix'])
@@ -44,11 +44,11 @@
 @if($job->report['conflicts']>0||($job->report['missing_media']>0&&!$job->allow_missing_media))
 <div class="error">Import blocked. Resolve conflicts or supply media, then prepare a new preview. No articles have been overwritten.</div>
 @else
-<form method="post" action="{{ route('publisher.wordpress.advance',$job,false) }}">
+<form method="post" action="{{ route('publisher.wordpress.advance',$job,false) }}" data-wordpress-advance>
 @csrf
-<button type="submit" class="button">{{ $job->processed?'Continue import (next 5)':'Start import (first 5)' }}</button>
+<button type="submit" class="button">{{ $job->processed?'Continue import':'Start import' }}</button>
 </form>
-<p class="muted">Repeat Continue until complete. Each article is committed with its progress; you may leave and resume later.</p>
+<p class="muted">The import advances in small batches while this page is open. You can leave and resume later; each completed article is committed with its progress.</p>
 @endif
 <form method="post" action="{{ route('publisher.wordpress.cancel',$job,false) }}">
 @csrf
@@ -76,4 +76,5 @@
 </tbody></table></div></section>
 @endif
 @endif
+<script src="/js/wordpress-import.js?v=1" defer></script>
 @endsection
