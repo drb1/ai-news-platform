@@ -8,7 +8,7 @@
 <form method="post" action="{{ route('publisher.wordpress.recoveryPlaceholder') }}">@csrf
 <label>Media asset ID (blank restores text placeholder)<input type="number" min="1" name="asset_id" value="{{ app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile['recovery_placeholder_asset_id']??'' }}"></label>
 <button class="button" type="submit">Save placeholder</button></form>
-<p><a href="{{ route('admin.media') }}">Media library</a> · Operator cleanup: <code>php artisan news:cleanup-missing-media --help</code> (preview first).</p>
+<p><a href="{{ route('editorial.media') }}">Media library</a> · Operator cleanup: <code>php artisan news:cleanup-missing-media --help</code> (preview first).</p>
 </section>
 <section class="card"><h2>Held imported drafts</h2>
 <p>{{ $counts['all'] }} unresolved · {{ $counts['media'] }} media-only candidates · {{ $counts['manual'] }} need individual review</p>

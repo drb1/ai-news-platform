@@ -87,3 +87,15 @@ The CLI defaults to --min-free-mb=15360 (15 GiB), checking persistent storage be
 Example: append --preflight --min-free-mb=15360 to the existing command (omit --max-batches to scan the whole archive). Then run --resilient --execute with the same normal source ID and no --preflight. For a pilot keep --max-batches=1.
 
 Held draft resolution is explicit in the standard article editor: publisher/owner reviews original source references, restores body text and missing images using the existing media controls, then checks the resolution confirmation. The historical issues remain visible; a resolution timestamp and reviewer ID are retained. Held drafts cannot be submitted/published or manually translated until resolved, and the import translation flag is re-enabled on resolution. Video-only records retain their supported YouTube ID but require editorial text before review is cleared.
+
+
+## Recovery after archive import
+
+Open the owner-only WordPress migration → Migration recovery page. Filter media-only candidates or manual review, export the remaining CSV, and explicitly approve selected records in batches of 50. Publication is optional and preserves the historical publication date. Recorded limitations and review actor remain in legacy metadata; translation eligibility follows the existing deployment budget.
+
+- `news:recover-media --domain=HOST --owner=EMAIL --media-root=/private/uploads` previews exact, locally available, previously missing references for unedited held drafts. Add `--execute` to attach them; no publication or remote fetch. The original source must remain mounted. Unverified size variants, external links, and GIF animation are not guessed or substituted.
+- `news:wordpress-bulk ... --resilient --only-id=ID --recover-untitled --execute` with a new source ID recovers an untitled source record as a held draft with a clearly labelled placeholder, preserving the original empty title. Do not add `--publish`. Replace the placeholder with an editorially verified title and recover any missing content before resolving review.
+- `news:cleanup-missing-media --domain=HOST --owner=EMAIL` previews unreferenced missing local media rows. After a verified backup, quiesce all editorial writes, imports and recovery work on the target. Add `--execute --confirm-domain=HOST` only after inspecting candidates. Rows are archived privately before deletion; existing files, remote objects and referenced missing assets remain untouched.
+- The recovery page can set a media library asset as a story-card placeholder, not as a historical article photograph. The public version uses the standard protected image pipeline.
+
+Native animated GIF, uploaded video and media-only publication are not enabled by these commands; they need dedicated validation and rendering support.

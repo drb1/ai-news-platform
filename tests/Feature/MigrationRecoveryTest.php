@@ -38,4 +38,23 @@ final class MigrationRecoveryTest extends TestCase{
    $this->assertSame([],$service->recover($a->id,$owner->id,$root,true,0));
   });
  }
+ public function test_missing_media_cleanup_keeps_referenced_and_existing_records():void{
+  $this->seed();Storage::fake('local');$disk=Storage::disk('local');$site=Website::firstOrFail();
+  $owner=User::create(['name'=>'Cleanup owner','email'=>'cleanup@example.test','password'=>'test-password-123456']);$site->members()->attach($owner->id,['role'=>'owner']);
+  app(CurrentSite::class)->run($site,function()use($site,$owner,$disk){
+   $make=fn($name)=>\App\Models\MediaAsset::create(['user_id'=>$owner->id,'name'=>$name,'path'=>'sites/'.$site->id.'/library/'.$name.'.jpg']);
+   $keep=$make('referenced');$remove=$make('orphan');$existing=$make('existing');$disk->put($existing->path,'test');
+   $site->update(['publisher_profile'=>['recovery_placeholder_asset_id'=>$keep->id]]);
+   $svc=app(\App\Import\MissingMediaCleanup::class);$preview=$svc->run(false,fn($line)=>null);
+   $this->assertSame(2,$preview['missing']);$this->assertSame(1,$preview['unreferenced']);$this->assertNotNull($remove->fresh());
+   $result=$svc->run(true,fn($line)=>null);$this->assertSame(1,$result['deleted']);$this->assertNull($remove->fresh());$this->assertNotNull($keep->fresh());$this->assertNotNull($existing->fresh());
+  });
+ }
+ public function test_untitled_opt_in_preserves_original_title_and_holds_record():void{
+  $source=['posts'=>[['ID'=>90004,'post_title'=>'','post_content'=>'<p>Original body.</p>','post_name'=>'90004','post_date_gmt'=>'2020-01-01 12:00:00','post_status'=>'publish','post_type'=>'post','post_password'=>'']]];
+  $export=app(\App\Import\WordPressExport::class);
+  $strict=$export->readTablesResilient($source,'wp_','en');$this->assertCount(1,$strict['quarantine']);
+  $recovery=$export->readTablesResilient($source,'wp_','en',true);$this->assertCount(1,$recovery['articles']);
+  $a=$recovery['articles'][0];$this->assertSame('',$a['legacy_data']['original_title']);$this->assertStringStartsWith('Untitled legacy article #',$a['title']);$this->assertNotEmpty($a['migration_issues']);$this->assertStringContainsString('Original body.',$a['body']);
+ }
 }
