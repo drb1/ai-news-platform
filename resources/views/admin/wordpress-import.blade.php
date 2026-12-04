@@ -28,7 +28,7 @@
 @if(config('lnn.deployment_role')==='staging')
 <label><input type="checkbox" name="publish" value="1"> Publish imported articles on staging instead of saving drafts</label>
 @endif
-<p>Imported articles are automatically queued for translation into the opposite language, subject to the publisher's AI licence and daily limits. Generated translations require editorial approval. Imported comments require manual moderation. Existing articles are never overwritten. Additional categories and tags are retained as migration metadata; the primary category is mapped to the newsroom.</p>
+<p>Imported articles are automatically queued for translation into the opposite language, subject to the publisher's AI licence and daily limits. Generated translations require editorial approval. @if(config('lnn.deployment_role')!=='production') This deployment can translate at most 80 distinct articles in total (including existing attempts). Importing additional original articles remains available. @endif Imported comments require manual moderation. Existing articles are never overwritten. Additional categories and tags are retained as migration metadata; the primary category is mapped to the newsroom.</p>
 <button class="button" type="submit">Validate and preview</button>
 </form>
 </section>
