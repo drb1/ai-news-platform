@@ -48,7 +48,10 @@ final class WordPressBulkImport{
        $state['pending']=$job->id;$state['next']=$page['last'];$this->save($checkpoint,$state);
       }finally{if($zip)$disk->delete($zip);}
      }
-     while($job->status!=='completed')$job=$migration->advance($job->id,$owner->id,5);
+     while($job->status!=='completed'){
+      if(!in_array($job->status,['ready','running'],true))throw new \RuntimeException('Pending import is not resumable; review the import history.');
+      $job=$migration->advance($job->id,$owner->id,5);
+     }
      $state['after']=$state['next'];$state['next']=null;$state['pending']=null;$this->save($checkpoint,$state);$count++;
      $report('Committed through ID '.$state['after'].': '.$job->imported.' imported, '.$job->skipped.' skipped.');
     }
