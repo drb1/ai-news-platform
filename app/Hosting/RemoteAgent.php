@@ -18,9 +18,10 @@ final class RemoteAgent{
    $local=Website::where('domain',$domain)->whereNull('remote_server_id')->first();
    if(!$local&&!$initialize)throw new \RuntimeException('Run platform:remote-sync --initialize for a fresh installation first.');
    if(Website::count()!==($local?1:0))throw new \RuntimeException('Remote mode requires a dedicated single-publisher database. No existing websites were changed.');
-   $nonce=bin2hex(random_bytes(32));$m=app(ServerOverview::class)->read();
+   $nonce=bin2hex(random_bytes(32));$m=app(ServerOverview::class)->read();$ops=app(RemoteOperations::class);$report=$ops->report();$report['applied_revision']=$ops->appliedRevision();
+   if($local&&($inventory=app(\App\Services\StorageInventory::class)->snapshot($local->id))){$report['inventory_at']=$inventory['measured_at'];$report['local_bytes']=$inventory['local']['complete']?$inventory['local']['bytes']:null;$report['remote_bytes']=$inventory['remote']['status']==='complete'?$inventory['remote']['bytes']:null;}
    $response=Http::acceptJson()->withToken((string)config('remote.token'))->connectTimeout(5)->timeout(15)->withOptions(['allow_redirects'=>false])->post($url.'/platform-admin/remote-heartbeat',[
-    'domain'=>$domain,'nonce'=>$nonce,'version'=>substr((string)config('remote.version'),0,100),
+    'domain'=>$domain,'nonce'=>$nonce,'version'=>substr((string)config('remote.version'),0,100),'report'=>$report,
     'metrics'=>['disk_total'=>$m['disk']['total'],'disk_free'=>$m['disk']['free'],'memory_current'=>$m['memory']['container_current'],'memory_limit'=>$m['memory']['container_limit'],'database_healthy'=>$m['database']['healthy'],'queue_pending'=>$m['queue']['pending']]
    ]);
    if(!$response->successful())throw new \RuntimeException('Control plane refused check-in (HTTP '.$response->status().').');
@@ -45,6 +46,10 @@ final class RemoteAgent{
    $disk=Storage::disk('local');$tmp=RemoteLease::PATH.'.'.bin2hex(random_bytes(8)).'.tmp';
    try{if(!$disk->put($tmp,json_encode($envelope,JSON_THROW_ON_ERROR))||!$disk->move($tmp,RemoteLease::PATH))throw new \RuntimeException('Unable to persist signed lease.');}
    finally{if($disk->exists($tmp))$disk->delete($tmp);}
+   if(($d['config_revision']??0)>$ops->appliedRevision()&&($d['active']??false)===true){
+    $logo=null;if(!empty($d['config']['logo_sha256'])){$res=Http::withToken((string)config('remote.token'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get($url.'/platform-admin/remote-logo',['revision'=>$d['config_revision']]);if(!$res->successful()||strlen($res->body())>5*1024*1024)throw new \RuntimeException('Remote logo unavailable.');$logo=$res->body();}
+    $ops->apply(Website::where('domain',$domain)->firstOrFail(),$d,$logo);
+   }
   }finally{$lock->release();}
  }
 }
