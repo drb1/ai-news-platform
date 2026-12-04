@@ -50,6 +50,20 @@ final class WordPressMigrationTest extends TestCase{
    $this->assertSame(2,$article['unresolved_inline']);
   }finally{unlink($file);}
  }
+ public function test_new_preview_is_immediately_ready_without_a_second_cli_invocation():void{
+  [$site,$owner]=$this->fixtures();Storage::fake('local');
+  app(CurrentSite::class)->run($site,function()use($owner){
+   $service=app(\App\Import\WordPressMigration::class);
+   $source=app(WordPressExport::class)->readRows([$this->row(9030)],'ne');
+   $job=$service->preview($source,null,false,false,$owner->id);
+   $this->assertSame('ready',$job->status);
+   $this->assertSame(0,$job->processed);
+   $this->assertSame(0,$job->imported);
+   $this->assertSame(0,$job->skipped);
+   $this->assertSame('completed',$service->advance($job->id,$owner->id)->status);
+   $this->assertSame(1,Article::where('legacy_id',9030)->count());
+  });
+ }
  public function test_owner_preview_import_resume_and_duplicates():void{
   [$site,$owner,$base]=$this->fixtures();Storage::fake('local');$this->actingAs($owner);
   $rows=[];for($i=1;$i<=6;$i++)$rows[]=$this->row(9000+$i);

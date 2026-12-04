@@ -11,7 +11,7 @@ final class WordPressMigration{
  public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false):WordPressImport{
   if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
   $report=$this->inspect($source,$zip,$compare);
-  return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip,'bulk_key'=>$bulkKey]);
+  return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip,'bulk_key'=>$bulkKey])->refresh();
  }
  public function inspect(array $source,?string $zip,bool $compare=false):array{
   $rows=$source['articles'];$site=app(CurrentSite::class)->get();
