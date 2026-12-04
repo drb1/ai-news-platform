@@ -111,6 +111,9 @@ Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(
 Route::prefix('newsroom/wordpress-import')->name('publisher.wordpress.')->middleware(['auth','editor'])->group(function(){
  Route::get('/',[\App\Http\Controllers\WordPressImportController::class,'index'])->name('index');
  Route::post('/preview',[\App\Http\Controllers\WordPressImportController::class,'preview'])->middleware('throttle:5,1,wordpress-preview:')->name('preview');
+ Route::get('/bulk/status',[\App\Http\Controllers\WordPressImportController::class,'bulkStatus'])->middleware('throttle:60,1')->name('bulkStatus');
+ Route::get('/bulk/{key}/report',[\App\Http\Controllers\WordPressImportController::class,'bulkReport'])->where('key','[a-f0-9]{64}')->name('bulkReport');
+ Route::get('/{migration}/report',[\App\Http\Controllers\WordPressImportController::class,'report'])->whereNumber('migration')->name('report');
  Route::get('/{migration}',[\App\Http\Controllers\WordPressImportController::class,'show'])->whereNumber('migration')->name('show');
  Route::post('/{migration}/advance',[\App\Http\Controllers\WordPressImportController::class,'advance'])->whereNumber('migration')->middleware('throttle:120,1,wordpress-advance:')->name('advance');
  Route::post('/{migration}/cancel',[\App\Http\Controllers\WordPressImportController::class,'cancel'])->whereNumber('migration')->name('cancel');

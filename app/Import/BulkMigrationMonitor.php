@@ -11,11 +11,13 @@ final class BulkMigrationMonitor{
   if(!preg_match('/^[a-f0-9]{64}$/D',$key))throw new \InvalidArgumentException('Invalid migration key.');
   return Storage::disk('local')->path(self::directory().'/bulk-'.$key.'.json');
  }
- public static function read(string $key):?array{
+ public static function read(string $key,bool $details=false):?array{
   $path=self::path($key);if(!is_file($path))return null;
   $raw=file_get_contents($path);if($raw===false)return null;
   $state=json_decode($raw,true);if(!is_array($state))return null;
+  $blocked=$state['blocked_preview']??null;
   $state=array_intersect_key($state,array_flip(['source_id','prefix','adapter','status','round','through','after','total','processed','imported','skipped','review','pending','next','retries','updated_at','error','compare']));
+  if($details&&is_array($blocked))$state['blocked_preview']=$blocked;
   $state['key']=$key;$state['status']=$state['status']??(($state['after']??0)>=($state['through']??0)&&empty($state['pending'])?'completed':'paused');
   if(in_array($state['status'],['running','retrying'],true)){
    $lock=@fopen($path.'.lock','r+');
