@@ -36,7 +36,13 @@ class NewsroomController {
    $old=$current->status;$previous=$current->approved('translation');$oldHash=$current->sourceHash();$oldLanguage=$current->sourceLanguage();$snapshot=$previous?['language'=>$current->targetLanguage(),'payload'=>$previous->payload,'source_hash'=>$oldHash,'approved_at'=>$previous->approved_at->toIso8601String(),'inline_media'=>$current->inline_media??[],'image_path'=>$current->image_path,'image_credit'=>$current->image_credit]:$current->retained_translation;
    if($data['status']==='published'&&($old==='published'||$current->legacy_id!==null)&&$current->published_at)$data['published_at']=$current->published_at;
    if($current->legacy_id!==null&&$current->published_at&&in_array($data['status'],['draft','review','archived'],true))$data['published_at']=$current->published_at;
+   $legacy=$current->legacy_data??[];$held=!empty($legacy['migration_issues'])&&empty($legacy['migration_reviewed_at']);
+   $resolved=$held&&$r->boolean('resolve_migration_review');
+   if($resolved&&!$this->access()->publisher())abort(403);
+   if($held&&!$resolved&&!in_array($data['status'],['draft','archived'],true))throw \Illuminate\Validation\ValidationException::withMessages(['status'=>'Review and resolve the migration issues before submitting or publishing this article.']);
+   if($resolved&&trim(str_replace("\xc2\xa0",' ',\App\Editorial\ArticleText::plain($data['body'],$data['body_format'])))==='')throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Recover the original article content before resolving migration review.']);
    $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);
+   if($resolved){$legacy['migration_reviewed_at']=now()->toIso8601String();$legacy['migration_reviewed_by']=$r->user()->id;$current->forceFill(['legacy_data'=>$legacy,'import_translation'=>true])->save();app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'migration_review_resolved');}
    if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){\App\Editorial\MediaObjects::delete($uploaded);throw $e;}

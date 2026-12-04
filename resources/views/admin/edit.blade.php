@@ -7,6 +7,10 @@
 <section class="card"><details><summary>WordPress source details · #{{ $article->legacy_id }}</summary>
 <p class="muted">Read-only migration metadata. Review category mapping, original URLs and image references before publication.</p>
 <dl><dt>Original headline</dt><dd>{{ $article->legacy_data['original_title']??$article->title }}</dd><dt>Original slug</dt><dd>{{ $article->legacy_data['original_slug']??'—' }}</dd><dt>Original identifier / URL</dt><dd style="overflow-wrap:anywhere">{{ $article->legacy_data['permalink']?:($article->legacy_data['guid']??'—') }}</dd><dt>Original modified date</dt><dd>{{ $article->legacy_data['modified_at']??'—' }}</dd><dt>Featured image reference</dt><dd>{{ $article->legacy_data['image_path']??'—' }}</dd></dl>
+@if(!empty($article->legacy_data['migration_issues']))
+<h3>Migration review</h3><p>{{ empty($article->legacy_data['migration_reviewed_at'])?'Held for review — not eligible for translation.':'Resolved on '.$article->legacy_data['migration_reviewed_at'] }}</p><ul>@foreach($article->legacy_data['migration_issues'] as $issue)<li>{{ $issue }}</li>@endforeach</ul>
+@foreach($article->legacy_data['migration_media_recovery']??[] as $original=>$recovered)<p>{{ $original }} → {{ $recovered }}</p>@endforeach
+@endif
 <h3>Original categories and tags</h3><ul>
 @foreach($article->legacy_data['taxonomy']??[] as $term)
 <li>{{ $term['name'] }} · {{ $term['taxonomy'] }} · source ID {{ $term['id'] }} @if($term['parent']) · parent {{ $term['parent'] }} @endif</li>
@@ -25,6 +29,11 @@
 </details></section>
 @endif
 <div class="editor-grid"><section class="card"><h2>{{ $editingShort?'Short details':'Article details' }}</h2><form id="news-article-form" data-draft-key="{{ app(\App\Tenancy\CurrentSite::class)->id().':'.auth()->id().':'.($article->id??'new') }}" data-draft-revision="{{ $article->revision??0 }}" data-server-draft="{{ route('admin.autosave') }}" data-article-id="{{ $article->id??'' }}" data-upload-url="{{ route('admin.editorUpload') }}" data-cleared-draft="{{ session('cleared_draft','') }}" method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
+@if($article->exists&&!empty($article->legacy_data['migration_issues'])&&empty($article->legacy_data['migration_reviewed_at']))
+<div class="notice"><strong>Legacy import held for review.</strong><p>Recover original text, replace missing images or explicitly accept recovered media, and verify the article before publication or translation.</p><ul>@foreach($article->legacy_data['migration_issues'] as $issue)<li>{{ $issue }}</li>@endforeach</ul>
+@if($canPublish)<label><input type="checkbox" name="resolve_migration_review" value="1" @checked(old('resolve_migration_review'))> I have reviewed and resolved or explicitly accepted all listed migration issues.</label>@endif
+</div>
+@endif
 <label>Original article language<select name="source_language"><option value="ne" @selected(old('source_language',$article->sourceLanguage())==='ne')>Nepali</option><option value="en" @selected(old('source_language',$article->sourceLanguage())==='en')>English</option></select></label><label>Headline<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field"><div id="draft-recovery" class="notice" hidden><span id="draft-recovery-status"></span> <button type="button" id="restore-draft">Restore draft</button> <button type="button" id="discard-draft">Discard</button></div><small id="draft-save-status" class="muted" role="status"></small>
  <div class="structured-editor-heading"><label for="visual-body">News content</label><span id="editor-engine" role="status">Loading Tiptap…</span></div>
 @if(!is_file(public_path('build/news-editor.js')))

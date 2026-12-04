@@ -25,6 +25,7 @@ final class AiGeneration{
   return DB::transaction(function()use($article,$kind,$lic,$site,$replaceLegacy){
    Website::lockForUpdate()->findOrFail($site);
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
+   if($kind==='translation'&&!empty($a->legacy_data['migration_issues'])&&empty($a->legacy_data['migration_reviewed_at']))throw ValidationException::withMessages(['ai'=>'Resolve the legacy migration review before translating this article.']);
    if(Narration::isAudio($kind)){if(!Narration::available($a,Narration::english($kind)))throw ValidationException::withMessages(['ai'=>'Approve the current translation before generating this narration.']);[$title,$body]=Narration::text($a,Narration::english($kind));if(mb_strlen($title.$body)>8000)throw ValidationException::withMessages(['ai'=>'Narration supports up to 8,000 characters per edition.']);}
    $existing=$a->outputs()->where(['kind'=>$kind,'source_hash'=>$hash])->first();
    $replaceLegacy=$replaceLegacy&&$existing&&(Narration::isAudio($kind)||($kind==='translation'&&!isset($existing->payload['body_html'])&&!$existing->pending_payload));

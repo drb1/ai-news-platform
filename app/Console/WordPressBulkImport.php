@@ -11,7 +11,7 @@ final class WordPressBulkImport{
   if(!$site->members()->where('users.id',$owner->id)->wherePivot('role','owner')->exists())throw new \RuntimeException('Import author must be a target website owner.');
   if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published pilot imports require staging.');
   if(!preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$sourceId)||!in_array($language,['ne','en'],true)||$batch<1||$batch>50||$maxBatches<0)throw new \RuntimeException('Invalid bulk import options.');
-  if(($resilient||$audit||$onlyId)&&!$source instanceof \App\Import\WordPressBulkSource)throw new \RuntimeException('Resilient, preflight and individual retry options require a WordPress database source.');
+  if(($resilient||$audit||$onlyId)&&!($source instanceof \App\Import\WordPressBulkSource))throw new \RuntimeException('Resilient, preflight and individual retry options require a WordPress database source.');
   if($audit&&(!$resilient||$execute)||$onlyId<0||$minFreeMb<0||$onlyId&&$incremental)throw new \RuntimeException('Invalid preflight or individual retry options.');
   if(app()->isDownForMaintenance())throw new \RuntimeException('Bulk migration is paused during maintenance.');
   $root=realpath($mediaRoot);if(!$root||!is_dir($root))throw new \RuntimeException('Media root must be an existing server-side uploads directory.');
@@ -121,11 +121,20 @@ final class WordPressBulkImport{
  private function zip(string $root,string $dir,array &$source,bool $resilient=false,int $minimumMb=0):?string{
   $files=[];$size=0;
   if($resilient){
+   $allPaths=[];$convertedBytes=0;
+   foreach($source['articles'] as $row){
+    if($row['image'])$allPaths[$row['image']]=array_unique(array_merge($allPaths[$row['image']]??[],$row['media_candidates']??[]));
+    foreach($row['inline'] as $image)$allPaths[$image['path']]??=[];
+   }
+   foreach($allPaths as $path=>$candidates){
+    $files[$path]=\App\Import\LegacyMedia::resolve($root,$path,$candidates);
+    $convertedBytes+=strlen($files[$path]['png']??'');
+    if($convertedBytes>32*1024*1024)throw new \RuntimeException('Too many converted images in this batch; resume with a smaller --batch value.');
+   }
    foreach($source['articles'] as &$row){
     $paths=[];if($row['image'])$paths[$row['image']]=$row['media_candidates']??[];
     foreach($row['inline'] as $image)$paths[$image['path']]??=[];
     foreach($paths as $path=>$candidates){
-     if(!array_key_exists($path,$files))$files[$path]=\App\Import\LegacyMedia::resolve($root,$path,$candidates);
      $resolved=$files[$path];if(!$resolved)continue;
      if($resolved['path']!==$path||$resolved['converted']){
       $reason=$resolved['path']!==$path?'Verified attachment derivative: '.$resolved['path']:'Original format converted';

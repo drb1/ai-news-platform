@@ -9,7 +9,7 @@ use App\Models\{Article,User,Website,WordPressImport};
 use App\Tenancy\CurrentSite;
 final class WordPressBulkSourceTest extends TestCase{
  use RefreshDatabase;
- private function source():WordPressBulkSource{
+ private function source(bool $broken=false,bool $repaired=false):WordPressBulkSource{
   $pdo=new \PDO('sqlite::memory:');
   $pdo->exec("CREATE TABLE wp_posts (ID INTEGER,post_author INTEGER,post_date_gmt TEXT,post_title TEXT,post_content TEXT,post_excerpt TEXT,post_status TEXT,post_password TEXT,post_name TEXT,post_modified_gmt TEXT,guid TEXT,post_type TEXT);
 CREATE TABLE wp_postmeta (post_id INTEGER,meta_key TEXT,meta_value TEXT);
@@ -25,6 +25,10 @@ INSERT INTO wp_terms VALUES (1,'UK','uk');
 INSERT INTO wp_term_taxonomy VALUES (1,1,'category',0);
 INSERT INTO wp_term_relationships VALUES (10,1);
 INSERT INTO wp_comments VALUES (1,10,'Reader','2025-11-22 10:00:00','Approved','1','',0),(2,10,'Reader','2025-11-22 10:00:00','Spam','spam','',0);");
+  if($broken){
+   $pdo->exec("INSERT INTO wp_posts VALUES (11,2,'2025-11-20 10:00:00','Empty body','','','publish','','empty-body','2025-11-20 10:00:00','','post'),(12,2,'2025-11-20 10:00:00','','<p>Original text</p>','','publish','','empty-title','2025-11-20 10:00:00','','post');");
+   if($repaired)$pdo->exec("UPDATE wp_posts SET post_title='Recovered title' WHERE ID=12");
+  }
   return new WordPressBulkSource($pdo,'wp_');
  }
  public function test_keyset_reads_only_public_posts_and_preserves_related_data():void{
@@ -55,6 +59,31 @@ INSERT INTO wp_comments VALUES (1,10,'Reader','2025-11-22 10:00:00','Approved','
   });
  }
 
+ public function test_resilient_preflight_import_resume_and_individual_retry():void{
+  $this->seed();config(['lnn.deployment_role'=>'staging']);$site=Website::firstOrFail();
+  $owner=User::create(['name'=>'Migration owner','email'=>'resilient-owner@example.test','password'=>'test-password-123456']);$site->members()->attach($owner->id,['role'=>'owner']);
+  Storage::fake('local');$disk=Storage::disk('local');$disk->makeDirectory('fixture');
+  $run=function(bool $execute,bool $audit,int $batches=0,int $id=0,bool $repaired=false)use($site,$owner,$disk){
+   app(WordPressBulkImport::class)->run($site,$owner,$this->source(true,$repaired),'wp_',$id?'retry-12':'resilient-test',$disk->path('fixture'),2,$batches,'en',$execute,true,fn($line)=>null,false,true,$audit,$id);
+  };
+  $run(false,true);$this->assertDatabaseCount('wordpress_imports',0);$this->assertDatabaseMissing('articles',['legacy_id'=>10]);
+  app(CurrentSite::class)->run($site,function(){
+   $state=BulkMigrationMonitor::read(BulkMigrationMonitor::key('resilient-test|audit','wp_'));
+   $this->assertSame(4,$state['processed']);$this->assertSame(2,$state['held']);$this->assertSame(1,$state['quarantined']);$this->assertSame(1,$state['missing_media']);
+  });
+  $run(true,false,1);$run(true,false);$run(true,false);
+  app(CurrentSite::class)->run($site,function(){
+   $held=Article::where('legacy_id',10)->sole();$this->assertSame('draft',$held->status);$this->assertFalse($held->import_translation);$this->assertNotEmpty($held->legacy_data['migration_issues']);
+   $empty=Article::where('legacy_id',11)->sole();$this->assertSame('',$empty->body);$this->assertSame('draft',$empty->status);
+   $this->assertSame('published',Article::where('legacy_id',20)->sole()->status);$this->assertFalse(Article::where('legacy_id',12)->exists());
+   $state=BulkMigrationMonitor::read(BulkMigrationMonitor::key('resilient-test','wp_'));$this->assertSame(4,$state['processed']);$this->assertSame(3,$state['imported']);$this->assertSame(1,$state['quarantined']);
+  });
+  $run(true,false,0,12,true);$run(true,false,0,12,true);
+  $this->assertDatabaseHas('articles',['legacy_id'=>12,'title'=>'Recovered title']);
+  $key=BulkMigrationMonitor::key('resilient-test|audit','wp_');$base='http://'.$site->domain.'/newsroom/wordpress-import';
+  $response=$this->actingAs($owner)->get($base.'/bulk/'.$key.'/report')->assertOk();
+  $this->assertStringContainsString('Quarantined',$response->streamedContent());
+ }
  public function test_portable_incremental_pass_reports_changes_and_preserves_local_edits():void{
   $this->seed();$site=Website::firstOrFail();
   $owner=User::create(['name'=>'Migration owner','email'=>'portable-owner@example.test','password'=>'test-password-123456']);
