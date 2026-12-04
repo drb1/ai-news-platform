@@ -113,7 +113,43 @@ SQL;
    $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::sole());$this->assertSame(0,$job->report['missing_media']);
    $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
    $article=app(CurrentSite::class)->run($site,fn()=>Article::where('legacy_id',9011)->sole());$this->assertSame('published',$article->status);Storage::disk('local')->assertExists($article->image_path);
-   $this->get('http://'.$site->domain.'/news/'.$article->slug)->assertOk()->assertDontSee('Original comment');
+   $this->get('http://'.$site->domain.'/news/'.$article->slug)->assertStatus(301)->assertRedirect('http://'.$site->domain.'/archives/9011');
+   $this->get('http://'.$site->domain.'/archives/9011')->assertOk()->assertDontSee('Original comment');
   }finally{if(is_file($path))unlink($path);}
+ }
+
+ public function test_original_archive_permalink_and_opposite_edition_keep_canonical_urls():void{
+  [$site,$owner,$base]=$this->fixtures();config(['lnn.deployment_role'=>'staging']);
+  $row=$this->row(115598);$row['post_name']='%e0%a4%b8%e0%a5%8b';$row['legacy_permalink']='https://www.londonnepalnews.com/archives/115598';
+  $this->actingAs($owner)->post($base.'/preview',['export'=>$this->upload([$row]),'limit'=>'10','language'=>'ne','publish'=>'1'])->assertRedirect();
+  $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::latest('id')->firstOrFail());
+  $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
+  $root='http://'.$site->domain;
+  $a=app(CurrentSite::class)->run($site,function(){
+   $a=Article::where('legacy_id',115598)->sole();
+   $this->assertTrue($a->import_translation);
+   $a->outputs()->create(['kind'=>'translation','source_hash'=>$a->sourceHash(),'payload'=>['title'=>'English archive story','body'=>'Translated article','language'=>'en'],'approved_at'=>now()]);
+   return $a;
+  });
+  $this->get($root.'/archives/115598')->assertOk()->assertSee('rel="canonical" href="'.$root.'/archives/115598"',false)->assertSee($root.'/en/archives/115598',false);
+  $this->get($root.'/en/archives/115598')->assertOk()->assertSee('English archive story')->assertSee('rel="canonical" href="'.$root.'/en/archives/115598"',false);
+  $this->get($root.'/news/'.$a->slug)->assertStatus(301)->assertRedirect($root.'/archives/115598');
+  $this->get($root.'/en/news/'.$a->slug)->assertStatus(301)->assertRedirect($root.'/en/archives/115598');
+  $this->get($root.'/sitemap-1.xml')->assertOk()->assertSee('/archives/115598')->assertSee('/en/archives/115598');
+ }
+ public function test_imported_drafts_auto_queue_both_languages_without_regular_auto_translation():void{
+  [$site,$owner,$base]=$this->fixtures();$site->update(['auto_translation'=>false,'translation_daily_limit'=>5]);
+  config(['lnn.openai_key'=>'fake','lnn.translate_imports'=>true]);
+  $ne=$this->row(115601);$en=$this->row(115602);$en['post_title']='English imported news';$en['language']='en';
+  $this->actingAs($owner)->post($base.'/preview',['export'=>$this->upload([$ne,$en]),'limit'=>'10','language'=>'ne'])->assertRedirect();
+  $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::latest('id')->firstOrFail());
+  $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
+  app(CurrentSite::class)->run($site,function(){
+   $auto=app(\App\Editorial\AutomaticTranslation::class);$this->assertSame(1,$auto->run());$this->assertSame(1,$auto->run());$this->assertSame(0,$auto->run());
+   foreach([115601=>'en',115602=>'ne'] as $id=>$target){
+    $article=Article::where('legacy_id',$id)->sole();$this->assertSame('draft',$article->status);$this->assertSame($target,$article->targetLanguage());
+    $this->assertDatabaseHas('ai_usages',['article_id'=>$article->id,'kind'=>'translation','status'=>'queued']);
+   }
+  });
  }
 }

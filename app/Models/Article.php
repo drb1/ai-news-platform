@@ -10,6 +10,17 @@ class Article extends Model {use \App\Tenancy\BelongsToWebsite;
  public function isShortFormat():bool{return (bool)$this->is_short||$this->demo_media_type==='shorts'||($this->youtube_id&&in_array($this->category?->slug,['shorts','demo-shorts'],true));}
  public function scopeShorts(Builder $q):Builder{return $q->where(fn($b)=>$b->where('is_short',true)->orWhere('demo_media_type','shorts')->orWhere(fn($v)=>$v->whereNotNull('youtube_id')->whereHas('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts']))));}
  public function scopeNewsOnly(Builder $q):Builder{return $q->where('is_short',false)->where(fn($b)=>$b->whereNull('demo_media_type')->orWhere('demo_media_type','<>','shorts'))->where(fn($b)=>$b->whereNull('youtube_id')->orWhereDoesntHave('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts'])));}
+ public function archivePermalink():bool{
+  if(!$this->legacy_id||($this->legacy_data['source']??null)!=='wordpress')return false;
+  $permalink=$this->legacy_data['permalink']??'';
+  if($permalink==='')return true;
+  $path=parse_url($permalink,PHP_URL_PATH);
+  return is_string($path)&&rtrim($path,'/')==='/archives/'.$this->legacy_id;
+ }
+ public function publicUrl(bool $english=false,bool $absolute=true):string{
+  if($this->archivePermalink())return route($english===($this->sourceLanguage()==='en')?'legacy':($english?'legacy.en':'legacy.ne'),['legacy'=>$this->legacy_id],$absolute);
+  return route($english?'article.en':'article',['article'=>$this->slug],$absolute);
+ }
  public function sourceLanguage():string{return $this->source_language==='en'?'en':'ne';}
  public function targetLanguage():string{return $this->sourceLanguage()==='en'?'ne':'en';}
  public function publicTranslation():?AiOutput{
@@ -29,7 +40,7 @@ class Article extends Model {use \App\Tenancy\BelongsToWebsite;
   return $q->where(fn($b)=>$b->where('articles.source_language',$english?'en':'ne')->orWhereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->orWhereNotNull('articles.retained_translation'))
    ->with(['outputs'=>fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')]);
  }
- protected function casts(): array{return ['published_at'=>'datetime','featured'=>'boolean','scheduled_at'=>'datetime','revision'=>'integer','is_demo'=>'boolean','is_short'=>'boolean','inline_media'=>'array','retained_translation'=>'array','legacy_data'=>'array'];}
+ protected function casts(): array{return ['published_at'=>'datetime','featured'=>'boolean','scheduled_at'=>'datetime','revision'=>'integer','is_demo'=>'boolean','is_short'=>'boolean','inline_media'=>'array','retained_translation'=>'array','legacy_data'=>'array','import_translation'=>'boolean'];}
  public function category(){return $this->belongsTo(Category::class);} public function user(){return $this->belongsTo(User::class);} public function outputs(){return $this->hasMany(AiOutput::class);}
  public function scopeVisible(Builder $q): Builder{return $q->where('status','published')->where('published_at','<=',now())->when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('is_demo',false));}
  public function sourceHash(): string{$parts=in_array($this->body_format,['markdown','html'],true)?[$this->title,$this->body,$this->body_format]:[$this->title,$this->body];if($this->sourceLanguage()==='en')$parts[]='source:en';return hash('sha256',json_encode($parts,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));}

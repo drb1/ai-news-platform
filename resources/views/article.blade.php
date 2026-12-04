@@ -11,7 +11,7 @@
     $audioKind=$english?'audio_en':'audio';
     $audio=$article->approved($audioKind);
     if($audio&&!\App\Editorial\Narration::matches($article,$audioKind,$audio->payload))$audio=null;
-    $shareUrl=route($english?'article.en':'article',$article->slug);
+    $shareUrl=$article->publicUrl($english);
     $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
     $editionImage=$article->editionImage($english);$editionCredit=$article->editionCredit($english);
     $shareImage=$editionImage?route('article.image',$article->retainedEdition($english)?['article'=>$article->slug,'edition'=>$english?'en':'ne']:$article->slug):null;
@@ -47,17 +47,17 @@
 @endif
 <link rel="canonical" href="{{ $shareUrl }}">
 @if($article->hasEdition(false))
-<link rel="alternate" hreflang="ne" href="{{ route('article',$article->slug) }}">
+<link rel="alternate" hreflang="ne" href="{{ $article->publicUrl(false) }}">
 @endif
 @if($article->hasEdition(true))
-<link rel="alternate" hreflang="en" href="{{ route('article.en',$article->slug) }}">
+<link rel="alternate" hreflang="en" href="{{ $article->publicUrl(true) }}">
 @endif
 @endsection
 @section('content')
 <article class="article-page" data-gallery>@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
 <div class="article-utility"><div class="article-meta"><div class="article-byline-date"><span class="article-author">{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} {{ $article->published_at->copy()->setTimezone(\App\Themes\Edition::timezone())->format('T') }}</time></div><span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
 @include('themes.share')
-@if($translation)<a class="button secondary edition-article" href="{{ route($english?'article':'article.en',$article->slug) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
+@if($translation)<a class="button secondary edition-article" href="{{ $article->publicUrl(!$english) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
 </div>
 @if($article->retainedEdition($english))
     <p class="edition-notice" role="note">{{ $english?'You are reading an earlier approved English edition. The updated translation is awaiting editorial review.':'यो पहिले स्वीकृत नेपाली संस्करण हो। नयाँ अनुवाद सम्पादकीय समीक्षामा छ।' }}</p>

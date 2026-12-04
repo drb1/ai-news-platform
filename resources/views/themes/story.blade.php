@@ -22,7 +22,7 @@
             @endif
         </div>
     @else
-        <a class="story-image" href="{{ \App\Themes\Edition::route('article',$item->slug) }}" aria-label="{{ $storyTitle }}">
+        <a class="story-image" href="{{ \App\Themes\Edition::route('article',$item) }}" aria-label="{{ $storyTitle }}">
             @if($item->image_path)
                 <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
             @else
@@ -39,7 +39,7 @@
             @if($isShort)
                 <button type="button" class="short-title-trigger">{{ $storyTitle }}</button>
             @else
-                <a href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ $storyTitle }}</a>
+                <a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ $storyTitle }}</a>
             @endif
         </h2>
         @if(!empty($excerpt))
@@ -52,7 +52,7 @@
         @if($item->is_demo && $item->demo_media_type && !$shortId)
             <span class="watch-link">{{ \App\Themes\Edition::say('नमुना तस्बिर · भिडियो छैन','Demo thumbnail · no video') }}</span>
         @elseif($item->youtube_id && !$isShort)
-            <a class="watch-link" href="{{ \App\Themes\Edition::route('article',$item->slug) }}">{{ \App\Themes\Edition::say('▶ भिडियो हेर्नुहोस्','▶ Watch video') }}</a>
+            <a class="watch-link" href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::say('▶ भिडियो हेर्नुहोस्','▶ Watch video') }}</a>
         @endif
     </div>
 </article>

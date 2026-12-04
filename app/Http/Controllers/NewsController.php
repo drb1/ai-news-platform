@@ -16,8 +16,8 @@ class NewsController {
  }
  public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);if(in_array($category->slug,['shorts','demo-shorts'],true))return redirect(Edition::route('shorts'));return view('home',['articles'=>$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
  public function shorts(){return view('shorts',['shorts'=>Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id')->paginate(24)]);}
- public function show(Article $article){return $this->detail($article,false);}
- public function english(Article $article){return $this->detail($article,true);}
+ public function show(Article $article){if($article->archivePermalink()){$a=$this->getPublic($article);abort_unless($a->hasEdition(false),404);return redirect($a->publicUrl(false),301);}return $this->detail($article,false);}
+ public function english(Article $article){if($article->archivePermalink()){$a=$this->getPublic($article);abort_unless($a->hasEdition(true),404);return redirect($a->publicUrl(true),301);}return $this->detail($article,true);}
  private function detail(Article $article,bool $english){
   $article=$this->getPublic($article);if($article->isShortFormat()){$before=Article::visible()->shorts()->where(fn($q)=>$q->where('published_at','>',$article->published_at)->orWhere(fn($b)=>$b->where('published_at',$article->published_at)->where('id','>',$article->id)))->count();return redirect(route($english?'shorts.en':'shorts',['page'=>intdiv($before,24)+1]).'#short-'.$article->id);}$translation=$article->publicTranslation();abort_unless($article->hasEdition($english),404);
   if(request()->isMethod('GET')&&!$article->is_demo)Article::whereKey($article->id)->toBase()->increment('views');
@@ -32,5 +32,19 @@ class NewsController {
  public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(\App\Editorial\MediaObjects::exists($media->path),404);return response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($media->path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);}
  public function image(Article $article){$article=$this->getPublic($article);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path&&\App\Editorial\MediaObjects::exists($path),404);$response=response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);$response->isNotModified(request());return $response;}
  public function audio(Article $article){$article=$this->getPublic($article);$kind=request('edition')==='en'?'audio_en':'audio';$output=$article->approved($kind);abort_unless($output&&\App\Editorial\Narration::matches($article,$kind,$output->payload),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-cache']);}
- public function legacy(int $legacy){$article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();return redirect()->route($article->sourceLanguage()==='en'?'article.en':'article',$article->slug,301);}
+ public function legacy(int $legacy){
+  $article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();
+  if(!$article->archivePermalink())return redirect($article->publicUrl($article->sourceLanguage()==='en'),301);
+  request()->route()->setParameter('article',$article);
+  return $this->detail($article,$article->sourceLanguage()==='en');
+ }
+ public function legacyTranslation(int $legacy){
+  $article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();
+  abort_unless($article->archivePermalink(),404);
+  $english=request()->routeIs('legacy.en');
+  abort_unless($article->hasEdition($english),404);
+  if($english===($article->sourceLanguage()==='en'))return redirect($article->publicUrl($english),301);
+  request()->route()->setParameter('article',$article);
+  return $this->detail($article,$english);
+ }
 }

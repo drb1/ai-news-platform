@@ -30,11 +30,12 @@ final class TwoWayTranslationTest extends TestCase{
   $a=app(CurrentSite::class)->run($site,fn()=>Article::where('title','English original headline')->firstOrFail());
   $this->get($root.'/en/news/'.$a->slug)->assertOk()->assertSee('English original headline')->assertSeeInOrder(['First paragraph','English photo','Last paragraph']);
   $this->get($root.'/news/'.$a->slug)->assertNotFound();
-  config(['lnn.openai_key'=>'fake']);$payload=['title'=>'नेपाली शीर्षक','segments'=>['उपशीर्षक','पहिलो अनुच्छेद','अन्तिम अनुच्छेद'],'summary_points'=>['एक','दुई','तीन']];
+  config(['lnn.openai_key'=>'fake']);$payload=['title'=>'नेपाली शीर्षक','segments'=>['segment_3'=>'अन्तिम अनुच्छेद','segment_1'=>'उपशीर्षक','segment_2'=>'पहिलो अनुच्छेद'],'summary_points'=>['एक','दुई','तीन']];
   Http::fake(['https://api.openai.com/v1/responses'=>Http::response(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode($payload)]]]]])]);
   $this->post($root.'/newsroom/articles/'.$a->id.'/ai/translation')->assertRedirect();
   $job=app(CurrentSite::class)->run($site,fn()=>AiUsage::where('article_id',$a->id)->firstOrFail());
   (new GenerateNewsAi($site->id,$job->id))->handle();
+  Http::assertSent(function($request){$schema=$request['text']['format']['schema']['properties']['segments'];return $schema['type']==='object'&&$schema['required']===['segment_1','segment_2','segment_3']&&$schema['additionalProperties']===false;});
   $out=app(CurrentSite::class)->run($site,fn()=>$a->outputs()->where('kind','translation')->firstOrFail());
   $this->assertSame('ne',$out->payload['language']);$this->assertStringContainsString('<strong>पहिलो अनुच्छेद</strong>',$out->payload['body_html']);
   $this->get($root.'/news/'.$a->slug)->assertNotFound();
@@ -69,5 +70,14 @@ final class TwoWayTranslationTest extends TestCase{
   $version=app(CurrentSite::class)->run($site,fn()=>\App\Http\Controllers\TranslationEditController::version($old->fresh()));
   $this->post($root.'/newsroom/articles/'.$article->id.'/outputs/'.$old->id.'/approve',['pending_version'=>$version])->assertRedirect();
   $this->get($root.'/en/news/'.$article->slug)->assertOk()->assertSee('New translation')->assertSee('<strong>News</strong>',false);
+ }
+
+ public function test_keyed_segments_are_reassembled_in_source_order_and_missing_ids_rejected():void{
+  $a=new Article(['body'=>'<p>One <strong>Two</strong></p><p>Three</p>','body_format'=>'html']);
+  $layout=new TranslationLayout($a);
+  $this->assertSame(['segment_1','segment_2','segment_3'],$layout->responseSchema()['required']);
+  $this->assertSame('<p>एक <strong>दुई</strong></p><p>तीन</p>',$layout->renderResponse(['segment_3'=>'तीन','segment_1'=>'एक','segment_2'=>'दुई']));
+  $this->expectExceptionMessage('translation_layout_mismatch');
+  (new TranslationLayout($a))->renderResponse(['segment_1'=>'एक','segment_3'=>'तीन']);
  }
 }
