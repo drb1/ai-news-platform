@@ -24,6 +24,7 @@ final class WordPressMigration{
     $state=$same?'Existing':($conflict?'Conflict':'New');$report[$same?'existing':($conflict?'conflicts':'new')]++;
     $missing=0;
     if(!$same&&!$conflict){
+     $missing+=(int)($row['unresolved_inline']??0);
      if($row['has_image']&&!$row['image'])$missing++;
      if($row['image']&&!$this->image($archive,$row['image']))$missing++;
      foreach($row['inline'] as $image)if(!$this->image($archive,$image['path']))$missing++;
