@@ -106,3 +106,12 @@ Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){Route
 Route::get('/robots.txt',function(){ $site=app(\App\Tenancy\CurrentSite::class)->get();$allow=app()->environment('production')&&config('lnn.deployment_role')==='production'&&$site->search_indexing;return response($allow?"User-agent: *\nDisallow: /newsroom/\nDisallow: /platform-admin/\nDisallow: /reader/\nDisallow: /newsletter/\nDisallow: /login\nDisallow: /forgot-password\nDisallow: /reset-password/\nSitemap: ".route('sitemap')."\n":"User-agent: *\nDisallow: /\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);})->name('robots');
 
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){Route::get('/articles/{article}/translations/{output}/edit',[\App\Http\Controllers\TranslationEditController::class,'edit'])->name('translationEdit');Route::post('/articles/{article}/translations/{output}/edit',[\App\Http\Controllers\TranslationEditController::class,'save'])->name('translationSave');});
+
+
+Route::prefix('newsroom/wordpress-import')->name('publisher.wordpress.')->middleware(['auth','editor'])->group(function(){
+ Route::get('/',[\App\Http\Controllers\WordPressImportController::class,'index'])->name('index');
+ Route::post('/preview',[\App\Http\Controllers\WordPressImportController::class,'preview'])->middleware('throttle:5,1,wordpress-preview:')->name('preview');
+ Route::get('/{migration}',[\App\Http\Controllers\WordPressImportController::class,'show'])->whereNumber('migration')->name('show');
+ Route::post('/{migration}/advance',[\App\Http\Controllers\WordPressImportController::class,'advance'])->whereNumber('migration')->middleware('throttle:30,1,wordpress-advance:')->name('advance');
+ Route::post('/{migration}/cancel',[\App\Http\Controllers\WordPressImportController::class,'cancel'])->whereNumber('migration')->name('cancel');
+});
