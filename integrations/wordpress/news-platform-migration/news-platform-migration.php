@@ -2,13 +2,16 @@
 /**
  * Plugin Name: News Platform Migration
  * Description: Push public WordPress articles and referenced local media to a publisher's News Platform migration wizard.
- * Version: 1.0.0
+ * Version: 1.1.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
  */
 defined('ABSPATH') || exit;
 
+final class News_Platform_Migration_Retry extends RuntimeException {
+ public function __construct(string $message,public int $delay=30){parent::__construct($message);}
+}
 final class News_Platform_Migration {
  private const SETTINGS='news_platform_migration_connection';
  private const RUN='news_platform_migration_running';
@@ -73,10 +76,13 @@ final class News_Platform_Migration {
   if(!is_string($body)||strlen($body)>20*1024*1024)throw new RuntimeException('Article transfer exceeds the request limit; review this record with the migration operator.');
   // Safe HTTP API blocks private destinations, verifies TLS, and never follows redirects carrying credentials.
   $response=wp_safe_remote_post($url,['headers'=>['Authorization'=>'Bearer '.$token,'Content-Type'=>'application/json','Accept'=>'application/json'],'body'=>$body,'timeout'=>45,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>262144]);
-  if(is_wp_error($response))throw new RuntimeException('Could not reach the migration receiver. Check HTTPS and retry.');
+  if(is_wp_error($response))throw new News_Platform_Migration_Retry('Could not reach the migration receiver. Retrying safely.',30);
   $code=wp_remote_retrieve_response_code($response);$result=json_decode(wp_remote_retrieve_body($response),true);
   if($code!==200||!is_array($result)||!isset($result['status'])){
    $message=is_array($result)&&is_string($result['message']??null)?mb_substr(strip_tags($result['message']),0,300):'Receiver returned HTTP '.$code.'.';
+   if(in_array($code,[429,408,502,503,504],true)||($code===409&&$message==='Transfer busy; retry.')){
+    $delay=max(15,min(300,(int)wp_remote_retrieve_header($response,'retry-after')?:30));throw new News_Platform_Migration_Retry($message,$delay);
+   }
    throw new RuntimeException($message);
   }
   return $result;
@@ -162,8 +168,8 @@ final class News_Platform_Migration {
   }
   return ['op'=>'article','article'=>$row,'media'=>$media];
  }
- private static function schedule():void{
-  if(get_option(self::RUN,false)&&!wp_next_scheduled(self::EVENT))wp_schedule_single_event(time()+60,self::EVENT);
+ private static function schedule(int $delay=60):void{
+  if(get_option(self::RUN,false)&&!wp_next_scheduled(self::EVENT))wp_schedule_single_event(time()+max(60,$delay),self::EVENT);
  }
  private static function step():array{
   // An interrupted request can be retried after the short local lock expires.
@@ -189,9 +195,13 @@ final class News_Platform_Migration {
      $s=self::call(['op'=>'finish']);
     }
    }
-   if(!in_array($s['status'],['preflight','importing','created'],true))self::deactivate();
+   // Approval is a waiting phase, not a terminal state.
+   if(!in_array($s['status'],['preflight','awaiting_approval','importing','created'],true))self::deactivate();
+   if($s['status']==='awaiting_approval'){$s['message']='Preflight complete. Waiting for approval in the publisher CMS; import resumes automatically after approval.';$s['retry_after']=15;}
    self::put(self::LAST,$s);
    return $s;
+  }catch(News_Platform_Migration_Retry $e){
+   $s=['status'=>'retrying','message'=>mb_substr(strip_tags($e->getMessage()),0,300),'retry_after'=>$e->delay];self::put(self::LAST,$s);return $s;
   }catch(Throwable $e){
    self::deactivate();$s=['status'=>'paused','message'=>mb_substr(strip_tags($e->getMessage()),0,300)];self::put(self::LAST,$s);return $s;
   }finally{if(get_option(self::LOCK)===$lock)delete_option(self::LOCK);}
@@ -200,8 +210,9 @@ final class News_Platform_Migration {
   if(!get_option(self::RUN,false))return;
   $start=microtime(true);
   // Work in small steps; browser runner or real WP-Cron may continue independently.
-  for($i=0;$i<5&&get_option(self::RUN,false)&&microtime(true)-$start<15;$i++){if(self::step()['status']==='busy')break;}
-  self::schedule();
+  $delay=60;
+  for($i=0;$i<5&&get_option(self::RUN,false)&&microtime(true)-$start<15;$i++){$s=self::step();$delay=max(60,(int)($s['retry_after']??60));if(in_array($s['status'],['busy','awaiting_approval','retrying'],true))break;}
+  self::schedule($delay);
  }
  public static function ajax():void{
   if(!current_user_can('manage_options'))wp_send_json_error(['message'=>'Permission denied.'],403);
@@ -210,7 +221,7 @@ final class News_Platform_Migration {
   if($mode==='pause'){self::deactivate();wp_send_json_success(['status'=>'paused','message'=>'Paused locally. Server progress is retained.']);}
   if($mode==='start')self::put(self::RUN,true);
   if(!get_option(self::RUN,false))wp_send_json_success(['status'=>'paused','message'=>'Click Start / Resume to continue.']);
-  self::schedule();$s=self::step();self::schedule();wp_send_json_success($s);
+  $s=self::step();self::schedule((int)($s['retry_after']??60));wp_send_json_success($s);
  }
  public static function page():void{
   if(!current_user_can('manage_options'))return;
@@ -226,17 +237,19 @@ final class News_Platform_Migration {
     <p><button class="button button-primary">Save connection</button> <button class="button" name="disconnect" value="1" formnovalidate>Disconnect locally</button></p>
    </form>
    <hr><h2>Preflight and import</h2>
-   <p>Start the full preflight, review and approve it in the target publisher wizard, then return here and resume import. The import creates drafts. Keep the old site available and avoid editing historical articles during both passes. New posts beyond the starting ID can be transferred separately.</p>
+   <p>Start the full preflight, review and approve it in the target publisher wizard. The connector waits for approval and automatically starts importing when approved (keep this page open or enable working WP-Cron). If previously paused, click Start / Resume once. The import creates drafts. Keep the old site available and avoid editing historical articles during both passes. New posts beyond the starting ID can be transferred separately.</p>
    <p>Individual images up to 10 MiB, total media up to 12 MiB per article. Missing, unsupported or over-limit images are reported by the receiver. External images are not downloaded. Large archives can use browser-run mode or WP-Cron; if your host disables WP-Cron, keep this page open or configure real cron.</p>
    <p><button type="button" class="button button-primary" id="npm-start">Start / Resume</button> <button type="button" class="button" id="npm-pause">Pause</button></p>
    <pre id="npm-status" style="white-space:pre-wrap"><?php echo esc_html(wp_json_encode($last,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)); ?></pre>
    <script>
    (()=>{const endpoint=<?php echo wp_json_encode(admin_url('admin-ajax.php')); ?>,nonce=<?php echo wp_json_encode(wp_create_nonce('news_platform_migration_step')); ?>;
-   const out=document.getElementById('npm-status');let running=false,busy=false;
+   const out=document.getElementById('npm-status');let running=<?php echo get_option(self::RUN,false)?'true':'false'; ?>,busy=false,timer=null;
+   const active=new Set(['preflight','awaiting_approval','importing','created','busy','retrying']);
    async function request(mode){const b=new URLSearchParams({action:'news_platform_migration_step',nonce,mode});const r=await fetch(endpoint,{method:'POST',credentials:'same-origin',body:b});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.data?.message||'Request failed');return j.data;}
-   async function loop(mode){if(busy||!running)return;busy=true;try{const s=await request(mode);out.textContent=JSON.stringify(s,null,2);if(!['preflight','importing','created','busy'].includes(s.status))running=false;}catch(e){out.textContent='Connection interrupted. Click Start / Resume to retry safely. '+e.message;running=false;}finally{busy=false;if(running)setTimeout(()=>loop('step'),1000);}}
+   async function loop(mode){if(busy||!running)return;busy=true;let delay=1000;try{const s=await request(mode);out.textContent=JSON.stringify(s,null,2);if(!active.has(s.status))running=false;delay=Math.max(1000,Math.min(300000,(Number(s.retry_after)|| (s.status==='busy'?5:1))*1000));}catch(e){out.textContent='Connection interrupted. Click Start / Resume to retry safely. '+e.message;running=false;}finally{busy=false;if(running)timer=setTimeout(()=>loop('step'),delay);}}
    document.getElementById('npm-start').addEventListener('click',()=>{if(running)return;running=true;loop('start');});
-   document.getElementById('npm-pause').addEventListener('click',async()=>{running=false;try{out.textContent=JSON.stringify(await request('pause'),null,2);}catch(e){out.textContent=e.message;}});
+   document.getElementById('npm-pause').addEventListener('click',async()=>{running=false;clearTimeout(timer);try{out.textContent=JSON.stringify(await request('pause'),null,2);}catch(e){out.textContent=e.message;}});
+   if(running)loop('step');
    })();
    </script>
   </div>

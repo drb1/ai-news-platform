@@ -2,7 +2,7 @@
 @section('title','WordPress migration wizard')
 @section('content')
 <h1>WordPress migration wizard</h1>
-<p><a href="{{ route('publisher.wordpress.index') }}">← All WordPress imports</a> · <a href="{{ route('publisher.wordpress.transferPlugin') }}">Download WordPress connector plugin (.zip)</a></p>
+<p><a href="{{ route('publisher.wordpress.index') }}">← All WordPress imports</a> · <a href="{{ route('publisher.wordpress.transferPlugin') }}">Download WordPress connector v1.1 (.zip)</a></p>
 <section class="card"><h2>1. Connect the old website</h2>
 <p>Install the ZIP in the old WordPress dashboard (Plugins → Add New → Upload Plugin). Activate it, then open Tools → News Platform Migration. Enter this publisher's HTTPS endpoint and the one-time transfer token. No database password is required.</p>
 <p><label>Receiver URL <input readonly value="https://{{ app(\App\Tenancy\CurrentSite::class)->get()->domain }}/migration/wordpress/receive"></label></p>

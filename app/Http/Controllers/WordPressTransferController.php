@@ -14,8 +14,9 @@ final class WordPressTransferController{
  }
  private function progressData(?WordPressTransfer $t):array{
   $items=$t&&$t->status==='completed'?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('state','imported_ready')->whereNull('released_at')->orderBy('id')->paginate(50,['*'],'release_page')->withPath(route('publisher.wordpress.transferShow',$t))->withQueryString():collect();
-  $recent=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->latest('id')->limit(10)->get():collect();
-  return ['transfer'=>$t,'items'=>$items,'recent'=>$recent,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))];
+  $recent=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->when(in_array($t->status,['importing','completed'],true),fn($q)=>$q->where('legacy_id','<=',$t->import_cursor))->orderByDesc('legacy_id')->limit(10)->get():collect();
+  $importCounts=$t&&in_array($t->status,['importing','completed'],true)?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->whereIn('state',['imported_ready','imported_held'])->selectRaw('state, count(*) as total')->groupBy('state')->pluck('total','state'):collect();
+  return ['transfer'=>$t,'items'=>$items,'recent'=>$recent,'importCounts'=>$importCounts,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))];
  }
  private function page($t=null,?string $token=null){
   return response()->view('admin.wordpress-transfer',$this->progressData($t)+['transfers'=>WordPressTransfer::latest()->paginate(15),'token'=>$token])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
@@ -49,7 +50,7 @@ final class WordPressTransferController{
  }
  public function approve(Request $r,WordPressTransfer $transfer,Access $access,WordPressPush $push){
   $access->requireOwner();$r->validate(['confirm'=>'accepted']);
-  return $push->locked($transfer->id,function()use($transfer){$t=$transfer->fresh();abort_unless($t->status==='awaiting_approval',409);$t->update(['status'=>'importing']);return back()->with('notice','Preflight approved. Resume the source plugin to import drafts.');});
+  return $push->locked($transfer->id,function()use($transfer){$t=$transfer->fresh();abort_unless(in_array($t->status,['awaiting_approval','importing','completed'],true),409);if($t->status==='awaiting_approval')$t->update(['status'=>'importing']);return back()->with('notice',$t->status==='completed'?'Import already completed.':'Preflight approved. Connector v1.1 automatically resumes if running. If using an older or paused connector, click Start / Resume in WordPress.');});
  }
  public function revoke(WordPressTransfer $transfer,Access $access,WordPressPush $push){
   $access->requireOwner();return $push->locked($transfer->id,function()use($transfer){

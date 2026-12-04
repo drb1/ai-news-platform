@@ -113,4 +113,21 @@ final class WordPressTransferTest extends TestCase{
   $site->members()->attach($editor->id,['role'=>'editor']);
   $this->actingAs($editor)->get($url)->assertForbidden();
  }
+ public function test_approval_keeps_preflight_cursor_and_import_progress_lists_processed_records():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();$wizard=$host.'/newsroom/wordpress-import/transfer/'.$t->id;
+  $push=fn($d)=>$this->postJson($host.'/migration/wordpress/receive',$d,['Authorization'=>'Bearer '.$token]);
+  $push(['op'=>'begin','source_url'=>'https://old.example/','through'=>90002,'total'=>2])->assertOk();
+  $push($this->row(90001))->assertOk();$push($this->row(90002))->assertOk();
+  $push(['op'=>'finish'])->assertJsonPath('status','awaiting_approval');
+  $push(['op'=>'status'])->assertJsonPath('audited',2)->assertJsonPath('import_cursor',0);
+  $this->actingAs($owner)->post($wizard.'/approve',['confirm'=>1])->assertRedirect();
+  $this->post($wizard.'/approve',['confirm'=>1])->assertRedirect();
+  $push(['op'=>'status'])->assertJsonPath('status','importing')->assertJsonPath('audited',2);
+  $this->get($wizard.'/progress')->assertOk()->assertSee('waiting for the first source record')->assertDontSee('Original headline 90002');
+  $push($this->row(90001))->assertJsonPath('processed',1);
+  $this->get($wizard.'/progress')->assertOk()->assertSee('Drafts created: 1')->assertSee('Recently processed import records')->assertSee('Original headline 90001')->assertDontSee('Original headline 90002');
+  $push($this->row(90002))->assertJsonPath('processed',2);$push(['op'=>'finish'])->assertJsonPath('status','completed');
+  $this->assertDatabaseHas('articles',['legacy_id'=>90001,'status'=>'draft']);
+  $this->assertDatabaseHas('articles',['legacy_id'=>90002,'status'=>'draft']);
+ }
 }
