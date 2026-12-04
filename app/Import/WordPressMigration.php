@@ -1,0 +1,151 @@
+<?php
+namespace App\Import;
+
+use App\Models\{Article,Category,MediaAsset,ReaderAccount,ReaderComment,Website,WordPressImport};
+use App\Editorial\Workflow;
+use App\Tenancy\CurrentSite;
+use Illuminate\Support\Facades\{DB,Storage,Log};
+use Illuminate\Support\Str;
+
+final class WordPressMigration{
+ public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner):WordPressImport{
+  if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
+  $rows=$source['articles'];$site=app(CurrentSite::class)->get();
+  $report=['available'=>$source['available'],'prefix'=>$source['prefix'],'warnings'=>$source['warnings'],'new'=>0,'existing'=>0,'conflicts'=>0,'missing_media'=>0,'comments'=>0,'preview'=>[],'results'=>[]];
+  $archive=$this->openZip($zip);
+  try{
+   $slugs=[];
+   foreach($rows as $row){
+    $id=$row['legacy_id'];$slug=$row['slug'];
+    $existing=Article::where('legacy_id',$id)->first();
+    $same=$existing&&$existing->slug===$slug&&($existing->legacy_data['source']??null)==='wordpress';
+    $conflict=($existing&&!$same)||(!$existing&&Article::where('slug',$slug)->exists())||isset($slugs[$slug]);
+    $slugs[$slug]=true;
+    $state=$same?'Existing':($conflict?'Conflict':'New');$report[$same?'existing':($conflict?'conflicts':'new')]++;
+    $missing=0;
+    if(!$same&&!$conflict){
+     if($row['has_image']&&!$row['image'])$missing++;
+     if($row['image']&&!$this->image($archive,$row['image']))$missing++;
+     foreach($row['inline'] as $image)if(!$this->image($archive,$image['path']))$missing++;
+    }
+    $report['missing_media']+=$missing;$report['comments']+=count($row['comments']);
+    if(count($report['preview'])<100)$report['preview'][]=['id'=>$id,'title'=>$row['title'],'category'=>$row['category_name'],'language'=>$row['source_language'],'date'=>$row['published_at'],'status'=>$state,'missing'=>$missing,'comments'=>count($row['comments'])];
+   }
+  }finally{$archive?->close();}
+  return WordPressImport::create(['user_id'=>$owner,'total'=>count($rows),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$rows,'report'=>$report,'media_zip'=>$zip]);
+ }
+ private function openZip(?string $path):?\ZipArchive{
+  if(!$path)return null;
+  $archive=new \ZipArchive();$full=Storage::disk('local')->path($path);
+  if($archive->open($full,\ZipArchive::RDONLY)!==true)throw new \RuntimeException('Invalid media ZIP.');
+  if($archive->numFiles>50000){$archive->close();throw new \RuntimeException('Media ZIP has too many entries.');}
+  return $archive;
+ }
+ // No extraction, remote requests, or arbitrary filesystem access. Read only
+ // referenced images from exact, normalized paths, with bounded decoded size.
+ private function image(?\ZipArchive $archive,string $path):?array{
+  if(!$archive)return null;
+  foreach([$path,'uploads/'.$path,'wp-content/uploads/'.$path] as $candidate){
+   $index=$archive->locateName($candidate);if($index===false)continue;
+   $info=$archive->statIndex($index);if(!$info||$info['size']<1||$info['size']>10*1024*1024)return null;
+   $bytes=$archive->getFromIndex($index,10*1024*1024+1);if(!is_string($bytes)||strlen($bytes)!==$info['size'])return null;
+   $data=@getimagesizefromstring($bytes);$ext=match($data[2]??null){IMAGETYPE_JPEG=>'jpg',IMAGETYPE_PNG=>'png',IMAGETYPE_WEBP=>'webp',default=>null};
+   if(!$ext||$data[0]*$data[1]>30000000||$data[0]>12000||$data[1]>12000)return null;
+   return [$bytes,$ext];
+  }
+  return null;
+ }
+ private function storeImage(?\ZipArchive $archive,?string $source,array &$written,bool $allowMissing):?string{
+  if(!$source)return null;
+  $image=$this->image($archive,$source);if(!$image){if(!$allowMissing)throw new \RuntimeException('Missing or unsupported image.');return null;}
+  [$bytes,$ext]=$image;$path='sites/'.app(CurrentSite::class)->id().'/articles/wp-'.Str::uuid().'.'.$ext;
+  $written[]=$path;Storage::disk('local')->put($path,$bytes);return $path;
+ }
+ public function advance(int $jobId,int $owner,int $batch=5):WordPressImport{
+  // Each article and its associated progress update commit together; a later
+  // request can resume a partially completed import without duplicate rows.
+  for($i=0;$i<max(1,min(20,$batch));$i++){
+   $written=[];
+   try{
+    $done=DB::transaction(function()use($jobId,$owner,&$written){
+     $job=WordPressImport::lockForUpdate()->findOrFail($jobId);
+     if($job->status==='completed'||$job->status==='cancelled')return true;
+     if((int)$job->user_id!==$owner)throw new \RuntimeException('Only the owner who previewed this migration can continue it.');
+     if($job->publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports require staging.');
+     if($job->report['missing_media']>0&&!$job->allow_missing_media)throw new \RuntimeException('Upload the missing media or preview again with missing media permitted.');
+     if($job->report['conflicts']>0)throw new \RuntimeException('Resolve existing article ID or slug conflicts before importing.');
+     $row=$job->payload[$job->processed]??null;if(!$row)throw new \RuntimeException('Import payload unavailable.');
+     $site=app(CurrentSite::class)->get();Website::lockForUpdate()->findOrFail($site->id);
+     $existing=Article::where('legacy_id',$row['legacy_id'])->first();
+     if($existing){
+      if($existing->slug!==$row['slug']||($existing->legacy_data['source']??null)!=='wordpress')throw new \RuntimeException('Article ID collision.');
+      $outcome='skipped';$count=0;
+     }else{
+      if(Article::where('slug',$row['slug'])->exists())throw new \RuntimeException('Article slug collision.');
+      $zip=$this->openZip($job->media_zip);
+      try{[$article,$count]=$this->article($row,$owner,$job->publish,$job->allow_missing_media,$zip,$written);}
+      finally{$zip?->close();}
+      $outcome='imported';
+     }
+     $report=$job->report;$report['results'][]=['id'=>$row['legacy_id'],'status'=>$outcome,'comments'=>$count];
+     $job->processed++;$job->{$outcome}++;$job->report=$report;$job->status=$job->processed===$job->total?'completed':'running';
+     if($job->status==='completed')$job->payload=null;
+     $job->save();return $job->status==='completed';
+    });
+   }catch(\Throwable $e){
+    foreach($written as $path)Storage::disk('local')->delete($path);
+    // Preserve progress, do not persist exception messages that may contain
+    // SQL values or other confidential article content.
+    Log::warning('WordPress migration stopped',['website_id'=>app(CurrentSite::class)->id(),'import_id'=>$jobId,'exception'=>get_class($e)]);
+    throw $e;
+   }
+   if($done)break;
+  }
+  $job=WordPressImport::findOrFail($jobId);
+  if($job->status==='completed'&&$job->media_zip){Storage::disk('local')->delete($job->media_zip);$job->update(['media_zip'=>null]);}
+  return $job;
+ }
+ private function article(array $row,int $owner,bool $publish,bool $allowMissing,?\ZipArchive $zip,array &$written):array{
+  $cat=Category::firstOrCreate(['slug'=>$row['category_slug']],['name_ne'=>$row['category_name'],'name_en'=>$row['category_name']]);
+  $path=$this->storeImage($zip,$row['image'],$written,$allowMissing);
+  $inline=[];$after=1;
+  foreach($row['inline'] as $image){
+   $assetPath=$this->storeImage($zip,$image['path'],$written,$allowMissing);if(!$assetPath)continue;
+   $asset=MediaAsset::create(['user_id'=>$owner,'name'=>mb_substr(basename($image['path']),0,150),'path'=>$assetPath,'alt_text'=>$image['alt']?:null]);
+   $inline[]=['asset_id'=>$asset->id,'after'=>$after++,'alt_text'=>$image['alt']];
+  }
+  $a=Article::create(['legacy_id'=>$row['legacy_id'],'slug'=>$row['slug'],'title'=>$row['title'],'body'=>$row['body'],'body_format'=>'html','source_language'=>$row['source_language'],'category_id'=>$cat->id,'user_id'=>$owner,'author_name'=>$row['author_name']?:null,'status'=>$publish?'published':'draft','published_at'=>$row['published_at'],'image_path'=>$path,'image_credit'=>$row['image_credit']?:null,'seo_description'=>$row['seo_description']?:null,'youtube_id'=>$row['youtube_id'],'inline_media'=>$inline,'revision'=>1]);
+  $a->forceFill(['legacy_data'=>$row['legacy_data'],'views'=>$row['views']])->save();
+  app(Workflow::class)->record($a,null,$owner,'wordpress_import');
+  $count=$this->comments($a,$row['comments']);
+  return [$a,$count];
+ }
+ private function comments(Article $article,array $rows):int{
+  $remaining=[];foreach($rows as $row)$remaining[$row['id']]=$row;
+  $created=[];$count=0;
+  while($remaining){
+   $progress=false;
+   foreach($remaining as $id=>$row){
+    if($row['parent']&&isset($remaining[$row['parent']]))continue;
+    $parent=$created[$row['parent']]??null;
+    if($parent&&$parent->depth()>=ReaderComment::MAX_DEPTH)$parent=null;
+    $created[$id]=$this->comment($article,$row,$parent);unset($remaining[$id]);$count++;$progress=true;
+   }
+   if(!$progress){
+    // Cycle or malformed parent graph: retain original parent ID for audit,
+    // import as roots, and hold every comment for editorial review.
+    foreach($remaining as $id=>$row){$created[$id]=$this->comment($article,$row,null);$count++;}
+    break;
+   }
+  }
+  return $count;
+ }
+ private function comment(Article $article,array $row,?ReaderComment $parent):ReaderComment{
+  // Legacy display-only identities cannot authenticate via Google/Facebook.
+  $reader=ReaderAccount::firstOrCreate(['provider'=>'wordpress-legacy','provider_subject'=>'comment:'.$row['id']],['name'=>$row['name']]);
+  $c=new ReaderComment(['article_id'=>$article->id,'reader_account_id'=>$reader->id,'parent_id'=>$parent?->id,'body'=>$row['body'],'status'=>'pending']);
+  $c->forceFill(['legacy_id'=>$row['id'],'legacy_parent_id'=>$row['parent']?:null]);
+  if($row['date'])$c->created_at=$row['date'];
+  $c->save();return $c;
+ }
+}
