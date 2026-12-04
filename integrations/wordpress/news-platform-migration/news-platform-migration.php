@@ -155,6 +155,8 @@ final class News_Platform_Migration {
    if(!$file||!str_starts_with($file,$root.DIRECTORY_SEPARATOR)||!is_file($file)||!is_readable($file))continue;
    $size=filesize($file);
    if(!$size||$size>10*1024*1024||$bytes+$size>12*1024*1024)continue;
+   $image=@getimagesize($file);
+   if(!$image||$image[0]<1||$image[1]<1||$image[0]>12000||$image[1]>12000||$image[0]*$image[1]>30000000||!in_array($image[2],[IMAGETYPE_JPEG,IMAGETYPE_PNG,IMAGETYPE_WEBP,IMAGETYPE_GIF,IMAGETYPE_BMP],true))continue;
    $data=file_get_contents($file);if(!is_string($data)||strlen($data)!==$size)continue;
    $media[]=['path'=>$path,'data'=>base64_encode($data)];$bytes+=$size;unset($data);
   }

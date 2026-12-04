@@ -21,6 +21,7 @@
 <progress max="{{ max(1,$transfer->total) }}" value="{{ $transfer->audited }}" style="width:100%"></progress>
 <progress max="{{ max(1,$transfer->total) }}" value="{{ $transfer->processed }}" style="width:100%"></progress>
 <p>{{ $transfer->ready }} ready · {{ $transfer->held }} held · {{ $transfer->quarantined }} quarantined · {{ $transfer->existing }} existing / changed</p>
+<p>Available local disk: {{ $freeBytes===false?'Unknown':number_format($freeBytes/1073741824,1).' GiB' }}. @if($freeBytes!==false && $transfer->media_bytes>max(0,$freeBytes-15360*1048576)) <strong>Storage warning:</strong> estimated transferred media exceeds the space above the safety reserve. Arrange additional storage before approval. @endif</p>
 <p>Media received during preflight: {{ number_format($transfer->media_bytes/1048576,1) }} MiB (before duplication, watermark cache or database overhead). A 15 GiB local free-space reserve is enforced per request. No articles or paid translations are created during preflight.</p>
 <p><a class="button secondary" href="{{ route('publisher.wordpress.transferShow',$transfer) }}">Refresh progress</a> <a href="{{ route('publisher.wordpress.transferReport',$transfer) }}">Download report (CSV)</a></p>
 @if($transfer->status==='awaiting_approval')
@@ -52,7 +53,8 @@
 <button type="button" class="button secondary" data-recovery-select>Select this batch</button>
 <label><input type="checkbox" name="confirm" value="1" required> I approve publication of the selected drafts.</label>
 <button class="button">Publish selected drafts</button></form>
-@else<p>No remaining ready drafts in this transfer.</p>@endif
+@else<p>No ready drafts on this page.</p>@endif
+{{ $items->links() }}
 </section>
 @endif
 @endif

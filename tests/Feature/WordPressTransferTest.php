@@ -30,7 +30,7 @@ final class WordPressTransferTest extends TestCase{
   $this->actingAs($owner)->post($wizard.'/approve',['confirm'=>1])->assertRedirect();
   $push($this->row(90001,'Changed source'))->assertStatus(409);
   $push($held)->assertStatus(409);
-  $push($row)->assertOk()->assertJsonPath('processed',1);$push($row)->assertOk()->assertJsonPath('processed',1);
+  $row['article']['metadata']=[['key'=>'post_views_count','value'=>'42']];$push($row)->assertOk()->assertJsonPath('processed',1);$push($row)->assertOk()->assertJsonPath('processed',1);
   $push($held)->assertOk()->assertJsonPath('processed',2);$push(['op'=>'finish'])->assertOk()->assertJsonPath('status','completed');
   $items=app(CurrentSite::class)->run($site,fn()=>WordPressTransferItem::where('wordpress_transfer_id',$t->id)->orderBy('legacy_id')->get());
   $this->assertSame('imported_ready',$items[0]->state);$this->assertSame('imported_held',$items[1]->state);

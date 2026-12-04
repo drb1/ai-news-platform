@@ -61,7 +61,13 @@ final class WordPressPush{
   abort_unless(in_array($t->status,['preflight','importing'],true),409,'Transfer not accepting articles.');
   $row=$d['article']??null;$media=$d['media']??[];$id=$row['ID']??null;
   abort_unless(is_array($row)&&is_int($id)&&$id>0&&$id<=$t->through&&($row['post_type']??null)==='post'&&($row['post_status']??null)==='publish'&&($row['post_password']??null)===''&&is_array($media),422,'Only public source posts may be transferred.');
-  $digest=hash('sha256',json_encode([$row,$media],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+  // View counters can change on a live source without changing editorial content.
+  $stable=$row;
+  if(is_array($stable['metadata']??null)&&array_is_list($stable['metadata'])){
+   $stable['metadata']=array_values(array_filter($stable['metadata'],fn($m)=>!is_array($m)||!in_array($m['key']??$m['meta_key']??null,['views','post_views_count'],true)));
+  }
+  if(($stable['metadata']??null)===[])unset($stable['metadata']);
+  $digest=hash('sha256',json_encode([$stable,$media],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
   $item=WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('legacy_id',$id)->first();
   $audit=$t->status==='preflight';$cursor=$audit?$t->audit_cursor:$t->import_cursor;
   if($id<=$cursor){abort_unless($item&&hash_equals($item->digest,$digest),409,'Source changed; create a new transfer.');return $this->status($t);}

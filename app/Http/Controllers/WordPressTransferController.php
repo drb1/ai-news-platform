@@ -9,9 +9,9 @@ use Illuminate\Support\Facades\{DB,Storage,Log};
 
 final class WordPressTransferController{
  private function page($t=null,?string $token=null){
-  $items=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('state','imported_ready')->whereNull('released_at')->orderBy('id')->limit(50)->get():collect();
+  $items=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->where('state','imported_ready')->whereNull('released_at')->orderBy('id')->paginate(50,['*'],'release_page')->withQueryString():collect();
   $recent=$t?WordPressTransferItem::where('wordpress_transfer_id',$t->id)->latest('id')->limit(10)->get():collect();
-  return response()->view('admin.wordpress-transfer',['transfers'=>WordPressTransfer::latest()->paginate(15),'transfer'=>$t,'token'=>$token,'items'=>$items,'recent'=>$recent])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+  return response()->view('admin.wordpress-transfer',['transfers'=>WordPressTransfer::latest()->paginate(15),'transfer'=>$t,'token'=>$token,'items'=>$items,'recent'=>$recent,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
  }
  public function index(Access $access){$access->requireOwner();return $this->page();}
  public function show(WordPressTransfer $transfer,Access $access){$access->requireOwner();return $this->page($transfer);}
