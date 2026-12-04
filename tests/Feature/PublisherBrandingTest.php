@@ -15,6 +15,7 @@ final class PublisherBrandingTest extends TestCase{
   $this->actingAs($admin,'platform');
   $base='http://localhost/platform-admin/organisations';
   $this->get($base)->assertOk()->assertSee('name="logo_upload"',false)->assertSee('name="primary_color"',false)->assertSee('name="secondary_color"',false);
+  $this->get($base.'/'.$existing->organisation_id)->assertOk()->assertSee('Edit website information')->assertSee('Website &amp; CMS branding',false)->assertSee('Save and publish branding');
   $payload=['name'=>'Blue News','slug'=>'blue-news','domain'=>'blue-news.example.test','plan_id'=>Plan::where('active',true)->firstOrFail()->id,'kind'=>'complimentary','primary_color'=>'#176B87','secondary_color'=>'#F4E4A2'];
   $this->post($base,array_replace($payload,['primary_color'=>'red;display:none']))->assertSessionHasErrors('primary_color');
   $this->assertDatabaseMissing('organisations',['slug'=>'blue-news']);
