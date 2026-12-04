@@ -130,7 +130,10 @@ final class WordPressExport{
   return $this->normalize($this->fromTables($tables),$prefix,0,$fallback);
  }
  public function readTablesResilient(array $tables,string $prefix,string $fallback='ne',bool $recoverUntitled=false):array{
-  $rows=$this->fromTables($tables);$result=['articles'=>[],'available'=>count($rows),'prefix'=>$prefix,'warnings'=>[],'quarantine'=>[]];
+  return $this->readRowsResilient($this->fromTables($tables),$fallback,$recoverUntitled,$prefix);
+ }
+ public function readRowsResilient(array $rows,string $fallback='ne',bool $recoverUntitled=false,?string $prefix=null):array{
+  $result=['articles'=>[],'available'=>count($rows),'prefix'=>$prefix,'warnings'=>[],'quarantine'=>[]];
   foreach($rows as $row){
    try{$one=$this->normalize([$row],$prefix,0,$fallback,true,$recoverUntitled);$result['articles'][]=$one['articles'][0];$result['warnings']=array_merge($result['warnings'],$one['warnings']);}
    catch(\RuntimeException $e){
