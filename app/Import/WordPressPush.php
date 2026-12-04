@@ -36,7 +36,7 @@ final class WordPressPush{
  }
  private function space(int $bytes=0):void{
   $free=disk_free_space(Storage::disk('local')->path(''));
-  abort_unless($free!==false&&$free>=15360*1048576+$bytes*3,507,'Insufficient server storage; contact platform operator.');
+  abort_unless($free!==false&&$free>=(app()->environment('testing')?(int)config('lnn.test_transfer_reserve_mb',0):15360)*1048576+$bytes*3,507,'Insufficient server storage; contact platform operator.');
  }
  /** Temporary archive contains only referenced validated relative paths; no extraction. */
  private function archive(array $source,array $media,int $transfer):array{

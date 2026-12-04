@@ -126,3 +126,16 @@ Route::prefix('newsroom/wordpress-import')->name('publisher.wordpress.')->middle
 });
 
 Route::get('/news-placeholder.webp',[\App\Http\Controllers\MigrationRecoveryController::class,'placeholderImage'])->name('article.placeholder');
+
+Route::prefix('newsroom/wordpress-import/transfer')->name('publisher.wordpress.')->middleware(['auth','editor'])->group(function(){
+ Route::get('/',[\App\Http\Controllers\WordPressTransferController::class,'index'])->name('transfer');
+ Route::get('/plugin',[\App\Http\Controllers\WordPressTransferController::class,'plugin'])->name('transferPlugin');
+ Route::post('/',[\App\Http\Controllers\WordPressTransferController::class,'create'])->middleware('throttle:5,1')->name('transferCreate');
+ Route::get('/{transfer}',[\App\Http\Controllers\WordPressTransferController::class,'show'])->whereNumber('transfer')->name('transferShow');
+ Route::get('/{transfer}/report',[\App\Http\Controllers\WordPressTransferController::class,'report'])->whereNumber('transfer')->name('transferReport');
+ Route::post('/{transfer}/rotate',[\App\Http\Controllers\WordPressTransferController::class,'rotate'])->whereNumber('transfer')->name('transferRotate');
+ Route::post('/{transfer}/approve',[\App\Http\Controllers\WordPressTransferController::class,'approve'])->whereNumber('transfer')->name('transferApprove');
+ Route::post('/{transfer}/revoke',[\App\Http\Controllers\WordPressTransferController::class,'revoke'])->whereNumber('transfer')->name('transferRevoke');
+ Route::post('/{transfer}/release',[\App\Http\Controllers\WordPressTransferController::class,'release'])->whereNumber('transfer')->middleware('throttle:10,1')->name('transferRelease');
+});
+Route::post('/migration/wordpress/receive',[\App\Http\Controllers\WordPressTransferController::class,'receive'])->middleware('throttle:240,1,wordpress-transfer:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('publisher.wordpress.receive');
