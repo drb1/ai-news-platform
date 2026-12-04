@@ -51,7 +51,7 @@ final class StorageInventory{
   if(!$lock->get())return 0;
   try{
    $due=[];$now=now()->timestamp;
-   foreach(Website::select('id')->lazyById(100) as $site){
+   foreach(Website::whereNull('remote_server_id')->select('id')->lazyById(100) as $site){
     $snapshot=$this->snapshot($site->id);$stamp=$snapshot?strtotime($snapshot['measured_at']):0;$requested=$this->pending($site->id);
     if($requested||$stamp<$now-1800)$due[]=['id'=>$site->id,'priority'=>$requested?0:1,'stamp'=>$stamp];
    }
