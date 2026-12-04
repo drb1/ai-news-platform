@@ -71,7 +71,7 @@
 @if($job->report['results'])
 <section class="card"><h2>Committed results</h2><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Outcome</th><th>Imported comments</th></tr></thead><tbody>
 @foreach(array_slice($job->report['results'],-100) as $result)
-<tr><td>{{ $result['id'] }}</td><td>{{ $result['status'] }}</td><td>{{ $result['comments'] }}</td></tr>
+<tr><td><a href="{{ route('admin.edit',$result['article_id']) }}">{{ $result['id'] }}</a></td><td>{{ $result['status'] }}</td><td>{{ $result['comments'] }}</td></tr>
 @endforeach
 </tbody></table></div></section>
 @endif
