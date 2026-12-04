@@ -41,11 +41,13 @@ final class WordPressImportController{
  }
  public function advance(Request $r,WordPressImport $migration,Access $access){
   $access->requireOwner();abort_unless((int)$migration->user_id===(int)$r->user()->id,403);
-  try{app(WordPressMigration::class)->advance($migration->id,$r->user()->id,5);}
+  try{$job=app(WordPressMigration::class)->advance($migration->id,$r->user()->id,5);}
   catch(\Throwable $e){
    $message=$e::class===\RuntimeException::class?$e->getMessage():'A record could not be committed. Previous batches are safe. Check logs and retry.';
+   if($r->expectsJson())return response()->json(['message'=>$message],422);
    return redirect()->route('publisher.wordpress.show',$migration)->withErrors(['import'=>$message]);
   }
+  if($r->expectsJson())return response()->json($job->only(['status','processed','total','imported','skipped']));
   return redirect()->route('publisher.wordpress.show',$migration)->with('notice','Import progress saved.');
  }
  public function cancel(Request $r,WordPressImport $migration,Access $access){
