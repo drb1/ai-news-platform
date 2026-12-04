@@ -30,6 +30,29 @@ final class ReleaseReadinessTest extends TestCase{
   $this->get($base)->assertRedirect($base.'/mfa');
   \Illuminate\Support\Facades\Http::assertSentCount(2);
  }
+ public function test_explicit_mfa_disable_overrides_production_default():void{
+  $original=$this->app->environment();
+  try{
+   $this->app->instance('env','production');
+   config(['lnn.platform_mfa_required'=>null]);$this->assertTrue(PlatformTotp::required());
+   config(['lnn.platform_mfa_required'=>false]);$this->assertFalse(PlatformTotp::required());
+   config(['lnn.platform_mfa_required'=>true]);$this->assertTrue(PlatformTotp::required());
+  }finally{$this->app->instance('env',$original);}
+ }
+ public function test_disabled_mfa_skips_challenge_even_for_enrolled_administrator():void{
+  $this->seed();config(['lnn.platform_mfa_required'=>false,'reader.captcha_enabled'=>true,'reader.captcha_site_key'=>'test-site','reader.captcha_secret'=>'test-secret']);
+  \Illuminate\Support\Facades\Http::fake(['https://www.google.com/recaptcha/api/siteverify'=>\Illuminate\Support\Facades\Http::response(['success'=>true,'action'=>'form_submit','hostname'=>'localhost','score'=>0.9])]);
+  $u=User::create(['name'=>'Operator','email'=>'mfa-disabled@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
+  $secret=PlatformTotp::secret();$u->forceFill(['platform_totp_secret'=>$secret])->save();
+  $base='http://localhost/platform-admin';
+  $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456'])->assertSessionHasErrors('captcha');
+  $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456','_recaptcha'=>'test-token'])->assertRedirect($base);
+  $this->get($base)->assertOk();
+  $this->get($base.'/mfa')->assertRedirect($base);
+  $this->post($base.'/mfa')->assertRedirect($base);
+  $this->assertSame($secret,$u->fresh()->platform_totp_secret);
+  \Illuminate\Support\Facades\Http::assertSentCount(1);
+ }
  public function test_totp_matches_rfc_vector():void{
   $this->assertSame('287082',PlatformTotp::code('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',1));
  }
