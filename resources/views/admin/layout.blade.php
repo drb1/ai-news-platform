@@ -27,9 +27,10 @@
 <script src="/js/reader-theme.js?v=2"></script>
 <link rel="stylesheet" href="/css/auth-contrast.css?v=1">
 @endif
+<link rel="stylesheet" href="/css/publisher-branding.css?v=1">
 <style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
 </head>
-<body class="admin-body" style="--red:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--deep:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--navy:{{ \App\Themes\Design::color($brandSettings['header'],'#142539') }};--admin-accent-ink:{{ \App\Themes\Design::ink($brandSettings['accent']) }}">
+<body class="admin-body" style="--red:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--deep:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--navy:{{ \App\Themes\Design::color($brandSettings['header'],'#142539') }};--admin-accent-ink:{{ \App\Themes\Design::ink($brandSettings['accent']) }};--accent-ink:{{ \App\Themes\Design::ink($brandSettings['accent']) }};--header-ink:{{ \App\Themes\Design::ink($brandSettings['header']) }}">
     @php
         $site = app(\App\Tenancy\CurrentSite::class)->get();
         $access = app(\App\Editorial\Access::class);

@@ -3,7 +3,7 @@ namespace App\Http\Controllers;
 use App\Models\{Organisation,Website,Licence,Plan,PlanPrice,PlatformAudit,Category};
 use App\Tenancy\{CurrentSite,PlatformDomains};
 use App\Models\User;
-use App\Editorial\OwnerAccounts;
+use App\Editorial\{OwnerAccounts,PublisherBranding};
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{DB,Auth};
@@ -36,16 +36,18 @@ class PlatformController {
  }
  public function createOrganisation(Request $r){
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
-  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules()]);
-  $org=DB::transaction(function()use($d){
+  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
+  $brand=app(PublisherBranding::class);$site=null;$written=null;
+  try{$org=DB::transaction(function()use($d,$r,$brand,&$site,&$written){
    $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
    $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>'disabled']);
    $site=$this->newSite($org,$d['name'],$d['domain']);
+   $brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
    if(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null]);
    return $org;
-  });
+  });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
   return redirect()->route('platform.organisation',$org)->with('notice','Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI billing is disabled.');
  }
  public function organisation(Organisation $organisation){
@@ -78,13 +80,35 @@ class PlatformController {
  }
  public function addSite(Request $r,Organisation $organisation){
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),Str::slug((string)$r->input('name')))]);
-  $d=$r->validate(['name'=>'required|string|max:255','domain'=>$this->domainRules()]);
-  DB::transaction(function()use($organisation,$d){
+  $d=$r->validate(['name'=>'required|string|max:255','domain'=>$this->domainRules(),...PublisherBranding::rules()]);
+  $brand=app(PublisherBranding::class);$site=null;$written=null;
+  try{DB::transaction(function()use($organisation,$d,$r,$brand,&$site,&$written){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$lic=$org->licence()->with('plan')->lockForUpdate()->firstOrFail();
    if(!$lic->isActive()||$org->websites()->count()>=$lic->plan->website_limit)throw ValidationException::withMessages(['domain'=>'Licence inactive or website limit reached.']);
-   $site=$this->newSite($org,$d['name'],$d['domain']);$this->audit('website.created',$site,['organisation_id'=>$org->id,'domain'=>$site->domain]);
-  });
+   $site=$this->newSite($org,$d['name'],$d['domain']);$brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);$this->audit('website.created',$site,['organisation_id'=>$org->id,'domain'=>$site->domain]);
+  });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
   return back()->with('notice','Website created inactive. Verify the domain before activation.');
+ }
+ public function updateBranding(Request $r,Organisation $organisation,int $website){
+  $site=$organisation->websites()->findOrFail($website);
+  $data=$r->validate(PublisherBranding::rules()+['branding_revision'=>'required|integer|min:0']);
+  $brand=app(PublisherBranding::class);$written=null;
+  try{DB::transaction(function()use($site,$data,$r,$brand,&$written){
+   Website::lockForUpdate()->findOrFail($site->id);
+   $revision=app(CurrentSite::class)->run($site,fn()=>\App\Models\WebsiteDesign::first()?->revision??0);
+   abort_if($revision!==(int)$data['branding_revision'],409,'Branding changed; reload before saving.');
+   $brand->apply($site,$data,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
+   $this->audit('website.branding_updated',$site,['primary_color'=>$data['primary_color']??null,'secondary_color'=>$data['secondary_color']??null,'logo_replaced'=>$r->hasFile('logo_upload'),'logo_removed'=>$r->boolean('remove_logo')]);
+  });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
+  return back()->with('notice','Branding published to the website and newsroom.');
+ }
+ public function brandingLogo(Organisation $organisation,int $website){
+  $site=$organisation->websites()->findOrFail($website);
+  return app(CurrentSite::class)->run($site,function(){
+   $design=app(\App\Themes\Design::class);$asset=$design->logo(array_replace($design->defaults(),$design->record()?->published??[]));
+   abort_unless($asset,404);
+   return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+  });
  }
  public function verifySite(Organisation $organisation,int $website){$site=$organisation->websites()->findOrFail($website);$verified=app(\App\Editorial\DomainVerification::class)->verify($site);$this->audit('website.dns_verification',$site,['verified'=>$verified]);return back()->with('notice',$verified?'DNS ownership verified. Configure TLS before activation.':'TXT record not found or not propagated yet.');}
  public function siteStatus(Request $r,Organisation $organisation,int $website){
