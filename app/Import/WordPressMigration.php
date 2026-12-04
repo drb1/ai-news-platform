@@ -10,6 +10,10 @@ use Illuminate\Support\Str;
 final class WordPressMigration{
  public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner):WordPressImport{
   if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
+  $report=$this->inspect($source,$zip);
+  return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip]);
+ }
+ public function inspect(array $source,?string $zip):array{
   $rows=$source['articles'];$site=app(CurrentSite::class)->get();
   $report=['available'=>$source['available'],'prefix'=>$source['prefix'],'warnings'=>$source['warnings'],'new'=>0,'existing'=>0,'conflicts'=>0,'missing_media'=>0,'comments'=>0,'preview'=>[],'results'=>[]];
   $archive=$this->openZip($zip);
@@ -33,7 +37,7 @@ final class WordPressMigration{
     if(count($report['preview'])<100)$report['preview'][]=['id'=>$id,'title'=>$row['title'],'category'=>$row['category_name'],'language'=>$row['source_language'],'date'=>$row['published_at'],'status'=>$state,'missing'=>$missing,'comments'=>count($row['comments'])];
    }
   }finally{$archive?->close();}
-  return WordPressImport::create(['user_id'=>$owner,'total'=>count($rows),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$rows,'report'=>$report,'media_zip'=>$zip]);
+  return $report;
  }
  private function openZip(?string $path):?\ZipArchive{
   if(!$path)return null;
