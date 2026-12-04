@@ -3,6 +3,27 @@
 @section('title',$editingShort?'Edit short':($article->exists?'Edit article':'New article'))
 @section('content')
 <div class="section-heading"><div><a class="small-link" href="{{ route($editingShort?'publisher.shorts':'admin.index') }}">{{ $editingShort?'← All shorts':'← All articles' }}</a><h1>{{ $editingShort?'Edit short':($article->exists?'Edit article':'New article') }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ route($article->sourceLanguage()==='en'?'article.en':'article',$article->slug) }}">{{ $editingShort?'View live short':'View live article' }} ↗</a>@endif</div>
+@if($article->exists&&$article->legacy_id&&($article->legacy_data['source']??null)==='wordpress'&&$canPublish)
+<section class="card"><details><summary>WordPress source details · #{{ $article->legacy_id }}</summary>
+<p class="muted">Read-only migration metadata. Review category mapping, original URLs and image references before publication.</p>
+<dl><dt>Original headline</dt><dd>{{ $article->legacy_data['original_title']??$article->title }}</dd><dt>Original slug</dt><dd>{{ $article->legacy_data['original_slug']??'—' }}</dd><dt>Original identifier / URL</dt><dd style="overflow-wrap:anywhere">{{ $article->legacy_data['permalink']?:($article->legacy_data['guid']??'—') }}</dd><dt>Original modified date</dt><dd>{{ $article->legacy_data['modified_at']??'—' }}</dd><dt>Featured image reference</dt><dd>{{ $article->legacy_data['image_path']??'—' }}</dd></dl>
+<h3>Original categories and tags</h3><ul>
+@foreach($article->legacy_data['taxonomy']??[] as $term)
+<li>{{ $term['name'] }} · {{ $term['taxonomy'] }} · source ID {{ $term['id'] }} @if($term['parent']) · parent {{ $term['parent'] }} @endif</li>
+@endforeach
+</ul>
+<h3>Inline image references</h3><ul>
+@foreach($article->legacy_data['inline_images']??[] as $image)
+<li>{{ $image['path'] }} @if($image['alt']) · {{ $image['alt'] }} @endif</li>
+@endforeach
+</ul>
+<h3>Source metadata</h3><dl>
+@foreach($article->legacy_data['metadata']??[] as $key=>$value)
+<dt>{{ $key }}</dt><dd style="overflow-wrap:anywhere">{{ $value }}</dd>
+@endforeach
+</dl>
+</details></section>
+@endif
 <div class="editor-grid"><section class="card"><h2>{{ $editingShort?'Short details':'Article details' }}</h2><form id="news-article-form" data-draft-key="{{ app(\App\Tenancy\CurrentSite::class)->id().':'.auth()->id().':'.($article->id??'new') }}" data-draft-revision="{{ $article->revision??0 }}" data-server-draft="{{ route('admin.autosave') }}" data-article-id="{{ $article->id??'' }}" data-upload-url="{{ route('admin.editorUpload') }}" data-cleared-draft="{{ session('cleared_draft','') }}" method="post" enctype="multipart/form-data" action="{{ $article->exists?route('admin.update',$article):route('admin.store') }}" class="form-grid">@csrf @if($article->exists) @method('PUT') <input type="hidden" name="revision" value="{{ $article->revision }}">@endif
 <label>Original article language<select name="source_language"><option value="ne" @selected(old('source_language',$article->sourceLanguage())==='ne')>Nepali</option><option value="en" @selected(old('source_language',$article->sourceLanguage())==='en')>English</option></select></label><label>Headline<input id="headline" name="title" maxlength="250" value="{{ old('title',$article->title) }}" required></label><div class="editor-field"><div id="draft-recovery" class="notice" hidden><span id="draft-recovery-status"></span> <button type="button" id="restore-draft">Restore draft</button> <button type="button" id="discard-draft">Discard</button></div><small id="draft-save-status" class="muted" role="status"></small>
  <div class="structured-editor-heading"><label for="visual-body">News content</label><span id="editor-engine" role="status">Loading Tiptap…</span></div>

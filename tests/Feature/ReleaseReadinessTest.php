@@ -25,7 +25,7 @@ final class ReleaseReadinessTest extends TestCase{
   $this->assertSame($secret,$u->fresh()->platform_totp_secret);
   $this->assertNotSame($secret,$u->fresh()->getRawOriginal('platform_totp_secret'));
   $this->post($base.'/logout')->assertRedirect();
-  $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456'])->assertRedirect($base.'/mfa');
+  $this->post($base.'/login',['email'=>$u->email,'password'=>'test-password-123456','_recaptcha'=>'second-test-token'])->assertRedirect($base.'/mfa');
   $this->post($base.'/mfa',['password'=>'test-password-123456','code'=>$code])->assertSessionHasErrors('code');
   $this->get($base)->assertRedirect($base.'/mfa');
   \Illuminate\Support\Facades\Http::assertSentCount(2);
