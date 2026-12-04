@@ -130,6 +130,7 @@ final class WordPressExport{
   return $this->normalize($this->fromTables($tables),$prefix,0,$fallback);
  }
  public static function metaKeys():array{return self::META;}
+ public function readRows(array $rows,string $fallback='ne'):array{return $this->normalize($rows,null,0,$fallback);}
  private function normalize(array $rows,?string $prefix,int $limit,string $fallback):array{
   $rows=array_values(array_filter($rows,fn($p)=>($p['post_type']??'post')==='post'&&($p['post_status']??'publish')==='publish'&&empty($p['post_password'])));
   usort($rows,fn($a,$b)=>strcmp((string)($b['post_date_gmt']??''),(string)($a['post_date_gmt']??''))?:((int)($b['ID']??0)<=>(int)($a['ID']??0)));

@@ -8,24 +8,27 @@ use Illuminate\Support\Facades\{DB,Storage,Log};
 use Illuminate\Support\Str;
 
 final class WordPressMigration{
- public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner):WordPressImport{
+ public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false):WordPressImport{
   if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
-  $report=$this->inspect($source,$zip);
-  return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip]);
+  $report=$this->inspect($source,$zip,$compare);
+  return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip,'bulk_key'=>$bulkKey]);
  }
- public function inspect(array $source,?string $zip):array{
+ public function inspect(array $source,?string $zip,bool $compare=false):array{
   $rows=$source['articles'];$site=app(CurrentSite::class)->get();
-  $report=['available'=>$source['available'],'prefix'=>$source['prefix'],'warnings'=>$source['warnings'],'new'=>0,'existing'=>0,'conflicts'=>0,'missing_media'=>0,'comments'=>0,'preview'=>[],'results'=>[]];
+  $report=['available'=>$source['available'],'compare'=>$compare,'prefix'=>$source['prefix'],'warnings'=>$source['warnings'],'new'=>0,'existing'=>0,'review'=>0,'conflicts'=>0,'missing_media'=>0,'comments'=>0,'preview'=>[],'results'=>[]];
   $archive=$this->openZip($zip);
   try{
    $slugs=[];
    foreach($rows as $row){
     $id=$row['legacy_id'];$slug=$row['slug'];
     $existing=Article::where('legacy_id',$id)->first();
-    $same=$existing&&$existing->slug===$slug&&($existing->legacy_data['source']??null)==='wordpress';
+    $same=$existing&&$existing->slug===$slug&&($existing->legacy_data['source']??null)===($row['legacy_data']['source']??'wordpress');
     $conflict=($existing&&!$same)||(!$existing&&Article::where('slug',$slug)->exists())||isset($slugs[$slug]);
     $slugs[$slug]=true;
-    $state=$same?'Existing':($conflict?'Conflict':'New');$report[$same?'existing':($conflict?'conflicts':'new')]++;
+    $review=$compare&&$same&&(($existing->legacy_data['source_fingerprint']??null)!==MigrationFingerprint::of($row));
+    $state=$review?'Review':($same?'Existing':($conflict?'Conflict':'New'));
+    $report[$review?'review':($same?'existing':($conflict?'conflicts':'new'))]++;
+    if($review)$report['warnings'][]='Post '.$id.': source changed or baseline unavailable; target retained for editorial review.';
     $missing=0;
     if(!$same&&!$conflict){
      $missing+=(int)($row['unresolved_inline']??0);
@@ -84,7 +87,7 @@ final class WordPressMigration{
      $site=app(CurrentSite::class)->get();Website::lockForUpdate()->findOrFail($site->id);
      $existing=Article::where('legacy_id',$row['legacy_id'])->first();
      if($existing){
-      if($existing->slug!==$row['slug']||($existing->legacy_data['source']??null)!=='wordpress')throw new \RuntimeException('Article ID collision.');
+      if($existing->slug!==$row['slug']||($existing->legacy_data['source']??null)!==($row['legacy_data']['source']??'wordpress'))throw new \RuntimeException('Article ID collision.');
       $outcome='skipped';$count=0;
      }else{
       if(Article::where('slug',$row['slug'])->exists())throw new \RuntimeException('Article slug collision.');
@@ -93,7 +96,10 @@ final class WordPressMigration{
       finally{$zip?->close();}
       $outcome='imported';
      }
-     $report=$job->report;$report['results'][]=['id'=>$row['legacy_id'],'article_id'=>$existing?->id??$article->id,'status'=>$outcome,'comments'=>$count];
+     $report=$job->report;
+     $resultStatus=$outcome;
+     if($existing&&($report['compare']??false)&&(($existing->legacy_data['source_fingerprint']??null)!==MigrationFingerprint::of($row)))$resultStatus='review';
+     $report['results'][]=['id'=>$row['legacy_id'],'article_id'=>$existing?->id??$article->id,'status'=>$resultStatus,'comments'=>$count];
      $job->processed++;$job->{$outcome}++;$job->report=$report;$job->status=$job->processed===$job->total?'completed':'running';
      if($job->status==='completed')$job->payload=null;
      $job->save();return $job->status==='completed';
@@ -121,7 +127,8 @@ final class WordPressMigration{
    $inline[]=['asset_id'=>$asset->id,'after'=>$after++,'alt_text'=>$image['alt']];
   }
   $a=Article::create(['legacy_id'=>$row['legacy_id'],'slug'=>$row['slug'],'title'=>$row['title'],'body'=>$row['body'],'body_format'=>'html','source_language'=>$row['source_language'],'category_id'=>$cat->id,'user_id'=>$owner,'author_name'=>$row['author_name']?:null,'status'=>$publish?'published':'draft','published_at'=>$row['published_at'],'image_path'=>$path,'image_credit'=>$row['image_credit']?:null,'seo_description'=>$row['seo_description']?:null,'youtube_id'=>$row['youtube_id'],'inline_media'=>$inline,'revision'=>1]);
-  $a->forceFill(['legacy_data'=>$row['legacy_data'],'views'=>$row['views']])->save();
+  $legacy=$row['legacy_data'];$legacy['source_fingerprint']=MigrationFingerprint::of($row);
+  $a->forceFill(['legacy_data'=>$legacy,'views'=>$row['views']])->save();
   app(Workflow::class)->record($a,null,$owner,'wordpress_import');
   $count=$this->comments($a,$row['comments']);
   return [$a,$count];
