@@ -44,6 +44,7 @@ class PlatformController {
     $remote=\App\Models\RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);
     if(!$remote->enabled||$remote->website()->exists())throw ValidationException::withMessages(['remote_server_id'=>'Choose an enabled, unassigned server.']);
     if(!empty($d['owner_email']))throw ValidationException::withMessages(['owner_email'=>'Create the owner on the remote installation after initialization.']);
+    if($r->hasFile('logo_upload'))throw ValidationException::withMessages(['logo_upload'=>'Upload the logo on the remote installation after initialization.']);
    }
    $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
