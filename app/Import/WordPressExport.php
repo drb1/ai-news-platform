@@ -124,6 +124,13 @@ final class WordPressExport{
     $rows=[];while(($row=fgetcsv($h,0,',','"',''))!==false){if($row===[null])continue;if(count($row)!==count($header))throw new \RuntimeException('CSV column count mismatch.');$rows[]=array_combine($header,$row);}
    }finally{fclose($h);}
   }else throw new \RuntimeException('Supported formats: JSON, CSV and phpMyAdmin SQL.');
+  return $this->normalize($rows,$prefix,$limit,$fallback);
+ }
+ public function readTables(array $tables,string $prefix,string $fallback='ne'):array{
+  return $this->normalize($this->fromTables($tables),$prefix,0,$fallback);
+ }
+ public static function metaKeys():array{return self::META;}
+ private function normalize(array $rows,?string $prefix,int $limit,string $fallback):array{
   $rows=array_values(array_filter($rows,fn($p)=>($p['post_type']??'post')==='post'&&($p['post_status']??'publish')==='publish'&&empty($p['post_password'])));
   usort($rows,fn($a,$b)=>strcmp((string)($b['post_date_gmt']??''),(string)($a['post_date_gmt']??''))?:((int)($b['ID']??0)<=>(int)($a['ID']??0)));
   if(!$rows)throw new \RuntimeException('No public published posts found in export.');
