@@ -46,7 +46,8 @@ final class RemoteOperations{
     $info=@getimagesize($temp);
     if(!$info||$info[0]>4096||$info[1]>4096||!in_array($info['mime'],['image/png','image/jpeg','image/webp'],true))throw new \RuntimeException('Invalid remote logo.');
    }
-   DB::transaction(function()use($site,$config,$temp,&$written){
+   $ownerToNotify=null;
+   DB::transaction(function()use($site,$config,$temp,&$written,&$ownerToNotify){
     $s=Website::lockForUpdate()->findOrFail($site->id);
     $actor=$s->members()->wherePivot('role','owner')->first()??User::where('role','platform_admin')->first();
     if(!empty($config['owner_email'])){
@@ -55,14 +56,17 @@ final class RemoteOperations{
       if(User::whereRaw('LOWER(email) = ?',[$email])->exists())throw new \RuntimeException('Owner email already exists locally; resolve it first.');
       $lic=$s->organisation->licence()->with('plan')->firstOrFail();
       if($s->members()->count()>=$lic->plan->editor_limit)throw new \RuntimeException('Owner seat unavailable.');
-      $actor=app(OwnerAccounts::class)->create($s,['owner_name'=>$config['owner_name'],'owner_email'=>$email,'password_setup'=>'email']);
+      $actor=app(OwnerAccounts::class)->create($s,['owner_name'=>$config['owner_name'],'owner_email'=>$email,'password_setup'=>'email']);$ownerToNotify=$actor;
      }elseif(strcasecmp($member->email,$email)!==0)throw new \RuntimeException('Existing owner differs; use local owner management.');
     }
     $changes=array_intersect_key($config,array_flip(['primary_color','secondary_color','remove_logo']));
     if($temp&&!$actor)throw new \RuntimeException('Create a local owner or administrator before applying a logo.');
     if($changes||$temp)app(PublisherBranding::class)->apply($s,$changes,$temp?new UploadedFile($temp,'publisher-logo',null,null,true):null,$actor?->id??0,$written);
    });
-   Storage::disk('local')->put(self::APPLIED,(string)$revision);
+   // DB committed; a failed marker write must not delete the referenced logo.
+   $written=null;
+   if(!Storage::disk('local')->put(self::APPLIED,(string)$revision))throw new \RuntimeException('Revision marker write failed.');
+   if($ownerToNotify)app(OwnerAccounts::class)->sendSetup($site->fresh(),$ownerToNotify);
   }catch(\Throwable $e){app(PublisherBranding::class)->cleanup($site,$written);throw $e;}
   finally{if($temp&&is_file($temp))unlink($temp);}
  }

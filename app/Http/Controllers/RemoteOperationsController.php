@@ -32,6 +32,11 @@ final class RemoteOperationsController{
    $s=RemoteServer::lockForUpdate()->findOrFail($server->id);$site=$s->website()->firstOrFail();
    $brand=app(PublisherBranding::class);$brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
    $config=array_filter(array_intersect_key($d,array_flip(['primary_color','secondary_color','remove_logo','owner_name','owner_email'])),fn($v)=>$v!==null&&$v!=='');
+   // Keep unapplied prior settings when a new revision changes only one field.
+   $pending=$s->operation_revision>(int)($s->operation_report['applied_revision']??0)?($s->desired_config??[]):[];
+   $config=array_replace($pending,$config);
+   if($written)unset($config['remove_logo']);
+   if(!empty($config['remove_logo']))unset($config['logo_sha256']);
    if($written)$config['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
    $s->update(['desired_config'=>$config,'operation_revision'=>$s->operation_revision+1]);$this->audit('remote_server.configuration_queued',$s,['revision'=>$s->operation_revision,'fields'=>array_keys($config)]);
   });}catch(\Throwable $e){app(PublisherBranding::class)->cleanup($site,$written);throw $e;}

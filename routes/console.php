@@ -230,3 +230,10 @@ Artisan::command('platform:remote-report {--image=} {--status=} {--backup-sha=}'
  if($sha){if(!preg_match('/^[a-f0-9]{64}$/D',$sha))return 1;$d+=['backup_sha256'=>$sha,'backup_verified_at'=>now()->toIso8601String()];}
  if(!$d)return 1;app(\App\Hosting\RemoteOperations::class)->saveReport($d);return 0;
 });
+
+Artisan::command('platform:remote-update-preflight',function(){
+ if(!config('remote.mode')||Website::count()!==1||Website::where('domain',config('remote.domain'))->whereNull('remote_server_id')->count()!==1){$this->error('Dedicated installation required.');return 1;}
+ if(DB::table('wordpress_transfers')->whereIn('status',['preflight','importing'])->exists()||DB::table('wordpress_imports')->whereIn('status',['ready','running'])->exists()){$this->error('Pause and resolve active imports before updating.');return 1;}
+ if($this->call('news:assert-no-bulk')!==0)return 1;
+ $this->info('Dedicated deployment preflight passed.');return 0;
+});
