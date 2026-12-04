@@ -16,10 +16,14 @@ final class NewsImage{
   $disk=Storage::disk('local');
   $design=app(Design::class);
   $asset=$design->logo($design->current());
-  $logo=$asset&&$disk->exists($asset->path)?$disk->path($asset->path):$this->textMark($design->current()['name']);
-  abort_unless($disk->exists($source),404);
+  abort_unless(MediaObjects::exists($source),404);
+  return MediaObjects::withFile($source,function($full)use($asset,$design,$source,$disk){
+   if($asset&&MediaObjects::exists($asset->path))return MediaObjects::withFile($asset->path,fn($logo)=>$this->branded($source,$full,$logo,$disk));
+   return $this->branded($source,$full,$this->textMark($design->current()['name']),$disk);
+  });
+ }
+ private function branded(string $source,string $full,string $logo,$disk):string{
   abort_unless($logo&&is_file($logo),503,'A publisher logo is required for public news images.');
-  $full=$disk->path($source);
   $sourceHash=hash_file('sha256',$full);$logoHash=hash_file('sha256',$logo);
   abort_unless($sourceHash&&$logoHash,503,'Image processing unavailable.');
   $site=app(CurrentSite::class)->id();

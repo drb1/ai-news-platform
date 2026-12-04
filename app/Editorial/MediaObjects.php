@@ -1,0 +1,57 @@
+<?php
+namespace App\Editorial;
+
+use App\Tenancy\CurrentSite;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+
+/** Stable path namespace distinguishes private remote originals from legacy local files. */
+final class MediaObjects{
+ public static function remote(string $path):bool{return preg_match('~^sites/[0-9]+/objects/[a-z0-9-]+/[A-Za-z0-9_.-]+$~D',$path)===1;}
+ private static function disk(string $path){
+  if(self::remote($path)){
+   if(!str_starts_with($path,'sites/'.app(CurrentSite::class)->id().'/objects/'))throw new \LogicException('Cross-website media path.');
+   return Storage::disk('news_objects');
+  }
+  return Storage::disk('local');
+ }
+ public static function exists(string $path):bool{return self::disk($path)->exists($path);}
+ public static function delete(string|array $paths):void{foreach((array)$paths as $path)self::disk($path)->delete($path);}
+ public static function newPath(string $folder,string $filename):string{
+  $root='sites/'.app(CurrentSite::class)->id().'/';
+  if(config('filesystems.news_media')==='s3')$root.='objects/';
+  return $root.$folder.'/'.$filename;
+ }
+ public static function put(string $path,mixed $bytes):void{if(!self::disk($path)->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');}
+ public static function upload(UploadedFile $file,string $folder):string{
+  $ext=match($file->getMimeType()){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp',default=>throw new \RuntimeException('Unsupported image.')};
+  $path=self::newPath($folder,Str::uuid().'.'.$ext);$stream=fopen($file->getRealPath(),'rb');
+  if(!$stream)throw new \RuntimeException('Cannot read uploaded image.');
+  try{self::put($path,$stream);}finally{fclose($stream);}
+  return $path;
+ }
+ // Keep private originals private. Only materialize a bounded temporary copy for GD.
+ public static function withFile(string $path,callable $callback):mixed{
+  $disk=self::disk($path);
+  if(!self::remote($path))return $callback($disk->path($path));
+  abort_unless($disk->exists($path),404);
+  $size=$disk->size($path);abort_unless($size>0&&$size<=10*1024*1024,503,'Unsupported image size.');
+  $temp=tempnam(sys_get_temp_dir(),'news-object-');if($temp===false)throw new \RuntimeException('Cannot create temporary image.');
+  try{
+   $in=$disk->readStream($path);$out=fopen($temp,'wb');
+   try{if(!is_resource($in)||!is_resource($out)||stream_copy_to_stream($in,$out,10*1024*1024+1)!==$size)throw new \RuntimeException('Incomplete object read.');}
+   finally{if(is_resource($in))fclose($in);if(is_resource($out))fclose($out);}
+   return $callback($temp);
+  }finally{unlink($temp);}
+ }
+ public static function response(string $path,array $headers=[],bool $download=false){
+  abort_unless(self::exists($path),404);
+  $disk=self::disk($path);
+  if($download)return $disk->download($path,null,$headers);
+  if(!self::remote($path))return response()->file($disk->path($path),$headers);
+  // Do not use public bucket URLs or signed original URLs in article pages.
+  $headers['Content-Type']=$headers['Content-Type']??match(strtolower(pathinfo($path,PATHINFO_EXTENSION))){'jpg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp',default=>'application/octet-stream'};
+  return $disk->response($path,null,$headers);
+ }
+}

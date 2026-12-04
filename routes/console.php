@@ -125,18 +125,40 @@ Artisan::command('platform:release-check',function(){
  return $errors?1:0;
 })->purpose('Check release-critical configuration without exposing secrets');
 
-Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish}',function(){
+Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=}',function(){
  try{
   foreach(['domain','owner','source-id','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
-  $dsn=getenv('WP_MIGRATION_DSN');$user=getenv('WP_MIGRATION_USER');$password=getenv('WP_MIGRATION_PASSWORD');
-  if(!$dsn||!str_starts_with($dsn,'mysql:')||!$user||$password===false)throw new \RuntimeException('Configure WP_MIGRATION_DSN, WP_MIGRATION_USER and WP_MIGRATION_PASSWORD for a read-only isolated source.');
-  $db=new \PDO($dsn,$user,$password,[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_EMULATE_PREPARES=>false]);
-  $db->exec('SET SESSION TRANSACTION READ ONLY');
+  $prefix=$this->option('prefix');
+  if($this->option('source')==='wordpress'){
+   $dsn=getenv('WP_MIGRATION_DSN');$user=getenv('WP_MIGRATION_USER');$password=getenv('WP_MIGRATION_PASSWORD');
+   if(!$dsn||!str_starts_with($dsn,'mysql:')||!$user||$password===false)throw new \RuntimeException('Configure WP_MIGRATION_DSN, WP_MIGRATION_USER and WP_MIGRATION_PASSWORD for a read-only isolated source.');
+   $db=new \PDO($dsn,$user,$password,[\PDO::ATTR_ERRMODE=>\PDO::ERRMODE_EXCEPTION,\PDO::ATTR_EMULATE_PREPARES=>false]);
+   $db->exec('SET SESSION TRANSACTION READ ONLY');
+   $source=new \App\Import\WordPressBulkSource($db,$prefix);
+  }elseif($this->option('source')==='portable'){
+   $prefix='portable';
+   $source=new \App\Import\PortableCmsSource((string)$this->option('file'),$this->option('source-id'));
+  }else throw new \RuntimeException('Supported source adapters: wordpress and portable.');
   $site=Website::where('domain',strtolower($this->option('domain')))->firstOrFail();
   $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
-  $source=new \App\Import\WordPressBulkSource($db,$this->option('prefix'));
-  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$this->option('prefix'),$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line));
+  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'));
   return 0;
  }catch(\PDOException $e){$this->error('Database connection or query failed. Check access, schema and server logs.');return 1;}
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
-})->purpose('Dry-run or resume a large WordPress migration from an isolated read-only MySQL snapshot and local uploads');
+})->setAliases(['news:cms-bulk'])->purpose('Dry-run, resume or reconcile a large CMS archive with local uploads');
+
+Artisan::command('news:objects-backup {--destination=}',function(){
+ try{$count=app(\App\Console\NewsObjectBackup::class)->backup((string)$this->option('destination'));$this->info('Copied '.$count.' remote originals.');return 0;}
+ catch(\Throwable $e){$this->error('Object backup failed; no complete backup may be claimed.');return 1;}
+})->purpose('Copy private object originals into an empty operator backup directory');
+Artisan::command('news:objects-restore {--directory=} {--execute}',function(){
+ try{$count=app(\App\Console\NewsObjectBackup::class)->restore((string)$this->option('directory'),(bool)$this->option('execute'));$this->info(($this->option('execute')?'Restored ':'Would restore ').$count.' missing originals.');return 0;}
+ catch(\Throwable $e){$this->error('Object restore stopped; verify the destination bucket and existing files.');return 1;}
+})->purpose('Dry-run or restore private remote originals without overwriting different objects');
+Artisan::command('news:assert-no-bulk',function(){
+ foreach(Website::lazyById(100) as $site){
+  $busy=app(CurrentSite::class)->run($site,fn()=>collect(\App\Import\BulkMigrationMonitor::all())->contains(fn($run)=>in_array($run['status'],['running','retrying'],true)));
+  if($busy){$this->error('Pause the active bulk migration before backing up.');return 1;}
+ }
+ return 0;
+})->purpose('Check that no recorded server-side bulk migration is writing');

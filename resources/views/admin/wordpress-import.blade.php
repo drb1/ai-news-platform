@@ -4,6 +4,16 @@
 <h1>WordPress migration</h1>
 <p class="muted">Import public published WordPress posts and their related editorial data. The source database is never modified. Preview first, then commit in small resumable batches.</p>
 @if(!$job)
+<section class="card" data-bulk-dashboard data-status-url="{{ route('publisher.wordpress.bulkStatus',[],false) }}">
+<h2>Bulk archive migration</h2>
+<p class="muted">Monitor server-side migrations here. The secure operator command runs independently of this page. Refreshes automatically while the page is open.</p>
+<p data-bulk-message role="status">Loading migration status…</p>
+<div style="overflow:auto"><table data-bulk-table hidden>
+<thead><tr><th>Source / pass</th><th>Status</th><th>Progress</th><th>Imported</th><th>Skipped</th><th>Review</th><th>Retries</th><th>Report</th></tr></thead>
+<tbody data-bulk-rows></tbody>
+</table></div>
+<details><summary>Server-side migration instructions</summary><p>Restore the old database to an isolated MySQL/MariaDB snapshot, mount the old uploads privately, and run <code>php artisan news:wordpress-bulk --help</code> in the application container. Use <code>--incremental</code> for a new snapshot after a completed pass. Portable NDJSON is also supported via <code>news:cms-bulk --source=portable</code>. The web interface never requests database credentials.</p></details>
+</section>
 <section class="card">
 <h2>Prepare an import</h2>
 <form method="post" action="{{ route('publisher.wordpress.preview',[],false) }}" enctype="multipart/form-data">
@@ -24,7 +34,7 @@
 </section>
 <section class="card"><h2>Import history</h2>
 @forelse($jobs as $item)
-<p><a href="{{ route('publisher.wordpress.show',$item) }}">Import #{{ $item->id }}</a> · {{ ucfirst($item->status) }} · {{ $item->processed }} / {{ $item->total }} processed · {{ $item->created_at }}</p>
+<p><a href="{{ route('publisher.wordpress.show',$item) }}">Import #{{ $item->id }}</a> · {{ ucfirst($item->status) }} · {{ $item->processed }} / {{ $item->total }} processed · {{ $item->created_at }} · <a href="{{ route('publisher.wordpress.report',$item,false) }}">CSV report</a></p>
 @empty
 <p>No imports yet.</p>
 @endforelse
@@ -35,6 +45,7 @@
 <section class="card"><h2>Import #{{ $job->id }} · {{ ucfirst($job->status) }}</h2>
 <p data-import-status>{{ $job->processed }} / {{ $job->total }} articles processed. {{ $job->imported }} imported · {{ $job->skipped }} skipped.</p>
 <progress data-import-progress max="{{ $job->total }}" value="{{ $job->processed }}" style="width:100%"></progress>
+<p><a href="{{ route('publisher.wordpress.report',$job,false) }}">Download CSV report</a></p>
 <p>Mode: {{ $job->publish?'Published staging pilot':'Drafts' }} · Available in export: {{ $job->report['available'] }}</p>
 <p>New: {{ $job->report['new'] }} · Existing: {{ $job->report['existing'] }} · Conflicts: {{ $job->report['conflicts'] }} · Missing media: {{ $job->report['missing_media'] }} · Comments: {{ $job->report['comments'] }}</p>
 @if($job->report['prefix'])
@@ -77,4 +88,5 @@
 @endif
 @endif
 <script src="/js/wordpress-import.js?v=1" defer></script>
+<script src="/js/bulk-migration.js?v=1" defer></script>
 @endsection

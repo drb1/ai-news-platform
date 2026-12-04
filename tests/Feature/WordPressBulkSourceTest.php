@@ -1,6 +1,6 @@
 <?php
 namespace Tests\Feature;
-use App\Import\{WordPressBulkSource,WordPressExport};
+use App\Import\{WordPressBulkSource,WordPressExport,PortableCmsSource,BulkMigrationMonitor,MigrationRetry};
 use Tests\TestCase;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -53,5 +53,41 @@ INSERT INTO wp_comments VALUES (1,10,'Reader','2025-11-22 10:00:00','Approved','
    $this->assertSame(2,WordPressImport::where('status','completed')->count());
    Storage::disk('local')->assertExists(Article::where('legacy_id',10)->sole()->image_path);
   });
+ }
+
+ public function test_portable_incremental_pass_reports_changes_and_preserves_local_edits():void{
+  $this->seed();$site=Website::firstOrFail();
+  $owner=User::create(['name'=>'Migration owner','email'=>'portable-owner@example.test','password'=>'test-password-123456']);
+  $editor=User::create(['name'=>'Editor','email'=>'portable-editor@example.test','password'=>'test-password-123456']);
+  $site->members()->attach($owner->id,['role'=>'owner']);$site->members()->attach($editor->id,['role'=>'editor']);
+  Storage::fake('local');$disk=Storage::disk('local');$disk->makeDirectory('fixture');$file=$disk->path('fixture/articles.ndjson');
+  $one=['id'=>301,'title'=>'First article','slug'=>'portable-first','body_html'=>'<p>Original article.</p>','published_at'=>'2025-11-20 10:00:00','language'=>'en'];
+  $two=['id'=>302,'title'=>'Second article','slug'=>'portable-second','body_html'=>'<p>New article.</p>','published_at'=>'2025-11-21 10:00:00','language'=>'en'];
+  file_put_contents($file,json_encode($one)."\n");
+  $run=function(bool $incremental)use($site,$owner,$disk,$file){app(WordPressBulkImport::class)->run($site,$owner,new PortableCmsSource($file,'portable-test'),'portable','portable-test',$disk->path('fixture'),1,0,'en',true,false,fn($line)=>null,$incremental);};
+  $run(false);
+  app(CurrentSite::class)->run($site,fn()=>Article::where('legacy_id',301)->sole()->update(['title'=>'Local edit']));
+  $one['body_html']='<p>Updated source article.</p>';
+  file_put_contents($file,json_encode($one)."\n".json_encode($two)."\n");
+  $run(true);
+  $key=BulkMigrationMonitor::key('portable-test','portable');
+  app(CurrentSite::class)->run($site,function()use($key){
+   $this->assertSame('Local edit',Article::where('legacy_id',301)->sole()->title);
+   $this->assertSame('portable:portable-test',Article::where('legacy_id',302)->sole()->legacy_data['source']);
+   $state=BulkMigrationMonitor::read($key);
+   $this->assertSame('completed',$state['status']);$this->assertSame(2,$state['round']);$this->assertSame(2,$state['processed']);$this->assertSame(1,$state['imported']);$this->assertSame(1,$state['review']);
+  });
+  $base='http://'.$site->domain.'/newsroom/wordpress-import';
+  $this->actingAs($owner)->get($base.'/bulk/status')->assertOk()->assertJsonPath('runs.0.review',1)->assertJsonPath('runs.0.status','completed');
+  $response=$this->get($base.'/bulk/'.$key.'/report')->assertOk()->assertDownload('bulk-migration-'.substr($key,0,12).'.csv');
+  $this->assertStringContainsString('review',$response->streamedContent());
+  $this->actingAs($editor)->get($base.'/bulk/status')->assertForbidden();
+  $this->get($base.'/bulk/'.$key.'/report')->assertForbidden();
+ }
+ public function test_transient_retry_is_bounded_and_validation_is_not_retried():void{
+  $calls=0;$retries=0;
+  $result=MigrationRetry::run(function()use(&$calls){if(++$calls<3){$e=new \PDOException('serialization failure');$e->errorInfo=['40001',0,'test'];throw $e;}return 'ok';},function()use(&$retries){$retries++;});
+  $this->assertSame('ok',$result);$this->assertSame(3,$calls);$this->assertSame(2,$retries);
+  $this->assertFalse(MigrationRetry::transient(new \RuntimeException('Missing media')));
  }
 }

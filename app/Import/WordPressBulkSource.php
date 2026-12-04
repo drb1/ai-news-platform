@@ -3,7 +3,7 @@ namespace App\Import;
 use PDO;
 
 /** Read editorial records only, in primary-key batches, from a separate source. */
-final class WordPressBulkSource{
+final class WordPressBulkSource implements CmsBulkSource{
  private const COLS=[
   'posts'=>'ID post_author post_date_gmt post_title post_content post_excerpt post_status post_password post_name post_modified_gmt guid post_type',
   'postmeta'=>'post_id meta_key meta_value','terms'=>'term_id name slug',
@@ -45,6 +45,9 @@ final class WordPressBulkSource{
   return array_values(array_filter(array_map(fn($r)=>WordPressSql::keep($table,$r),$rows),fn($r)=>$r!==null));
  }
  private function publicPosts():string{return "post_type='post' AND post_status='publish' AND post_password=''";}
+ public function identity():string{return 'wordpress';}
+ public function countThrough(int $through):int{return (int)$this->query('SELECT COUNT(*) AS n FROM '.$this->name('posts').' WHERE '.$this->publicPosts().' AND ID <= ?',[$through])[0]['n'];}
+ public function normalize(array $page,string $language):array{return app(WordPressExport::class)->readTables($page['tables'],$this->prefix,$language);}
  public function through():int{return (int)($this->query('SELECT MAX(ID) AS max_id FROM '.$this->name('posts').' WHERE '.$this->publicPosts())[0]['max_id']??0);}
  public function batch(int $after,int $through,int $limit):array{
   if($limit<1||$limit>50)throw new \RuntimeException('Batch size must be between 1 and 50.');

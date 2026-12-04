@@ -45,4 +45,27 @@ final class ProtectedNewsImageTest extends TestCase{
    $this->assertLessThan(8,$corner);$this->assertGreaterThan(45,$center);$this->assertLessThan(80,$center);
   }finally{unlink($dir.'/base.png');unlink($dir.'/logo.png');rmdir($dir);}
  }
+
+ public function test_remote_originals_remain_private_and_public_derivatives_are_watermarked():void{
+  if(!extension_loaded('gd')||!function_exists('imagewebp'))$this->markTestSkipped('GD with WebP required.');
+  $this->seed();$site=Website::firstOrFail();Storage::fake('local');Storage::fake('news_objects');config(['filesystems.news_media'=>'s3','filesystems.disks.news_objects.bucket'=>'test-private']);
+  $owner=User::create(['name'=>'Editor','email'=>'object-owner@example.test','password'=>'password-123456']);$site->members()->attach($owner->id,['role'=>'owner']);
+  $image=imagecreatetruecolor(400,300);imagefill($image,0,0,imagecolorallocate($image,10,30,80));ob_start();imagepng($image);$original=ob_get_clean();unset($image);
+  [$article,$path]=app(CurrentSite::class)->run($site,function()use($owner,$original){
+   $path=\App\Editorial\MediaObjects::newPath('articles','remote.png');\App\Editorial\MediaObjects::put($path,$original);
+   $a=Article::create(['title'=>'Remote photograph','body'=>'Test story','slug'=>'remote-photograph','status'=>'published','published_at'=>now()->subMinute(),'category_id'=>Category::firstOrFail()->id,'user_id'=>$owner->id,'image_path'=>$path]);
+   return [$a,$path];
+  });
+  Storage::disk('news_objects')->assertExists($path);Storage::disk('local')->assertMissing($path);
+  $root='http://'.$site->domain.'/news/'.$article->slug;
+  $hero=$this->get($root.'/image')->assertOk()->assertHeader('Content-Type','image/webp')->baseResponse->getFile()->getPathname();
+  $this->assertNotSame($original,file_get_contents($hero));$this->assertSame($original,Storage::disk('news_objects')->get($path));
+  $this->get('http://'.$site->domain.'/storage/'.$path)->assertNotFound();
+  $disk=Storage::disk('local');$disk->makeDirectory('object-backup');
+  $count=app(\App\Console\NewsObjectBackup::class)->backup($disk->path('object-backup'));
+  $this->assertSame(1,$count);$this->assertSame($original,file_get_contents($disk->path('object-backup/'.$path)));
+  Storage::disk('news_objects')->delete($path);
+  $this->assertSame(1,app(\App\Console\NewsObjectBackup::class)->restore($disk->path('object-backup'),false));Storage::disk('news_objects')->assertMissing($path);
+  $this->assertSame(1,app(\App\Console\NewsObjectBackup::class)->restore($disk->path('object-backup'),true));Storage::disk('news_objects')->assertExists($path);
+ }
 }

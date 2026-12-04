@@ -56,4 +56,58 @@ final class WordPressImportController{
   $migration->refresh();if($migration->status==='cancelled'&&$migration->media_zip){Storage::disk('local')->delete($migration->media_zip);$migration->update(['media_zip'=>null]);}
   return redirect()->route('publisher.wordpress.show',$migration)->with('notice','Remaining import cancelled. Previously imported articles remain unchanged.');
  }
+
+ public function bulkStatus(Access $access){
+  $access->requireOwner();
+  $runs=\App\Import\BulkMigrationMonitor::all();
+  foreach($runs as &$run){
+   if(!empty($run['pending'])&&($job=WordPressImport::find($run['pending']))&&$job->bulk_key===$run['key']){
+    $run['processed']=($run['processed']??0)+$job->processed;
+    $run['imported']=($run['imported']??0)+$job->imported;
+    $run['skipped']=($run['skipped']??0)+$job->skipped;
+   }
+   $run['report_url']=route('publisher.wordpress.bulkReport',['key'=>$run['key']],false);
+  }
+  unset($run);
+  return response()->json(['runs'=>$runs])->header('Cache-Control','private, no-store');
+ }
+ public function bulkReport(string $key,Access $access){
+  $access->requireOwner();
+  $run=\App\Import\BulkMigrationMonitor::read($key,true);
+  abort_unless($run,404);
+  $site=app(CurrentSite::class)->get();
+  return response()->streamDownload(function()use($key,$run,$site){
+   app(CurrentSite::class)->run($site,function()use($key,$run){
+   $out=fopen('php://output','wb');
+   $this->csv($out,['Record','Import ID','Legacy ID','Headline','Category','Language','Publication UTC','State','Missing images','Comments','Target article ID','Details']);
+   $this->csv($out,['Summary','','','','','','',$run['status'],'','','','Source '.$run['source_id'].'; round '.($run['round']??1).'; processed '.($run['processed']??0).'/'.($run['total']??0).'; retries '.($run['retries']??0).'; '.($run['error']??'')]);
+   foreach(WordPressImport::where('bulk_key',$key)->lazyById(100) as $job)$this->reportRows($out,$job->id,$job->report);
+   if(isset($run['blocked_preview']))$this->reportRows($out,null,$run['blocked_preview']);
+   fclose($out);
+   });
+  },'bulk-migration-'.substr($key,0,12).'.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
+ }
+ public function report(WordPressImport $migration,Access $access){
+  $access->requireOwner();
+  return response()->streamDownload(function()use($migration){
+   $out=fopen('php://output','wb');
+   $this->csv($out,['Record','Import ID','Legacy ID','Headline','Category','Language','Publication UTC','State','Missing images','Comments','Target article ID','Details']);
+   $this->reportRows($out,$migration->id,$migration->report);fclose($out);
+  },'migration-'.$migration->id.'.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
+ }
+ private function csv($out,array $row):void{
+  // Prevent spreadsheet formulas in untrusted WordPress headlines, category names and warnings.
+  $safe=array_map(fn($v)=>is_string($v)&&preg_match('/^[\s]*[=+\-@\t\r\n]/u',$v)?"'".$v:$v,$row);
+  fputcsv($out,$safe,',','"','');
+ }
+ private function reportRows($out,?int $id,array $report):void{
+  $results=[];foreach($report['results']??[] as $r)$results[$r['id']]=$r;
+  foreach($report['preview']??[] as $p){
+   $r=$results[$p['id']]??null;
+   $this->csv($out,['Article',$id,$p['id'],$p['title'],$p['category'],$p['language'],$p['date'],$r['status']??$p['status'],$p['missing'],$r['comments']??$p['comments'],$r['article_id']??null,'']);
+   unset($results[$p['id']]);
+  }
+  foreach($results as $r)$this->csv($out,['Article',$id,$r['id'],'','','','',$r['status'],'',$r['comments'],$r['article_id'],'']);
+  foreach($report['warnings']??[] as $warning)$this->csv($out,['Warning',$id,'','','','','','','','','',$warning]);
+ }
 }

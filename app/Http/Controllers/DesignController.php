@@ -28,14 +28,14 @@ class DesignController {
   $d['logo_shape']=$d['logo_shape']??'original';$d['logo_trim']=(int)($d['logo_trim']??0);
   foreach(['footer','tagline'] as $k)$d[$k]=$d[$k]??'';
   $upload=$r->file('logo_upload');unset($d['logo_upload']);$path=null;
-  if($upload){$path=$upload->store('sites/'.$site.'/library','local');abort_unless($path,500,'Logo upload failed.');}
+  if($upload){$path=\App\Editorial\MediaObjects::upload($upload,'library');abort_unless($path,500,'Logo upload failed.');}
   try{DB::transaction(function()use($site,$revision,$d,$design,$path,$r){
    Website::lockForUpdate()->findOrFail($site);$row=WebsiteDesign::lockForUpdate()->first();
    abort_if(($row?->revision??0)!==$revision,409,'Design changed; reload before saving.');
    if($path){$asset=MediaAsset::create(['user_id'=>$r->user()->id,'name'=>'Website logo','path'=>$path,'alt_text'=>$d['name']]);$d['logo_id']=$asset->id;}
    if(!$row)WebsiteDesign::create(['draft'=>$d,'published'=>$design->defaults(),'revision'=>1]);
    else $row->update(['draft'=>$d,'revision'=>$revision+1]);
-  },3);}catch(\Throwable $e){if($path)Storage::disk('local')->delete($path);throw $e;}
+  },3);}catch(\Throwable $e){if($path)\App\Editorial\MediaObjects::delete($path);throw $e;}
   return back()->with('notice','Draft saved. Public settings are unchanged.');
  }
  public function publish(Request $r,Access $access){return $this->transition($r,$access,true);}
@@ -56,7 +56,7 @@ class DesignController {
  public function logo(Design $design){return $this->logoResponse($design->current(),$design,false);}
  public function draftLogo(Access $access,Design $design){$access->requireOwner();return $this->logoResponse($design->record()?->draft??$design->defaults(),$design,true);}
  private function logoResponse(array $d,Design $design,bool $preview){
-  $asset=$design->logo($d);abort_unless($asset&&Storage::disk('local')->exists($asset->path),404);
-  return response()->file(Storage::disk('local')->path($asset->path),['Cache-Control'=>$preview?'private, no-store':'private, no-cache','X-Content-Type-Options'=>'nosniff']);
+  $asset=$design->logo($d);abort_unless($asset,404);
+  return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>$preview?'private, no-store':'private, no-cache','X-Content-Type-Options'=>'nosniff']);
  }
 }
