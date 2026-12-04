@@ -132,6 +132,7 @@ Route::prefix('newsroom/wordpress-import/transfer')->name('publisher.wordpress.'
  Route::get('/plugin',[\App\Http\Controllers\WordPressTransferController::class,'plugin'])->name('transferPlugin');
  Route::post('/',[\App\Http\Controllers\WordPressTransferController::class,'create'])->middleware('throttle:wordpress-transfer-create')->name('transferCreate');
  Route::get('/{transfer}',[\App\Http\Controllers\WordPressTransferController::class,'show'])->whereNumber('transfer')->name('transferShow');
+ Route::get('/{transfer}/progress',[\App\Http\Controllers\WordPressTransferController::class,'progress'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-progress')->name('transferProgress');
  Route::get('/{transfer}/report',[\App\Http\Controllers\WordPressTransferController::class,'report'])->whereNumber('transfer')->name('transferReport');
  Route::post('/{transfer}/rotate',[\App\Http\Controllers\WordPressTransferController::class,'rotate'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-rotate')->name('transferRotate');
  Route::post('/{transfer}/approve',[\App\Http\Controllers\WordPressTransferController::class,'approve'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-approve')->name('transferApprove');
