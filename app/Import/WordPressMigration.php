@@ -51,6 +51,7 @@ final class WordPressMigration{
    $bytes=$archive->getFromIndex($index,10*1024*1024+1);if(!is_string($bytes)||strlen($bytes)!==$info['size'])return null;
    $data=@getimagesizefromstring($bytes);$ext=match($data[2]??null){IMAGETYPE_JPEG=>'jpg',IMAGETYPE_PNG=>'png',IMAGETYPE_WEBP=>'webp',default=>null};
    if(!$ext||$data[0]*$data[1]>30000000||$data[0]>12000||$data[1]>12000)return null;
+   $decoded=@imagecreatefromstring($bytes);if(!$decoded)return null;unset($decoded);
    return [$bytes,$ext];
   }
   return null;
