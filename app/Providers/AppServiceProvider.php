@@ -22,6 +22,17 @@ class AppServiceProvider extends ServiceProvider {
    if(isset($input['body']))$input['body']=mb_substr((string)$input['body'],0,1500);
    return redirect()->back()->withInput($input)->with('reader_rate_notice',$message)->withHeaders($headers);
   };
+  // Isolate migration actions from generic authenticated CMS counters and from other tenants.
+  $transferKey=static fn(Request $r):string=>app(CurrentSite::class)->id().':owner:'.$r->user()->id;
+  $transferResponse=static function(Request $r,array $headers){
+   $seconds=max(1,(int)($headers['Retry-After']??60));
+   $message='Too many migration requests. Please try again in '.$seconds.' seconds. Your transfer and progress are unchanged.';
+   if($r->expectsJson())return response()->json(['message'=>$message,'retry_after'=>$seconds],429,$headers);
+   return redirect()->route('publisher.wordpress.transfer')->with('notice',$message)->withHeaders($headers);
+  };
+  foreach(['create'=>10,'rotate'=>5,'approve'=>10,'revoke'=>10,'release'=>10] as $action=>$max){
+   RateLimiter::for('wordpress-transfer-'.$action,fn(Request $r)=>Limit::perMinute($max)->by($transferKey($r))->response($transferResponse));
+  }
   RateLimiter::for('reader-comments',fn(Request $r)=>Limit::perMinute(12)->by($key($r))->response($response));
   RateLimiter::for('reader-reactions',fn(Request $r)=>Limit::perMinute(60)->by($key($r))->response($response));
  }

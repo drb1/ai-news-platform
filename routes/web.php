@@ -74,8 +74,8 @@ Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
 });
 
 // Activity-only session refresh; no background polling and no changes to article data.
-Route::post('/newsroom/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware(['auth','editor','throttle:6,1'])->name('admin.activity');
-Route::post('/reader/session/activity',function(){abort_unless(auth('reader')->check(),401);return response()->noContent(204,['Cache-Control'=>'private, no-store']);})->middleware('throttle:6,1')->name('reader.activity');
+Route::post('/newsroom/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware(['auth','editor','throttle:6,1,newsroom-activity:'])->name('admin.activity');
+Route::post('/reader/session/activity',function(){abort_unless(auth('reader')->check(),401);return response()->noContent(204,['Cache-Control'=>'private, no-store']);})->middleware('throttle:6,1,reader-activity:')->name('reader.activity');
 
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){Route::get('/articles/{article}/revisions',[\App\Http\Controllers\RevisionController::class,'index'])->name('revisions');Route::post('/articles/{article}/revisions/{revision}/restore',[\App\Http\Controllers\RevisionController::class,'restore'])->name('restoreRevision');});
 
@@ -130,12 +130,12 @@ Route::get('/news-placeholder.webp',[\App\Http\Controllers\MigrationRecoveryCont
 Route::prefix('newsroom/wordpress-import/transfer')->name('publisher.wordpress.')->middleware(['auth','editor'])->group(function(){
  Route::get('/',[\App\Http\Controllers\WordPressTransferController::class,'index'])->name('transfer');
  Route::get('/plugin',[\App\Http\Controllers\WordPressTransferController::class,'plugin'])->name('transferPlugin');
- Route::post('/',[\App\Http\Controllers\WordPressTransferController::class,'create'])->middleware('throttle:5,1')->name('transferCreate');
+ Route::post('/',[\App\Http\Controllers\WordPressTransferController::class,'create'])->middleware('throttle:wordpress-transfer-create')->name('transferCreate');
  Route::get('/{transfer}',[\App\Http\Controllers\WordPressTransferController::class,'show'])->whereNumber('transfer')->name('transferShow');
  Route::get('/{transfer}/report',[\App\Http\Controllers\WordPressTransferController::class,'report'])->whereNumber('transfer')->name('transferReport');
- Route::post('/{transfer}/rotate',[\App\Http\Controllers\WordPressTransferController::class,'rotate'])->whereNumber('transfer')->name('transferRotate');
- Route::post('/{transfer}/approve',[\App\Http\Controllers\WordPressTransferController::class,'approve'])->whereNumber('transfer')->name('transferApprove');
- Route::post('/{transfer}/revoke',[\App\Http\Controllers\WordPressTransferController::class,'revoke'])->whereNumber('transfer')->name('transferRevoke');
- Route::post('/{transfer}/release',[\App\Http\Controllers\WordPressTransferController::class,'release'])->whereNumber('transfer')->middleware('throttle:10,1')->name('transferRelease');
+ Route::post('/{transfer}/rotate',[\App\Http\Controllers\WordPressTransferController::class,'rotate'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-rotate')->name('transferRotate');
+ Route::post('/{transfer}/approve',[\App\Http\Controllers\WordPressTransferController::class,'approve'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-approve')->name('transferApprove');
+ Route::post('/{transfer}/revoke',[\App\Http\Controllers\WordPressTransferController::class,'revoke'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-revoke')->name('transferRevoke');
+ Route::post('/{transfer}/release',[\App\Http\Controllers\WordPressTransferController::class,'release'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-release')->name('transferRelease');
 });
 Route::post('/migration/wordpress/receive',[\App\Http\Controllers\WordPressTransferController::class,'receive'])->middleware('throttle:240,1,wordpress-transfer:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('publisher.wordpress.receive');

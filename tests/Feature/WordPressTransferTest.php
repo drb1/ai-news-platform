@@ -78,4 +78,25 @@ final class WordPressTransferTest extends TestCase{
   $this->post($wizard,['language'=>'ne'])->assertOk()->assertSee('Copy this token now');
   $this->assertDatabaseCount('wordpress_transfers',2);
  }
+ public function test_transfer_creation_rate_limit_is_isolated_and_returns_actionable_feedback():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();
+  $wizard=$host.'/newsroom/wordpress-import/transfer';$existing=$wizard.'/'.$t->id;
+  $this->actingAs($owner);
+  // A generic authenticated CMS rate-limit bucket must not block token creation.
+  $key=sha1((string)$owner->id);
+  \Illuminate\Support\Facades\RateLimiter::clear($key);
+  for($i=0;$i<6;$i++)\Illuminate\Support\Facades\RateLimiter::hit($key,60);
+  try{
+   for($i=0;$i<10;$i++)$this->post($wizard,['language'=>'ne'])->assertRedirect($existing);
+   $this->post($wizard,['language'=>'ne'])->assertRedirect($wizard)->assertSessionHas('notice',fn($message)=>str_contains($message,'Your transfer and progress are unchanged.'))->assertHeader('Retry-After');
+   $this->postJson($wizard,['language'=>'ne'])->assertStatus(429)->assertJsonStructure(['message','retry_after']);
+   // Token rotation remains available even when repeated creation is throttled.
+   $this->post($existing.'/rotate')->assertOk()->assertSee('Copy this token now');
+   $this->assertDatabaseCount('wordpress_transfers',1);
+   $this->assertDatabaseHas('wordpress_transfers',['id'=>$t->id,'status'=>'created','audited'=>0,'processed'=>0]);
+   $this->travel(61)->seconds();
+   $this->post($wizard,['language'=>'ne'])->assertRedirect($existing);
+   $this->travelBack();
+  }finally{\Illuminate\Support\Facades\RateLimiter::clear($key);}
+ }
 }
