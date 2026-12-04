@@ -1,0 +1,57 @@
+<?php
+namespace Tests\Feature;
+use App\Models\{Article,User,Website,WordPressTransfer,WordPressTransferItem};
+use App\Tenancy\CurrentSite;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+final class WordPressTransferTest extends TestCase{
+ use RefreshDatabase;
+ private function fixtures():array{
+  $this->seed();Storage::fake('local');$site=Website::firstOrFail();
+  $owner=User::create(['name'=>'Transfer owner','email'=>'transfer-owner@example.test','password'=>'test-password-123456']);$site->members()->attach($owner->id,['role'=>'owner']);
+  $secret=str_repeat('a',64);
+  $t=app(CurrentSite::class)->run($site,fn()=>WordPressTransfer::create(['user_id'=>$owner->id,'session_version'=>(int)$owner->session_version,'token_hash'=>hash('sha256',$secret),'expires_at'=>now()->addDay(),'language'=>'en']));
+  return [$site,$owner,$t,$t->id.'.'.$secret,'http://'.$site->domain];
+ }
+ private function row(int $id,string $body='Original content'):array{
+  return ['op'=>'article','article'=>['ID'=>$id,'post_type'=>'post','post_status'=>'publish','post_password'=>'','post_title'=>'Original headline '.$id,'post_content'=>'<p>'.$body.'</p>','post_name'=>'wp-transfer-'.$id,'post_date_gmt'=>'2020-01-01 12:00:00','legacy_permalink'=>'https://old.example/archives/'.$id],'media'=>[]];
+ }
+ public function test_two_pass_transfer_is_idempotent_and_needs_editorial_release():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();$endpoint=$host.'/migration/wordpress/receive';$wizard=$host.'/newsroom/wordpress-import/transfer/'.$t->id;
+  $push=fn($d)=>$this->postJson($endpoint,$d,['Authorization'=>'Bearer '.$token]);
+  $this->postJson($endpoint,['op'=>'status'])->assertUnauthorized();
+  $push(['op'=>'begin','source_url'=>'https://old.example/','through'=>90002,'total'=>2])->assertOk()->assertJsonPath('status','preflight');
+  $row=$this->row(90001);$held=$this->row(90002,'Original text <img src="https://old.example/wp-content/uploads/2020/01/missing.jpg">');
+  $push($row)->assertOk()->assertJsonPath('audited',1);$push($row)->assertOk()->assertJsonPath('audited',1);
+  $push(['op'=>'finish'])->assertStatus(409);
+  $push($held)->assertOk()->assertJsonPath('held',1);$push(['op'=>'finish'])->assertOk()->assertJsonPath('status','awaiting_approval');
+  $this->assertDatabaseMissing('articles',['legacy_id'=>90001]);$push($row)->assertStatus(409);
+  $this->actingAs($owner)->post($wizard.'/approve',['confirm'=>1])->assertRedirect();
+  $push($this->row(90001,'Changed source'))->assertStatus(409);
+  $push($held)->assertStatus(409);
+  $push($row)->assertOk()->assertJsonPath('processed',1);$push($row)->assertOk()->assertJsonPath('processed',1);
+  $push($held)->assertOk()->assertJsonPath('processed',2);$push(['op'=>'finish'])->assertOk()->assertJsonPath('status','completed');
+  $items=app(CurrentSite::class)->run($site,fn()=>WordPressTransferItem::where('wordpress_transfer_id',$t->id)->orderBy('legacy_id')->get());
+  $this->assertSame('imported_ready',$items[0]->state);$this->assertSame('imported_held',$items[1]->state);
+  $this->assertDatabaseHas('articles',['legacy_id'=>90001,'status'=>'draft','import_translation'=>false]);
+  $this->get($wizard)->assertOk()->assertSee('Publish selected drafts');
+  $this->post($wizard.'/release',['items'=>[$items[0]->id,$items[1]->id],'confirm'=>1])->assertRedirect();
+  app(CurrentSite::class)->run($site,function(){
+   $a=Article::where('legacy_id',90001)->sole();$this->assertSame('published',$a->status);$this->assertSame('2020-01-01 12:00:00',$a->published_at->format('Y-m-d H:i:s'));$this->assertTrue($a->import_translation);
+   $h=Article::where('legacy_id',90002)->sole();$this->assertSame('draft',$h->status);$this->assertFalse($h->import_translation);
+  });
+ }
+ public function test_invalid_tenant_token_revocation_and_source_media_restrictions():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();$endpoint=$host.'/migration/wordpress/receive';$wizard=$host.'/newsroom/wordpress-import/transfer/'.$t->id;
+  $other=Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Other website','domain'=>'other-transfer.example.test','active'=>true]);
+  $this->postJson('http://'.$other->domain.'/migration/wordpress/receive',['op'=>'status'],['Authorization'=>'Bearer '.$token])->assertUnauthorized();
+  $push=fn($d)=>$this->postJson($endpoint,$d,['Authorization'=>'Bearer '.$token]);
+  $push(['op'=>'begin','source_url'=>'https://old.example/','through'=>90001,'total'=>1])->assertOk();
+  $row=$this->row(90001);$row['media']=[['path'=>'../../secret.jpg','data'=>base64_encode('not an image')]];
+  $push($row)->assertStatus(422);
+  $this->actingAs($owner)->get($host.'/newsroom/wordpress-import/transfer/plugin')->assertOk()->assertDownload('news-platform-migration.zip');
+  $this->post($wizard.'/revoke')->assertRedirect();$push(['op'=>'status'])->assertUnauthorized();
+  $this->assertDatabaseMissing('articles',['legacy_id'=>90001]);
+ }
+}
