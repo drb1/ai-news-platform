@@ -58,8 +58,7 @@ class NewsAi {
    if(!is_string($bytes)||strlen($bytes)>5*1024*1024)throw new RuntimeException('Invalid resized thumbnail.');
   }
   if($usage)$usage->update(['model'=>mb_substr($model,0,100),'input_tokens'=>$response['usage']['input_tokens']??null,'output_tokens'=>$response['usage']['output_tokens']??null]);
-  $path='sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/articles/ai-'.Str::uuid().'.jpg';
-  if(!Storage::disk('local')->put($path,$bytes))throw new RuntimeException('Could not store generated thumbnail.');
+  $path=\App\Editorial\MediaObjects::newPath('articles','ai-'.Str::uuid().'.jpg');\App\Editorial\MediaObjects::put($path,$bytes);
   return ['path'=>$path,'credit'=>'AI-generated illustration','model'=>$model,'format'=>$portrait?'short-9:14':'landscape'];
  }
  private function audio(Article $article,?string $key,?string $region,bool $en,?string $selectedVoice=null,?\App\Models\AiUsage $usage=null):array{
@@ -71,8 +70,7 @@ class NewsAi {
   if($usage)$usage->update(['input_chars'=>$chars,'model'=>$voice]);
   $res=Http::withHeaders(['Ocp-Apim-Subscription-Key'=>$key,'X-Microsoft-OutputFormat'=>'audio-24khz-96kbitrate-mono-mp3','User-Agent'=>'AI-News-Platform'])->withOptions(['allow_redirects'=>false])->connectTimeout(10)->timeout(110)->withBody($ssml,'application/ssml+xml')->post('https://'.$region.'.tts.speech.microsoft.com/cognitiveservices/v1')->throw();
   $bytes=$res->body();if(strlen($bytes)<100||strlen($bytes)>16*1024*1024)throw new RuntimeException('Invalid audio response.');
-  $path='sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/audio/'.$article->id.'/'.Str::uuid().'.mp3';
-  if(!Storage::disk('local')->put($path,$bytes))throw new RuntimeException('Audio storage failed.');
+  $path=\App\Editorial\MediaObjects::newPath('audio',Str::uuid().'.mp3');\App\Editorial\MediaObjects::put($path,$bytes);
   return ['path'=>$path,'voice'=>$voice,'language'=>$en?'en':'ne','narration_hash'=>\App\Editorial\Narration::hash($article,$en),'format'=>'audio-24khz-96kbitrate-mono-mp3'];
  }
 }

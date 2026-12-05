@@ -19,7 +19,7 @@ final class TenantRelocation{
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
   // Unknown site-owned tables must be explicitly added; never silently omit data.
-  foreach(Schema::getTables() as $t){$name=$t['name'];if(!in_array($name,array_merge(self::ORDER,['news_vectors']),true)&&Schema::hasColumn($name,'website_id'))throw new \RuntimeException('Unreviewed tenant table: '.$name);}
+  foreach(Schema::getTables() as $t){$name=$t['name'];if(!in_array($name,array_merge(self::ORDER,['news_vectors','publisher_storage_profiles']),true)&&Schema::hasColumn($name,'website_id'))throw new \RuntimeException('Unreviewed tenant table: '.$name);}
  }
  private function safe(string $root,string $relative):string{
   if(!preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$~D',$relative)||preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$relative))throw new \RuntimeException('Unsafe snapshot path.');
@@ -64,7 +64,7 @@ final class TenantRelocation{
  }
  private function clean(string $table,array $row,array $members,int $id):array{
   if($table==='users')return $this->userRow($row,$members,$id);
-  if($table==='websites'){$row['active']=false;$row['remote_server_id']=null;$row['integration_secrets']=null;$row['domain_verified_at']=null;$row['domain_token']=bin2hex(random_bytes(24));$row['auto_translation']=false;}
+  if($table==='websites'){$row['active']=false;$row['remote_server_id']=null;$row['integration_secrets']=null;$row['domain_verified_at']=null;$row['domain_token']=bin2hex(random_bytes(24));$row['auto_translation']=false;$p=json_decode($row['publisher_profile']??'{}',true)?:[];unset($p['media_storage_uuid'],$p['backup_storage_uuid'],$p['media_storage_mode']);$row['publisher_profile']=json_encode($p,JSON_THROW_ON_ERROR);}
   if($table==='licences')$row['ai_mode']='disabled';
   if($table==='reader_accounts')$row['remember_token']=null;
   if($table==='wordpress_transfers'){$row['token_hash']=hash('sha256',random_bytes(32));$row['expires_at']=now()->subDay()->toDateTimeString();if($row['status']!=='completed')$row['status']='revoked';}
@@ -110,10 +110,11 @@ final class TenantRelocation{
     $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,fopen($entry->getPathname(),'rb'),$entry->getSize());
    }
   }
-  if(config('filesystems.disks.news_objects.bucket')){
-   foreach(Storage::disk('news_objects')->getDriver()->listContents($prefix.'objects',true) as $entry){
+  {
+   foreach(app(PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $entry){
+    if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$entry->path()))continue;
     if(!$entry->isFile())continue;$path=$entry->path();if(!str_starts_with($path,$prefix)||!MediaObjects::remote($path))throw new \RuntimeException('Unexpected remote object path.');
-    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,Storage::disk('news_objects')->readStream($path),(int)$entry->fileSize());
+    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,$source['disk']->readStream($path),(int)$entry->fileSize());
    }
   }
   // Preserve consumed staging capacity without exporting unrelated article IDs.
@@ -148,6 +149,7 @@ final class TenantRelocation{
   }
   foreach($m['files'] as $path=>$expected){
    if(!str_starts_with($path,'sites/'.$id.'/')||$this->record($root,'media/'.$path)!==$expected)throw new \RuntimeException('Media scope or checksum mismatch.');
+   if(preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$path))throw new \RuntimeException('Dedicated bucket relocation requires an explicit destination mapping; do not reuse source credentials.');
    if(MediaObjects::remote($path)&&!config('filesystems.disks.news_objects.bucket'))throw new \RuntimeException('Configure a dedicated destination object bucket first.');
   }
   $budget=$m['staging_budget']??null;if($budget!==null&&(!is_array($budget)||count($budget)>80||count(array_unique($budget))!==count($budget)||count(array_filter($budget,'is_int'))!==count($budget)))throw new \RuntimeException('Invalid staging budget.');

@@ -32,12 +32,13 @@ final class StorageInventory{
    }
   }catch(\Throwable $e){$local['complete']=false;Log::warning('Local storage inventory incomplete',['website_id'=>$id,'exception'=>get_class($e)]);}
   // Even if new uploads use local storage, existing remote originals may still exist.
-  if(config('filesystems.disks.news_objects.bucket')||config('filesystems.news_media')==='s3'){
+  if(config('filesystems.disks.news_objects.bucket')||config('filesystems.news_media')==='s3'||\App\Models\PublisherStorageProfile::where('website_id',$id)->where('purpose','media')->exists()){
    $remote['status']='complete';
    try{
-    foreach(Storage::disk('news_objects')->getDriver()->listContents('sites/'.$id.'/objects',true) as $entry){
+    foreach(app(\App\Hosting\PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $entry){
      if(microtime(true)>$deadline||$remote['files']>=$maxFiles){$remote['status']='partial';break;}
      if(!$entry instanceof FileAttributes)continue;
+     if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$entry->path()))continue;
      if(!str_starts_with($entry->path(),'sites/'.$id.'/objects/')||$entry->fileSize()===null){$remote['status']='partial';continue;}
      $remote['bytes']+=$entry->fileSize();$remote['files']++;
     }
@@ -51,7 +52,7 @@ final class StorageInventory{
   if(!$lock->get())return 0;
   try{
    $due=[];$now=now()->timestamp;
-   foreach(Website::whereNull('remote_server_id')->select('id')->lazyById(100) as $site){
+   foreach(Website::whereNull('remote_server_id')->select('id','publisher_profile')->lazyById(100) as $site){
     $snapshot=$this->snapshot($site->id);$stamp=$snapshot?strtotime($snapshot['measured_at']):0;$requested=$this->pending($site->id);
     if($requested||$stamp<$now-1800)$due[]=['id'=>$site->id,'priority'=>$requested?0:1,'stamp'=>$stamp];
    }

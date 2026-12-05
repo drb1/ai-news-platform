@@ -1,0 +1,15 @@
+@extends('platform.layout')
+@section('title','Publisher storage')
+@section('content')
+<h1>{{ $site->name }} — storage destinations</h1>
+<p><a href="{{ route('platform.organisation',$site->organisation_id) }}">Back to publisher</a></p>
+<p class="muted">Separate live media and encrypted backup destinations. Existing media stays in its original location. Credentials are encrypted and never redisplayed. Remote publishers configure this page on their own installation.</p>
+@foreach(['media'=>'Live media','backup'=>'Encrypted tenant backups'] as $purpose=>$label)
+<section class="panel"><h2>{{ $label }}</h2>
+<p>Current destination: {{ $site->publisher_profile[$purpose.'_storage_uuid']??($purpose==='media'?($site->publisher_profile['media_storage_mode']??'default'):'local operator archive') }}</p>
+<form method="post" action="{{ route('platform.publisherStorage.select',$site->id) }}">@csrf<input type="hidden" name="purpose" value="{{ $purpose }}"><label>Destination<select name="selection"><option value="default">Deployment default / operator archive</option><option value="local">Local storage / archive</option>@foreach($profiles->where('purpose',$purpose) as $p)<option value="{{ $p->uuid }}" @selected(($site->publisher_profile[$purpose.'_storage_uuid']??null)===$p->uuid)>{{ $p->provider }} · {{ $p->bucket }} · {{ $p->region }}</option>@endforeach</select></label><button>Choose destination</button></form>
+<h3>Add and verify dedicated bucket</h3>
+<form method="post" action="{{ route('platform.publisherStorage.save',$site->id) }}" autocomplete="off">@csrf<input type="hidden" name="purpose" value="{{ $purpose }}"><label>Provider<select name="provider"><option value="spaces">DigitalOcean Spaces</option><option value="s3">Amazon S3</option><option value="r2">Cloudflare R2</option></select></label><label>Bucket<input name="bucket" required></label><label>Region<input name="region" required placeholder="lon1 / eu-west-2 / auto"></label><label>R2 account ID (R2 only)<input name="account"></label><label>Access key<input type="password" name="access_key" required autocomplete="new-password"></label><label>Secret key<input type="password" name="secret_key" required autocomplete="new-password"></label><button>Test and save</button></form>
+</section>
+@endforeach
+@endsection

@@ -8,16 +8,17 @@ use Illuminate\Support\Str;
 
 /** Stable path namespace distinguishes private remote originals from legacy local files. */
 final class MediaObjects{
- public static function remote(string $path):bool{return preg_match('~^sites/[0-9]+/objects/[a-z0-9-]+/[A-Za-z0-9_.-]+$~D',$path)===1;}
+ public static function remote(string $path):bool{return preg_match('~^sites/[0-9]+/objects/(?:b-[a-f0-9-]{36}/)?[a-z0-9-]+/[A-Za-z0-9_.-]+$~D',$path)===1;}
  public static function owned(string $path):bool{
   $prefix='sites/'.app(CurrentSite::class)->id().'/';
   return str_starts_with($path,$prefix)&&preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+$~D',$path)===1&&!preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$path);
  }
- private static function disk(string $path){
+ public static function disk(string $path){
   abort_unless(self::owned($path),404);
   if(str_starts_with($path,'sites/'.app(CurrentSite::class)->id().'/objects/'))abort_unless(self::remote($path),404);
   if(self::remote($path)){
    if(!str_starts_with($path,'sites/'.app(CurrentSite::class)->id().'/objects/'))throw new \LogicException('Cross-website media path.');
+   if(preg_match('~^sites/[0-9]+/objects/b-([a-f0-9-]{36})/~D',$path,$m)){ $service=app(\App\Hosting\PublisherStorage::class);return $service->disk($service->profile(app(CurrentSite::class)->get(),'media',$m[1])); }
    return Storage::disk('news_objects');
   }
   return Storage::disk('local');
@@ -26,7 +27,9 @@ final class MediaObjects{
  public static function delete(string|array $paths):void{foreach((array)$paths as $path)self::disk($path)->delete($path);}
  public static function newPath(string $folder,string $filename):string{
   $root='sites/'.app(CurrentSite::class)->id().'/';
-  if(config('filesystems.news_media')==='s3')$root.='objects/';
+  $site=app(CurrentSite::class)->get();$mode=$site->publisher_profile['media_storage_mode']??'default';
+  if($mode==='own'){$profile=app(\App\Hosting\PublisherStorage::class)->active($site,'media');if(!$profile)throw new \RuntimeException('Publisher storage profile is missing.');$root.='objects/b-'.$profile->uuid.'/';}
+  elseif($mode==='default'&&config('filesystems.news_media')==='s3')$root.='objects/';
   return $root.$folder.'/'.$filename;
  }
  public static function put(string $path,mixed $bytes):void{if(!self::disk($path)->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');}

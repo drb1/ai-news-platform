@@ -21,6 +21,9 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-servers',[\App\Http\Controllers\RemoteServerController::class,'create'])->middleware('throttle:10,1,remote-register:')->name('remote.create');
   Route::post('/remote-servers/{server}/rotate',[\App\Http\Controllers\RemoteServerController::class,'rotate'])->middleware('throttle:5,1,remote-rotate:')->name('remote.rotate');
   Route::post('/remote-servers/{server}/status',[\App\Http\Controllers\RemoteServerController::class,'status'])->middleware('throttle:10,1,remote-status:')->name('remote.status');
+  Route::get('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'show'])->whereNumber('website')->name('publisherStorage.show');
+  Route::post('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'save'])->whereNumber('website')->middleware('throttle:5,1,publisher-storage-save:')->name('publisherStorage.save');
+  Route::post('/publisher-storage/{website}/select',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'select'])->whereNumber('website')->name('publisherStorage.select');
   Route::get('/server-storage',[\App\Http\Controllers\PlatformStorageController::class,'index'])->name('server.index');
   Route::get('/server-storage/status',[\App\Http\Controllers\PlatformStorageController::class,'status'])->middleware('throttle:30,1,platform-server-status:')->name('server.status');
   Route::post('/server-storage/{website}/inventory',[\App\Http\Controllers\PlatformStorageController::class,'inventory'])->whereNumber('website')->middleware('throttle:10,1,platform-storage-scan:')->name('server.inventory');
