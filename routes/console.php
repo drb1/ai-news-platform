@@ -297,3 +297,10 @@ Artisan::command('platform:tenant-return {--domain=} {--directory=} {--manifest-
   $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
  }catch(\Throwable $e){$this->error('Return migration stopped: '.($e::class===RuntimeException::class?$e->getMessage():'Inspect private operator logs and reconcile before retrying.'));return 1;}
 })->purpose('Dry-run or import a verified remote snapshot into an empty central publisher placeholder');
+
+Artisan::command('hosting:issue-vps-statements {--limit=100}',function(){
+ $count=app(\App\Hosting\VpsBilling::class)->issueDue((int)$this->option('limit'));$this->info('Issued '.$count.' dedicated VPS statements.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('hosting:issue-vps-statements')->dailyAt('02:25')->timezone('UTC')->when(fn()=>!config('remote.mode'))->withoutOverlapping();
+Artisan::command('hosting:health-scan',function(){app(\App\Hosting\HostingHealth::class)->scan();$this->info('Hosting health alerts refreshed.');return 0;});
+\Illuminate\Support\Facades\Schedule::command('hosting:health-scan')->everyFiveMinutes()->when(fn()=>!config('remote.mode'))->withoutOverlapping();
