@@ -138,6 +138,120 @@ final class TenantRelocation{
   }
   return $row;
  }
+ /**
+  * Offline return into an inactive, editorially empty central placeholder.
+  * Existing catalogue, licence, billing, integration secrets and other tenants remain untouched.
+  */
+ public function returnToCentral(string $domain,string $directory,string $sha,bool $execute):array{
+  $preview=$this->restore($domain,$directory,$sha,false,true,true);
+  $root=realpath($directory);$raw=file_get_contents($this->safe($root,'manifest.json'));
+  if(!hash_equals($sha,hash('sha256',$raw)))throw new \RuntimeException('Snapshot changed.');
+  $m=json_decode($raw,true,512,JSON_THROW_ON_ERROR);
+  $sourceId=(int)$m['website_id'];$targetId=(int)$preview['target_website_id'];
+  $tables=array_merge(['users'],self::TENANT);
+  // Bound memory and maintenance duration; large archives require rehearsal and an explicit limit review.
+  if($preview['rows']>250000||$preview['files']>100000)throw new \RuntimeException('Snapshot exceeds reviewed return limits.');
+  if($m['tables']['editor_recoveries']['count']!==0)throw new \RuntimeException('Save or discard all recovery drafts on the source before exporting.');
+  $written=[];$committed=false;
+  try{
+   $result=DB::transaction(function()use($domain,$root,$sha,$m,$tables,$sourceId,$targetId,$execute,$preview,&$written){
+    // All application writers and schedulers must also be stopped by the operator.
+    if(DB::getDriverName()==='pgsql')foreach(array_merge(['organisations','licences','remote_servers','websites','staging_translation_budget'],$tables) as $table)DB::statement('LOCK TABLE "'.$table.'" IN ACCESS EXCLUSIVE MODE');
+    $site=Website::lockForUpdate()->findOrFail($targetId);
+    if($site->active||!$site->remote_server_id||$site->domain!==$domain||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Destination changed.');
+    foreach(self::TENANT as $table){
+     $q=DB::table($table)->where('website_id',$targetId);
+     if($table==='categories'){
+      $seed=$q->get();if($seed->count()>1||($seed->count()===1&&($seed[0]->slug!=='news'||$seed[0]->name_ne!=='समाचार'||$seed[0]->name_en!=='News')))throw new \RuntimeException('Destination contains non-default categories.');
+     }elseif($q->exists())throw new \RuntimeException('Destination has existing '.$table.'; no data will be replaced.');
+    }
+    // The snapshot is a trusted operator transfer, but no source credential or central role is imported.
+    $maps=[];$sourceSite=null;
+    foreach($m['tables'] as $table=>$expected){
+     if($this->record($root,'rows/'.$table.'.jsonl')!==['bytes'=>$expected['bytes'],'sha256'=>$expected['sha256']])throw new \RuntimeException('Snapshot rows changed.');
+    }
+    foreach($this->read($this->safe($root,'rows/websites.jsonl')) as $row){if($sourceSite!==null)throw new \RuntimeException('Multiple source websites.');$sourceSite=$row;}
+    if(!$sourceSite||$sourceSite['domain']!==$domain)throw new \RuntimeException('Missing source website.');
+    // Allocate new IDs for every imported record, not just colliding records.
+    foreach($tables as $table){
+     if(!Schema::hasColumn($table,'id'))continue;
+     $next=(int)DB::table($table)->max('id');
+     foreach($this->read($this->safe($root,'rows/'.$table.'.jsonl')) as $row){
+      $old=(int)$row['id'];if($old<1||isset($maps[$table][$old]))throw new \RuntimeException('Invalid or duplicate source ID.');
+      $maps[$table][$old]=++$next;
+     }
+    }
+    $pathMap=[];$bytes=0;$prefix='sites/'.$targetId.'/returned-'.substr($sha,0,24).'/';
+    foreach($m['files'] as $path=>$expected){
+     if(!str_starts_with($path,'sites/'.$sourceId.'/')||$this->record($root,'media/'.$path)!==$expected)throw new \RuntimeException('Snapshot media changed.');
+     $suffix=substr($path,strlen('sites/'.$sourceId.'/'));$pathMap[$path]=$prefix.$suffix;$bytes+=(int)$expected['bytes'];
+    }
+    $disk=Storage::disk('local');$free=disk_free_space($disk->path(''));
+    if($free===false||$free-$bytes<(app()->environment('testing')?0:15*1024*1024*1024))throw new \RuntimeException('Insufficient destination disk reserve.');
+    $profile=json_decode($sourceSite['publisher_profile']??'{}',true,512,JSON_THROW_ON_ERROR)??[];
+    $centralProfile=$site->publisher_profile??[];
+    foreach(['media_storage_uuid','backup_storage_uuid','media_storage_mode','storage_warning_gib','storage_hard_gib'] as $key)unset($profile[$key]);
+    foreach(['storage_warning_gib','storage_hard_gib','media_storage_uuid','backup_storage_uuid','media_storage_mode'] as $key)if(array_key_exists($key,$centralProfile))$profile[$key]=$centralProfile[$key];
+    if(isset($profile['storage_hard_gib'])&&$bytes>$profile['storage_hard_gib']*1073741824)throw new \RuntimeException('Snapshot exceeds destination storage quota.');
+    $remap=new TenantReturnMapping($maps,$pathMap,$sourceId,$targetId);
+    // Resolve every row and reference even in dry-run. Refuse collisions in global account identities.
+    $emails=[];$parents=[];
+    if($execute)DB::table('categories')->where('website_id',$targetId)->where('slug','news')->delete();
+    foreach($tables as $table){
+     foreach($this->read($this->safe($root,'rows/'.$table.'.jsonl')) as $row){
+      $row=$remap->row($table,$row);
+      if($table==='users'){
+       $email=strtolower($row['email']);
+       if(str_ends_with($email,'@invalid.example'))$row['email']=$email='returned-'.$targetId.'-'.$row['id'].'@invalid.example';
+       if(isset($emails[$email])||DB::table('users')->whereRaw('LOWER(email) = ?',[$email])->exists())throw new \RuntimeException('Existing editor identity requires manual reconciliation.');
+       $emails[$email]=true;
+      }
+      if($table==='reader_comments'&&$row['parent_id']!==null){$parents[$row['id']]=$row['parent_id'];$row['parent_id']=null;}
+      if($execute){
+       DB::table($table)->insert($row);
+      }
+     }
+    }
+    // Preserve a single central deployment-wide translation cap; never refund consumed slots.
+    $budget=$m['staging_budget']??[];$old=DB::table('staging_translation_budget')->where('id',1)->value('article_ids');
+    $merged=$old===null?[]:json_decode($old,true,512,JSON_THROW_ON_ERROR);
+    if($old===null&&\App\Editorial\StagingTranslationBudget::restricted()){
+     $existing=DB::table('ai_outputs')->where('kind','translation')->where('website_id','!=',$targetId)->distinct()->orderBy('article_id')->limit(80)->pluck('article_id')->map(fn($v)=>(int)$v)->all();
+     $merged=$existing;
+     if(count($merged)<80)foreach(DB::table('ai_usages')->where('kind','translation')->where('website_id','!=',$targetId)->whereNotIn('article_id',$merged)->distinct()->orderBy('article_id')->limit(80-count($merged))->pluck('article_id') as $v)$merged[]=(int)$v;
+    }
+    foreach($budget as $oldId){
+     if(count($merged)>=80)break;
+     if($oldId>0)$merged[]=$remap->id('articles',$oldId);
+     else{$v=-1;while(in_array($v,$merged,true))$v--;$merged[]=$v;}
+    }
+    $profile=$remap->structured($profile);
+    if(!$execute)return array_replace($preview,['import_supported'=>true,'blocker'=>null,'remapped_rows'=>array_sum(array_map('count',$maps)),'media_bytes'=>$bytes,'executed'=>false]);
+    foreach($parents as $child=>$parent)DB::table('reader_comments')->where('website_id',$targetId)->where('id',$child)->update(['parent_id'=>$parent]);
+    foreach($tables as $table){
+     if(!Schema::hasColumn($table,'id')||DB::getDriverName()!=='pgsql')continue;
+     $seq=DB::selectOne("SELECT pg_get_serial_sequence(?, 'id') AS name",['public.'.$table])->name;
+     if($seq)DB::selectOne('SELECT setval(CAST(? AS regclass), GREATEST(?, nextval(CAST(? AS regclass))), true)',[$seq,(int)DB::table($table)->max('id'),$seq]);
+    }
+    foreach($m['files'] as $path=>$expected){
+     $dest=$pathMap[$path];if($disk->exists($dest))throw new \RuntimeException('Destination media namespace already exists; reconcile previous attempt.');
+     $in=fopen($this->safe($root,'media/'.$path),'rb');$written[]=$dest;
+     try{if(!$in||!$disk->put($dest,$in))throw new \RuntimeException('Media copy failed.');}finally{if(is_resource($in))fclose($in);}
+     $in=$disk->readStream($dest);$hash=hash_init('sha256');
+     try{if(!is_resource($in)||hash_update_stream($hash,$in)!==$expected['bytes']||hash_final($hash)!==$expected['sha256'])throw new \RuntimeException('Destination checksum mismatch.');}finally{if(is_resource($in))fclose($in);}
+    }
+    if($old!==null||$merged)DB::table('staging_translation_budget')->updateOrInsert(['id'=>1],['article_ids'=>json_encode(array_values(array_unique($merged)),JSON_THROW_ON_ERROR)]);
+    $serverId=$site->remote_server_id;
+    DB::table('remote_servers')->where('id',$serverId)->update(['enabled'=>false,'token_hash'=>hash('sha256',random_bytes(32)),'updated_at'=>now()]);
+    $site->update(['name'=>$sourceSite['name'],'tagline'=>$sourceSite['tagline'],'publisher_profile'=>$profile,'social_links'=>json_decode($sourceSite['social_links']??'{}',true,512,JSON_THROW_ON_ERROR),'search_indexing'=>(bool)$sourceSite['search_indexing'],'newsletter_enabled'=>(bool)$sourceSite['newsletter_enabled'],'auto_translation'=>false,'active'=>false,'remote_server_id'=>null,'domain_verified_at'=>null,'domain_token'=>bin2hex(random_bytes(24))]);
+    DB::table('hosting_return_records')->insert(['publisher_site_id'=>$targetId,'remote_server_id'=>$serverId,'manifest_sha256'=>$sha,'rows_imported'=>array_sum(array_map('count',$maps)),'files_imported'=>count($pathMap),'created_at'=>now(),'updated_at'=>now()]);
+    return array_replace($preview,['import_supported'=>true,'blocker'=>null,'executed'=>true,'remapped_rows'=>array_sum(array_map('count',$maps)),'media_bytes'=>$bytes,'destination_active'=>false]);
+   });
+   $committed=true;return $result;
+  }finally{
+   if(!$committed)foreach($written as $path){try{Storage::disk('local')->delete($path);}catch(\Throwable){\Illuminate\Support\Facades\Log::warning('Return migration media cleanup failed',['publisher_site_id'=>$targetId]);}}
+  }
+ }
  public function restore(string $domain,string $directory,string $sha,bool $execute,bool $localizeObjects=false,bool $centralPreflight=false):array{
   $this->assertSchema();
   if(!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new \RuntimeException('Exact manifest digest required.');

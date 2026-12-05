@@ -47,7 +47,7 @@
 </section>
 @endforeach
 <section class="card"><h2>Publisher hosting terms</h2>
-<p>Integrated sites share the central application and do not consume a separate VPS or IP. Media budgets are advisory; CPU, RAM and bandwidth are not hard per-tenant limits. Overdue dates are informational and never suspend editorial access automatically.</p>
+<p>Integrated sites share the central application and do not consume a separate VPS or IP. Warning budgets are advisory; the optional original-media quota blocks managed uploads when exceeded. CPU, RAM, database, temporary imports, generated caches and bandwidth are not hard per-tenant limits. Overdue dates are informational and never suspend editorial access automatically.</p>
 @foreach($sites as $site)
 <div><h3>{{ $site->name }} — {{ $site->domain }}</h3>
 @if($site->remote_server_id)
@@ -71,6 +71,11 @@
 <label>Media storage warning (GiB) <input type="number" name="storage_warning_gib" min="1" value="{{ $site->publisher_profile['storage_warning_gib'] ?? '' }}"></label>
 <label>Paid through <input type="date" name="paid_through" value="{{ $contract->paid_through ?? '' }}"></label>
 <button>Save hosting terms</button>
+</form>
+<form method="post" action="{{ route('platform.hosting.quota',$site->id) }}">@csrf
+<label>Hard original-media quota (GiB; blank disables) <input type="number" name="storage_hard_gib" min="1" value="{{ $site->publisher_profile['storage_hard_gib'] ?? '' }}"></label>
+<label><input type="checkbox" name="quiesced" value="1" required> Publisher inactive and media writers stopped; shared storage lock available.</label>
+<button @disabled($site->active)>Save hard media quota</button>
 </form>
 @endif
 </div>

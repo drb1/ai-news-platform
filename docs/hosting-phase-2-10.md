@@ -19,3 +19,7 @@ Existing deploy/remote-install.sh, signed leases and digest-pinned update runner
 Require SQLite/PostgreSQL quality gate, container smoke, dependency audits, remote acceptance with actual separate servers, load testing with realistic archive/media, backup restore rehearsal, tenant isolation and authentication review, provider cost approval, DNS/TLS checks, rollback plan and monitoring. CI alone is not an independent security audit or production readiness sign-off. No production launch is authorized by this code.
 
 Read-only return preflight on the central server: `php artisan platform:tenant-return-preflight --domain=DOMAIN --directory=/private/snapshot --manifest-sha=SHA256`. Requires the inactive remote-linked central placeholder. Checks schema, manifest and file digests, row ownership, reports source primary-key collisions and existing tenant row counts. Does not authorize an import or remap IDs. Run on a staging clone for large archives; collision queries are per row.
+
+## Follow-up implementation
+
+See `docs/hosting-hardening.md` for the guarded return importer, original-media quota, dedicated VPS statements, hosting payment checkout, health alerts and managed SSH installer. Earlier gaps described above are superseded only where explicitly covered by the new runbook.

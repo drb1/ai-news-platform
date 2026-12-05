@@ -288,3 +288,19 @@ Artisan::command('platform:tenant-return-preflight {--domain=} {--directory=} {-
   $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
  }catch(\Throwable $e){$this->error('Return preflight stopped: '.$e->getMessage());return 1;}
 })->purpose('Verify a remote snapshot and report central ID conflicts without importing data');
+
+Artisan::command('platform:tenant-return {--domain=} {--directory=} {--manifest-sha=} {--execute} {--confirm-domain=} {--confirm-quiesced}',function(){
+ try{
+  $domain=(string)$this->option('domain');$execute=(bool)$this->option('execute');
+  if($execute&&(!$this->option('confirm-quiesced')||$domain!==$this->option('confirm-domain')))throw new RuntimeException('Stop source and destination writers, take verified backups and confirm the exact domain.');
+  $r=app(\App\Hosting\TenantRelocation::class)->returnToCentral($domain,(string)$this->option('directory'),(string)$this->option('manifest-sha'),$execute);
+  $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){$this->error('Return migration stopped: '.($e::class===RuntimeException::class?$e->getMessage():'Inspect private operator logs and reconcile before retrying.'));return 1;}
+})->purpose('Dry-run or import a verified remote snapshot into an empty central publisher placeholder');
+
+Artisan::command('hosting:issue-vps-statements {--limit=100}',function(){
+ $count=app(\App\Hosting\VpsBilling::class)->issueDue((int)$this->option('limit'));$this->info('Issued '.$count.' dedicated VPS statements.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('hosting:issue-vps-statements')->dailyAt('02:25')->timezone('UTC')->when(fn()=>!config('remote.mode'))->withoutOverlapping();
+Artisan::command('hosting:health-scan',function(){app(\App\Hosting\HostingHealth::class)->scan();$this->info('Hosting health alerts refreshed.');return 0;});
+\Illuminate\Support\Facades\Schedule::command('hosting:health-scan')->everyFiveMinutes()->when(fn()=>!config('remote.mode'))->withoutOverlapping();
