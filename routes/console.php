@@ -243,7 +243,28 @@ Artisan::command('platform:tenant-export {--domain=} {--directory=} {--confirm-i
   $r=app(\App\Hosting\TenantRelocation::class)->export((string)$this->option('domain'),(string)$this->option('directory'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
  }catch(\Throwable $e){$this->error('Tenant export stopped: '.$e->getMessage());return 1;}
 });
-Artisan::command('platform:tenant-restore {--domain=} {--directory=} {--manifest-sha=} {--execute}',function(){
- try{$r=app(\App\Hosting\TenantRelocation::class)->restore((string)$this->option('domain'),(string)$this->option('directory'),(string)$this->option('manifest-sha'),(bool)$this->option('execute'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
+Artisan::command('platform:tenant-restore {--domain=} {--directory=} {--manifest-sha=} {--execute} {--localize-objects}',function(){
+ try{$r=app(\App\Hosting\TenantRelocation::class)->restore((string)$this->option('domain'),(string)$this->option('directory'),(string)$this->option('manifest-sha'),(bool)$this->option('execute'),(bool)$this->option('localize-objects'));$this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;}
  catch(\Throwable $e){$this->error('Tenant restore stopped: '.$e->getMessage());return 1;}
+});
+
+Artisan::command('platform:publisher-backup-upload {--domain=} {--name=} {--bytes=} {--sha256=} {--manifest-sha=} {--confirm-encrypted}',function(){
+ try{
+  if(!$this->option('confirm-encrypted'))throw new RuntimeException('Only upload an age-encrypted tenant snapshot.');
+  $site=Website::where('domain',$this->option('domain'))->firstOrFail();$in=fopen('php://stdin','rb');
+  try{$key=app(\App\Hosting\PublisherBackup::class)->upload($site,(string)$this->option('name'),$in,(int)$this->option('bytes'),(string)$this->option('sha256'),(string)$this->option('manifest-sha'));}finally{fclose($in);}
+  $this->info('Encrypted archive upload verified: '.$key);return 0;
+ }catch(\Throwable){$this->error('Tenant backup upload failed; retain the encrypted local archive.');return 1;}
+});
+Artisan::command('platform:publisher-backup-download {--domain=} {--record=} {--file=}',function(){
+ $out=null;$file=(string)$this->option('file');
+ try{
+  $site=Website::where('domain',$this->option('domain'))->firstOrFail();$r=DB::table('publisher_backup_records')->where('website_id',$site->id)->where('id',(int)$this->option('record'))->first();
+  if(!$r||!$file||is_link($file)||!is_dir(dirname($file))||str_starts_with((string)realpath(dirname($file)),base_path()))throw new RuntimeException('Use a new private file outside the app tree.');
+  $free=disk_free_space(dirname($file));if($free===false||$free-$r->bytes<15*1024*1024*1024)throw new RuntimeException('Insufficient disk reserve.');
+  umask(0077);$out=fopen($file,'xb');if(!$out)throw new RuntimeException('Cannot create download file.');
+  app(\App\Hosting\PublisherBackup::class)->download($site,$r->id,$out);fclose($out);$out=null;
+  if(!hash_equals($r->sha256,hash_file('sha256',$file)))throw new RuntimeException('Archive checksum mismatch.');
+  $this->info('Verified encrypted archive downloaded. Manifest SHA-256: '.$r->manifest_sha256);return 0;
+ }catch(\Throwable){if(is_resource($out))fclose($out);$this->error('Download failed; do not restore an incomplete file.');return 1;}
 });

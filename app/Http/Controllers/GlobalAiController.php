@@ -25,10 +25,10 @@ final class GlobalAiController{
   });return redirect()->route('platform.globalAi.index')->with('notice','Global AI settings saved. No provider credentials are distributed.');
  }
  public function policy(Request $r,Organisation $organisation){
-  abort_if(config('remote.mode'),404);$d=$r->validate(['mode'=>'required|in:gateway,byok,disabled','daily_units'=>'required|integer|min:0|max:100000','monthly_units'=>'required|integer|min:0|max:1000000']);
+  abort_if(config('remote.mode'),404);$d=$r->validate(['mode'=>'required|in:gateway,byok,disabled,platform','daily_units'=>'required|integer|min:0|max:100000','monthly_units'=>'required|integer|min:0|max:1000000']);
   DB::transaction(function()use($organisation,$d){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$lic=$org->licence()->lockForUpdate()->firstOrFail();
-   $lic->update(['ai_mode'=>$d['mode']]);DB::table('publisher_ai_policies')->updateOrInsert(['organisation_id'=>$org->id],['daily_units'=>$d['daily_units'],'monthly_units'=>$d['monthly_units'],'created_at'=>now(),'updated_at'=>now()]);
+   abort_if($d['mode']==='platform'&&$lic->kind!=='complimentary',422);$lic->update(['ai_mode'=>$d['mode']]);DB::table('publisher_ai_policies')->updateOrInsert(['organisation_id'=>$org->id],['daily_units'=>$d['daily_units'],'monthly_units'=>$d['monthly_units'],'created_at'=>now(),'updated_at'=>now()]);
    PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.policy_updated','subject_type'=>'Organisation','subject_id'=>$org->id,'details'=>$d]);
   });return redirect()->route('platform.globalAi.index')->with('notice','Publisher AI policy saved.');
  }

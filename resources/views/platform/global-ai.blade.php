@@ -14,7 +14,7 @@
 @foreach($organisations as $org)@if($org->licence)
 <form method="post" action="{{ route('platform.globalAi.policy',$org) }}">@csrf
 <h3>{{ $org->name }}</h3><p>Current mode: {{ $org->licence->ai_mode }} · This month: {{ $usage[$org->id]->units??0 }} units, {{ $usage[$org->id]->attempts??0 }} attempts</p>
-<label>Mode<select name="mode"><option value="disabled">Disabled</option><option value="gateway" @selected($org->licence->ai_mode==='gateway')>Global AI gateway</option><option value="byok" @selected($org->licence->ai_mode==='byok')>Own API keys</option></select></label>
+<label>Mode<select name="mode"><option value="disabled" @selected($org->licence->ai_mode==='disabled')>Disabled</option>@if($org->licence->kind==='complimentary')<option value="platform" @selected($org->licence->ai_mode==='platform')>Legacy complimentary shared access</option>@endif<option value="gateway" @selected($org->licence->ai_mode==='gateway')>Global AI gateway</option><option value="byok" @selected($org->licence->ai_mode==='byok')>Own API keys</option></select></label>
 <label>Daily units<input type="number" name="daily_units" min="0" max="100000" required value="{{ $policies[$org->id]->daily_units??0 }}"></label><label>Monthly units<input type="number" name="monthly_units" min="0" max="1000000" required value="{{ $policies[$org->id]->monthly_units??0 }}"></label><button>Save publisher policy</button></form>
 @endif @endforeach {{ $organisations->links() }}</section>
 @endsection

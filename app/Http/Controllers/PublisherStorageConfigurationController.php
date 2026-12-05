@@ -12,7 +12,7 @@ final class PublisherStorageConfigurationController{
  }
  public function show(int $website,PublisherStorage $storage){
   $site=$this->site($website);
-  return response()->view('platform.publisher-storage',['site'=>$site,'profiles'=>PublisherStorageProfile::where('website_id',$site->id)->latest('id')->get()])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+  return response()->view('platform.publisher-storage',['site'=>$site,'profiles'=>PublisherStorageProfile::where('website_id',$site->id)->latest('id')->get(),'backups'=>DB::table('publisher_backup_records')->where('website_id',$site->id)->latest('id')->limit(20)->get()])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
  }
  public function save(Request $r,int $website,PublisherStorage $storage){
   $site=$this->site($website);$purpose=$r->input('purpose');abort_unless(in_array($purpose,['media','backup'],true),422);

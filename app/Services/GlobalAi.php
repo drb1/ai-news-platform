@@ -74,7 +74,7 @@ final class GlobalAi{
   $id=(string)Str::uuid();if(!config('remote.mode'))return $this->execute($site,$kind,$payload,$id);
   $lease=app(\App\Hosting\RemoteLease::class)->stored();abort_unless(($lease['ai_mode']??null)==='gateway',403);
   $url=rtrim((string)config('remote.control_url'),'/');$parts=parse_url($url);
-  abort_unless(is_array($parts)&&($parts['scheme']??'')==='https'&&\App\Tenancy\PlatformDomains::validHost((string)($parts['host']??''))&&!isset($parts['user'],$parts['pass'])&&!isset($parts['query'])&&!isset($parts['fragment'])&&empty($parts['path']),403);
+  abort_unless(is_array($parts)&&($parts['scheme']??'')==='https'&&\App\Tenancy\PlatformDomains::validHost((string)($parts['host']??''))&&!isset($parts['user'])&&!isset($parts['pass'])&&!isset($parts['query'])&&!isset($parts['fragment'])&&empty($parts['path']),403);
   $r=Http::acceptJson()->withToken((string)config('remote.token'))->withOptions(['allow_redirects'=>false])->connectTimeout(5)->timeout(120)->post($url.'/platform-admin/remote-ai',['domain'=>$site->domain,'request_id'=>$id,'kind'=>$kind,'payload'=>$payload])->throw();
   if(strlen($r->body())>24*1024*1024||!is_array($r->json()))throw new \RuntimeException('Invalid gateway response.');
   return $r->json();

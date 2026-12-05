@@ -74,7 +74,8 @@ class NewsAi {
   if($gateway){$result=app(GlobalAi::class)->request($gateway,$en?'audio_en':'audio',['title'=>$title,'body'=>$body]);$voice=$result['voice']??'';$bytes=base64_decode((string)($result['audio']??''),true);}
   else{$res=Http::withHeaders(['Ocp-Apim-Subscription-Key'=>$key,'X-Microsoft-OutputFormat'=>'audio-24khz-96kbitrate-mono-mp3','User-Agent'=>'AI-News-Platform'])->withOptions(['allow_redirects'=>false])->connectTimeout(10)->timeout(110)->withBody($ssml,'application/ssml+xml')->post('https://'.$region.'.tts.speech.microsoft.com/cognitiveservices/v1')->throw();
   $bytes=$res->body();}if(!is_string($bytes)||strlen($bytes)<100||strlen($bytes)>16*1024*1024)throw new RuntimeException('Invalid audio response.');
-  $path=\App\Editorial\MediaObjects::newPath('audio',Str::uuid().'.mp3');\App\Editorial\MediaObjects::put($path,$bytes);
+  $path=\App\Editorial\MediaObjects::newPath('audio',Str::uuid().'.mp3');if(!\App\Editorial\MediaObjects::remote($path))$path='sites/'.app(\App\Tenancy\CurrentSite::class)->id().'/audio/'.$article->id.'/'.basename($path);\App\Editorial\MediaObjects::put($path,$bytes);
+  if($usage)$usage->update(['model'=>$voice]);
   return ['path'=>$path,'voice'=>$voice,'language'=>$en?'en':'ne','narration_hash'=>\App\Editorial\Narration::hash($article,$en),'format'=>'audio-24khz-96kbitrate-mono-mp3'];
  }
 }
