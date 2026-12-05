@@ -10,7 +10,7 @@ class PublisherBillingController {
  public function index(Credits $credits,StripeCheckout $stripe){
   $org=$this->org();$lic=Licence::where('organisation_id',$org)->with('plan')->firstOrFail();
   $keys=PublisherAiCredential::where('organisation_id',$org)->first();
-  return view('admin.billing',['licence'=>$lic,'balance'=>$credits->balance($org),'gatewayBalance'=>config('remote.mode')?null:app(\App\Billing\GatewayWallet::class)->balance($org),'enabled'=>!config('remote.mode')&&$stripe->enabled(),'liveBilling'=>$stripe->live(),'gatewayBundles'=>config('billing.gateway_bundles'),'bundles'=>config('billing.bundles'),'prices'=>PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->get(),'orders'=>BillingOrder::where('organisation_id',$org)->latest('id')->paginate(20),'openaiConfigured'=>(bool)$keys?->openai_key,'speechConfigured'=>(bool)$keys?->speech_key,'speechRegion'=>$keys?->speech_region,'speechVoice'=>$keys?->speech_voice??config('lnn.speech_voice'),'speechVoiceEn'=>$keys?->speech_voice_en??config('lnn.speech_voice_en')]);
+  return view('admin.billing',['licence'=>$lic,'balance'=>$credits->balance($org),'gatewayBalance'=>config('remote.mode')?null:app(\App\Billing\GatewayWallet::class)->balance($org),'enabled'=>!config('remote.mode')&&$stripe->enabled(),'liveBilling'=>$stripe->live(),'recurringEnabled'=>$stripe->live()&&config('billing.recurring_enabled'),'recurringOrder'=>BillingOrder::where('organisation_id',$org)->where('purpose','software_recurring')->where('test_mode',false)->whereIn('status',['pending','paid','review'])->latest('id')->first(),'gatewayBundles'=>config('billing.gateway_bundles'),'bundles'=>config('billing.bundles'),'prices'=>PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->get(),'orders'=>BillingOrder::where('organisation_id',$org)->latest('id')->paginate(20),'openaiConfigured'=>(bool)$keys?->openai_key,'speechConfigured'=>(bool)$keys?->speech_key,'speechRegion'=>$keys?->speech_region,'speechVoice'=>$keys?->speech_voice??config('lnn.speech_voice'),'speechVoiceEn'=>$keys?->speech_voice_en??config('lnn.speech_voice_en')]);
  }
  public function credentials(Request $r){
   // Never flash credentials back into the session on a validation error.
@@ -48,10 +48,15 @@ class PublisherBillingController {
  }
  public function checkout(Request $r,StripeCheckout $stripe){
   if(config('remote.mode'))return back()->withErrors(['purchase'=>'Manage your software licence through the central platform. Use your own AI provider keys locally.']);
-  $d=$r->validate(['purpose'=>'required|in:software,credits,gateway_credit','selection'=>'required|string|max:40']);
+  $d=$r->validate(['purpose'=>'required|in:software,software_recurring,credits,gateway_credit','selection'=>'required|string|max:40']);
   $order=$stripe->order($this->org(),$r->user()->id,$d['purpose'],$d['selection']);
   try{$url=$stripe->session($order,route('billing.index'));return redirect()->away($url);}
   catch(\Throwable $e){Log::warning('Checkout creation requires reconciliation',['order'=>$order->reference,'type'=>get_class($e)]);return back()->withErrors(['purchase'=>'Checkout could not be started. The pending order must be reconciled before retrying a software purchase.']);}
+ }
+ public function cancelRecurring(BillingOrder $order){
+  abort_unless($order->organisation_id===$this->org()&&!config('remote.mode'),404);
+  try{app(\App\Billing\RecurringSoftware::class)->cancel($order);}catch(\Throwable){return redirect()->route('billing.index')->withErrors(['purchase'=>'Cancellation could not be verified. Contact support; do not assume it is cancelled.']);}
+  return redirect()->route('billing.index')->with('notice','Renewal cancellation verified. Paid access remains until the end of the term.');
  }
  public function webhook(Request $r,StripeCheckout $stripe){$stripe->webhook($r);return response()->json(['received'=>true]);}
 }

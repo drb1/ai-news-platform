@@ -1,5 +1,6 @@
 <?php
 return [
+ 'recurring_enabled'=>env('BILLING_RECURRING_ENABLED',false),
  'live_enabled'=>env('BILLING_LIVE_ENABLED',false),
  'gateway_bundles'=>['small'=>['amount_minor'=>1000],'standard'=>['amount_minor'=>2500],'large'=>['amount_minor'=>5000]],
  'test_enabled'=>env('BILLING_TEST_ENABLED',false),
