@@ -196,6 +196,7 @@ final class TenantRelocation{
     $remap=new TenantReturnMapping($maps,$pathMap,$sourceId,$targetId);
     // Resolve every row and reference even in dry-run. Refuse collisions in global account identities.
     $emails=[];$parents=[];
+    if($execute)DB::table('categories')->where('website_id',$targetId)->where('slug','news')->delete();
     foreach($tables as $table){
      foreach($this->read($this->safe($root,'rows/'.$table.'.jsonl')) as $row){
       $row=$remap->row($table,$row);
@@ -207,7 +208,6 @@ final class TenantRelocation{
       }
       if($table==='reader_comments'&&$row['parent_id']!==null){$parents[$row['id']]=$row['parent_id'];$row['parent_id']=null;}
       if($execute){
-       if($table==='categories'&&$row['slug']==='news')DB::table('categories')->where('website_id',$targetId)->where('slug','news')->delete();
        DB::table($table)->insert($row);
       }
      }

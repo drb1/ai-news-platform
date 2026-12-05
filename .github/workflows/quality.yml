@@ -73,7 +73,7 @@ jobs:
           php artisan view:clear
           find public/js -name '*.js' -print0 | xargs -0 -n1 node --check
           php artisan route:list
-          for script in deploy/backup.sh deploy/verify-backup.sh deploy/remote-install.sh deploy/remote-update.sh deploy/publisher-backup.sh; do bash -n "$script"; done
+          for script in deploy/backup.sh deploy/verify-backup.sh deploy/remote-install.sh deploy/remote-update.sh deploy/publisher-backup.sh deploy/managed-install.sh; do bash -n "$script"; done
       - name: Fresh migration and feature tests
         run: |
           php artisan migrate:fresh --force
