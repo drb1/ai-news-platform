@@ -1,0 +1,96 @@
+<?php
+namespace App\Http\Controllers;
+
+use App\Hosting\HostingCapacity;
+use App\Models\{Website,PlatformAudit,RemoteServer};
+use App\Services\StorageInventory;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Validation\ValidationException;
+
+final class HostingManagementController {
+ private function central():void{abort_if(config('remote.mode'),404);}
+ private function audit(string $action,string $type,int $id,array $details):void{
+  PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>$type,'subject_id'=>$id,'details'=>$details]);
+ }
+ private function dimensions():array{return ['cpu'=>'required|integer|min:1|max:10000','ram_mib'=>'required|integer|min:512|max:16777216','disk_gib'=>'required|integer|min:1|max:10000000','ipv4'=>'required|integer|min:0|max:100000'];}
+ public function index(HostingCapacity $capacity,StorageInventory $inventory){
+  $this->central();
+  $pools=DB::table('hosting_pools')->orderBy('name')->get();
+  $allocations=DB::table('hosting_allocations')->where('state','!=','released')->orderBy('id')->get()->groupBy('hosting_pool_id');
+  $used=[];foreach($pools as $pool)$used[$pool->id]=$capacity->used($pool->id);
+  $sites=Website::orderBy('name')->paginate(30);
+  $contracts=DB::table('hosting_contracts')->whereIn('publisher_site_id',$sites->pluck('id'))->get()->keyBy('publisher_site_id');
+  $dedicated=DB::table('hosting_allocations')->whereNotNull('remote_server_id')->where('kind','resale')->where('state','!=','released')->get()->keyBy('remote_server_id');
+  $snapshots=[];foreach($sites as $site)if(!$site->remote_server_id)$snapshots[$site->id]=$inventory->snapshot($site->id);
+  return view('platform.hosting',['pools'=>$pools,'allocations'=>$allocations,'used'=>$used,'sites'=>$sites,'contracts'=>$contracts,'dedicated'=>$dedicated,'snapshots'=>$snapshots,'servers'=>RemoteServer::orderBy('name')->get(['id','name']),'poolCost'=>(int)$pools->sum('monthly_cost_pence'),'sharedRevenue'=>(int)DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->whereNull('websites.remote_server_id')->sum('monthly_price_pence'),'resaleRevenue'=>(int)DB::table('hosting_allocations')->where('kind','resale')->where('state','confirmed')->sum('monthly_price_pence')]);
+ }
+ public function pool(Request $r,HostingCapacity $capacity,?int $pool=null){
+  $this->central();
+  $d=$r->validate($this->dimensions()+['name'=>'required|string|max:120|unique:hosting_pools,name,'.($pool??'NULL').',id','provider'=>'required|string|max:100','monthly_cost_pence'=>'required|integer|min:0|max:100000000']);
+  DB::transaction(function()use($pool,$d,$capacity){
+   if($pool!==null){
+    $old=DB::table('hosting_pools')->where('id',$pool)->lockForUpdate()->first();abort_unless($old,404);
+    $used=$capacity->used($pool);
+    foreach(HostingCapacity::DIMENSIONS as $key)if($used[$key]>(int)$d[$key])throw ValidationException::withMessages([$key=>'Cannot reduce pool below existing reservations.']);
+    DB::table('hosting_pools')->where('id',$pool)->update($d+['updated_at'=>now()]);$id=$pool;
+   }else $id=DB::table('hosting_pools')->insertGetId($d+['created_at'=>now(),'updated_at'=>now()]);
+   $this->audit('hosting.pool_saved','HostingPool',$id,$d);
+  });
+  return back()->with('notice','Hosting pool saved. This records capacity only; no provider purchase was made.');
+ }
+ public function allocation(Request $r,HostingCapacity $capacity,int $pool,?int $allocation=null){
+  $this->central();
+  $d=$r->validate($this->dimensions()+['label'=>'required|string|max:120','kind'=>'required|in:central,resale','state'=>'required|in:reserved,confirmed','remote_server_id'=>'nullable|integer|exists:remote_servers,id','provider_reference'=>'nullable|required_if:state,confirmed|string|max:150','monthly_price_pence'=>'required|integer|min:0|max:100000000']);
+  if($d['kind']==='central'&&(!empty($d['remote_server_id'])||(int)$d['monthly_price_pence']!==0))throw ValidationException::withMessages(['kind'=>'The central server cannot have a remote assignment or retail charge.']);
+  $d['remote_server_id']=$d['remote_server_id']??null;$d['provider_reference']=$d['provider_reference']??null;
+  DB::transaction(function()use($pool,$allocation,$d,$capacity){
+   $p=DB::table('hosting_pools')->where('id',$pool)->lockForUpdate()->first();abort_unless($p,404);
+   if($allocation!==null){
+    $old=DB::table('hosting_allocations')->where('hosting_pool_id',$pool)->where('id',$allocation)->lockForUpdate()->first();
+    abort_unless($old&&$old->state!=='released',404);
+    if($old->kind!==$d['kind']||$old->state==='confirmed'&&$d['state']!=='confirmed'||$old->state==='confirmed'&&(string)$old->provider_reference!==(string)$d['provider_reference'])
+     throw ValidationException::withMessages(['state'=>'Confirmed server identity and allocation kind cannot be changed. Reconcile with the provider first.']);
+    if($old->remote_server_id!==null&&(int)$old->remote_server_id!==(int)$d['remote_server_id'])throw ValidationException::withMessages(['remote_server_id'=>'Existing publisher server assignment cannot be changed.']);
+   }
+   if($d['remote_server_id']!==null){
+    RemoteServer::whereKey($d['remote_server_id'])->lockForUpdate()->firstOrFail();
+    $q=DB::table('hosting_allocations')->where('remote_server_id',$d['remote_server_id']);
+    if($allocation!==null)$q->where('id','!=',$allocation);
+    if($q->exists())throw ValidationException::withMessages(['remote_server_id'=>'This remote installation is already allocated.']);
+   }
+   $capacity->assertFits($p,$d,$allocation);
+   if($allocation!==null){DB::table('hosting_allocations')->where('id',$allocation)->update($d+['updated_at'=>now()]);$id=$allocation;}
+   else $id=DB::table('hosting_allocations')->insertGetId($d+['hosting_pool_id'=>$pool,'created_at'=>now(),'updated_at'=>now()]);
+   $this->audit('hosting.allocation_saved','HostingAllocation',$id,$d);
+  });
+  return back()->with('notice','Allocation recorded. Confirm actual VPS creation or resizing separately in the provider portal.');
+ }
+ public function release(Request $r,int $pool,int $allocation){
+  $this->central();$r->validate(['provider_reconciled'=>'accepted']);
+  DB::transaction(function()use($pool,$allocation){
+   abort_unless(DB::table('hosting_pools')->where('id',$pool)->lockForUpdate()->first(),404);
+   $a=DB::table('hosting_allocations')->where('hosting_pool_id',$pool)->where('id',$allocation)->lockForUpdate()->first();
+   abort_unless($a&&$a->state!=='released',404);
+   if($a->remote_server_id&&Website::where('remote_server_id',$a->remote_server_id)->exists())throw ValidationException::withMessages(['provider_reconciled'=>'Detach or migrate the publisher safely before releasing this allocation.']);
+   DB::table('hosting_allocations')->where('id',$allocation)->update(['state'=>'released','remote_server_id'=>null,'updated_at'=>now()]);
+   $this->audit('hosting.allocation_released','HostingAllocation',$allocation,['provider_reference'=>$a->provider_reference,'remote_server_id'=>$a->remote_server_id]);
+  });
+  return back()->with('notice','Reservation released in the ledger. No VPS was terminated.');
+ }
+ public function contract(Request $r,Website $website){
+  $this->central();
+  $d=$r->validate(['monthly_price_pence'=>'required|integer|min:0|max:100000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000','paid_through'=>'nullable|date_format:Y-m-d']);
+  DB::transaction(function()use($website,$d){
+   $site=Website::lockForUpdate()->findOrFail($website->id);
+   abort_if($site->remote_server_id,422,'Dedicated hosting is priced in its VPS allocation; client-owned hosting has no central hosting charge.');
+   $values=['monthly_price_pence'=>(int)$d['monthly_price_pence'],'storage_warning_gib'=>$d['storage_warning_gib']??null,'paid_through'=>$d['paid_through']??null];
+   DB::table('hosting_contracts')->upsert([$values+['publisher_site_id'=>$site->id,'created_at'=>now(),'updated_at'=>now()]],['publisher_site_id'],['monthly_price_pence','storage_warning_gib','paid_through','updated_at']);
+   $profile=$site->publisher_profile??[];
+   if($values['storage_warning_gib']!==null)$profile['storage_warning_gib']=(int)$values['storage_warning_gib'];else unset($profile['storage_warning_gib']);
+   $site->update(['publisher_profile'=>$profile]);
+   $this->audit('hosting.contract_saved','Website',$site->id,$values);
+  });
+  return back()->with('notice','Hosting terms saved. This is a manual billing record, not a payment or hard storage quota.');
+ }
+}
