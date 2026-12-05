@@ -140,3 +140,6 @@ Route::prefix('newsroom/wordpress-import/transfer')->name('publisher.wordpress.'
  Route::post('/{transfer}/release',[\App\Http\Controllers\WordPressTransferController::class,'release'])->whereNumber('transfer')->middleware('throttle:wordpress-transfer-release')->name('transferRelease');
 });
 Route::post('/migration/wordpress/receive',[\App\Http\Controllers\WordPressTransferController::class,'receive'])->middleware('throttle:240,1,wordpress-transfer:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('publisher.wordpress.receive');
+
+Route::get('/apply',[\App\Http\Controllers\PublisherEnquiryController::class,'form'])->middleware('throttle:60,1,publisher-enquiry-form:')->name('platform.apply');
+Route::post('/apply',[\App\Http\Controllers\PublisherEnquiryController::class,'submit'])->middleware('throttle:5,1,publisher-enquiry:')->name('platform.apply.submit');

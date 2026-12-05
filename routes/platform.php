@@ -32,6 +32,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::get('/server-storage/status',[\App\Http\Controllers\PlatformStorageController::class,'status'])->middleware('throttle:30,1,platform-server-status:')->name('server.status');
   Route::post('/server-storage/{website}/inventory',[\App\Http\Controllers\PlatformStorageController::class,'inventory'])->whereNumber('website')->middleware('throttle:10,1,platform-storage-scan:')->name('server.inventory');
   Route::post('/server-storage/{website}/budget',[\App\Http\Controllers\PlatformStorageController::class,'budget'])->whereNumber('website')->middleware('throttle:20,1,platform-storage-budget:')->name('server.budget');
+  Route::get('/enquiries',[\App\Http\Controllers\PublisherEnquiryController::class,'index'])->name('enquiries');
+  Route::post('/enquiries/{enquiry}',[\App\Http\Controllers\PublisherEnquiryController::class,'update'])->whereNumber('enquiry')->name('enquiries.update');
   Route::get('/organisations',[PlatformController::class,'organisations'])->name('organisations');
   Route::post('/organisations',[PlatformController::class,'createOrganisation'])->name('organisations.create');
   Route::get('/organisations/{organisation}',[PlatformController::class,'organisation'])->name('organisation');
