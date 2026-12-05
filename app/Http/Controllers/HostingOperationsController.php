@@ -27,6 +27,7 @@ final class HostingOperationsController{
   $this->central();$d=$r->validate(['reference'=>'required|string|max:150','confirmed'=>'accepted']);
   DB::transaction(function()use($invoice,$d){
    $i=DB::table('hosting_vps_invoices')->where('id',$invoice)->lockForUpdate()->first();abort_unless($i,404);
+   try{\App\Hosting\HostingPayments::assertManualAllowed('vps',$invoice);}catch(\RuntimeException $e){throw ValidationException::withMessages(['reference'=>$e->getMessage()]);}
    if($i->state!=='open')throw ValidationException::withMessages(['reference'=>'Statement is not open.']);
    DB::table('hosting_vps_invoices')->where('id',$invoice)->update(['state'=>'paid','payment_reference'=>$d['reference'],'paid_at'=>now(),'updated_at'=>now()]);
    $this->audit('hosting.vps_payment_recorded',$i->hosting_allocation_id,['invoice_id'=>$invoice,'amount_pence'=>$i->amount_pence]);

@@ -1,0 +1,13 @@
+<?php
+namespace App\Http\Controllers;
+use App\Hosting\HostingPayments;
+use Illuminate\Http\Request;
+final class HostingPaymentController{
+ public function checkout(Request $r,string $kind,int $invoice,HostingPayments $payments){
+  abort_if(config('remote.mode'),404);$r->validate(['confirmed'=>'accepted']);
+  try{$url=$payments->checkout($kind,$invoice,route('platform.hosting.payment.return'));return back()->with('hosting_checkout_url',$url)->with('notice','Checkout created. Send the secure link to the correct customer. Test payments never settle real statements.');}
+  catch(\RuntimeException $e){return back()->withErrors(['payment'=>$e->getMessage()]);}
+ }
+ public function webhook(Request $r,HostingPayments $payments){$payments->webhook($r);return response()->json(['received'=>true]);}
+ public function returned(){return response('Checkout returned. This does not confirm payment. Contact the hosting operator for your payment status.')->header('Cache-Control','private, no-store');}
+}

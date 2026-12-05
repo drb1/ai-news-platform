@@ -42,6 +42,7 @@ final class HostingCommercialController{
   $this->central();$d=$r->validate(['reference'=>'required|string|max:150','confirmed'=>'accepted']);
   DB::transaction(function()use($invoice,$d){
    $i=DB::table('hosting_invoices')->where('id',$invoice)->lockForUpdate()->first();abort_unless($i,404);
+   try{\App\Hosting\HostingPayments::assertManualAllowed('shared',$invoice);}catch(\RuntimeException $e){throw ValidationException::withMessages(['reference'=>$e->getMessage()]);}
    if($i->state==='paid')throw ValidationException::withMessages(['reference'=>'Already recorded as paid.']);
    DB::table('hosting_invoices')->where('id',$invoice)->update(['state'=>'paid','payment_reference'=>$d['reference'],'paid_at'=>now(),'updated_at'=>now()]);
    $this->audit('hosting.payment_recorded',$invoice,['amount_pence'=>$i->amount_pence]);

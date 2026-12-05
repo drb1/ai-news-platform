@@ -10,6 +10,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
  Route::get('/remote-logo',[\App\Http\Controllers\RemoteOperationsController::class,'logo'])->middleware('throttle:20,1,remote-logo:')->name('remote.logo');
  Route::post('/remote-ai',[\App\Http\Controllers\GlobalAiController::class,'remote'])->middleware('throttle:60,1,remote-ai:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('remote.ai');
+ Route::post('/hosting-payment/webhook',[\App\Http\Controllers\HostingPaymentController::class,'webhook'])->middleware('throttle:120,1')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('hosting.payment.webhook');
+ Route::get('/hosting-payment/return',[\App\Http\Controllers\HostingPaymentController::class,'returned'])->name('hosting.payment.return');
  Route::post('/remote-heartbeat',[\App\Http\Controllers\RemoteServerController::class,'heartbeat'])->middleware('throttle:120,1,remote-heartbeat:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('remote.heartbeat');
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
   Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
@@ -18,6 +20,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-releases',[\App\Http\Controllers\RemoteOperationsController::class,'release'])->name('remote.release');
   Route::post('/remote-servers/{server}/release',[\App\Http\Controllers\RemoteOperationsController::class,'assign'])->name('remote.assignRelease');
   Route::post('/remote-servers/{server}/configuration',[\App\Http\Controllers\RemoteOperationsController::class,'configure'])->name('remote.configure');
+  Route::post('/hosting-payment/{kind}/{invoice}',[\App\Http\Controllers\HostingPaymentController::class,'checkout'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->middleware('throttle:10,1')->name('hosting.payment.checkout');
   Route::get('/hosting/operations',[\App\Http\Controllers\HostingOperationsController::class,'index'])->name('hosting.operations');
   Route::post('/hosting/vps/{allocation}/schedule',[\App\Http\Controllers\HostingOperationsController::class,'schedule'])->whereNumber('allocation')->middleware('throttle:20,1')->name('hosting.vps.schedule');
   Route::post('/hosting/vps/invoices/{invoice}/paid',[\App\Http\Controllers\HostingOperationsController::class,'paid'])->whereNumber('invoice')->middleware('throttle:20,1')->name('hosting.vps.paid');
