@@ -86,6 +86,8 @@ final class HostingManagementController {
   DB::transaction(function()use($website,$d){
    $site=Website::lockForUpdate()->findOrFail($website->id);
    abort_if($site->remote_server_id,422,'Dedicated hosting is priced in its VPS allocation; client-owned hosting has no central hosting charge.');
+   $existing=DB::table('hosting_contracts')->where('publisher_site_id',$site->id)->first();
+   if($existing&&($existing->hosting_package_id!==null||$existing->next_bill_on!==null)&&((int)$existing->monthly_price_pence!==(int)$d['monthly_price_pence']||(int)$existing->storage_warning_gib!==(int)($d['storage_warning_gib']??0)))throw ValidationException::withMessages(['monthly_price_pence'=>'Use Hosting packages & billing to change scheduled or package-linked terms.']);
    $values=['monthly_price_pence'=>(int)$d['monthly_price_pence'],'storage_warning_gib'=>$d['storage_warning_gib']??null,'paid_through'=>$d['paid_through']??null];
    DB::table('hosting_contracts')->upsert([$values+['publisher_site_id'=>$site->id,'created_at'=>now(),'updated_at'=>now()]],['publisher_site_id'],['monthly_price_pence','storage_warning_gib','paid_through','updated_at']);
    $profile=$site->publisher_profile??[];

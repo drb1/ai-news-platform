@@ -8,7 +8,7 @@ final class HostingBilling{
  public function issueDue(int $limit=100):int{
   if(config('remote.mode'))return 0;
   $today=now('UTC')->toDateString();$count=0;
-  $ids=DB::table('hosting_contracts')->whereNotNull('next_bill_on')->where('next_bill_on','<=',$today)->orderBy('next_bill_on')->orderBy('id')->limit(max(1,min(500,$limit)))->pluck('id');
+  $ids=DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->where('websites.active',true)->whereNull('websites.remote_server_id')->whereNotNull('next_bill_on')->where('next_bill_on','<=',$today)->orderBy('next_bill_on')->orderBy('hosting_contracts.id')->limit(max(1,min(500,$limit)))->pluck('hosting_contracts.id');
   foreach($ids as $id)$count+=DB::transaction(function()use($id,$today){
    $siteId=DB::table('hosting_contracts')->where('id',$id)->value('publisher_site_id');
    $site=DB::table('websites')->where('id',$siteId)->lockForUpdate()->first();

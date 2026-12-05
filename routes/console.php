@@ -281,3 +281,10 @@ Artisan::command('hosting:provision {allocation} {--type=} {--location=} {--ssh-
   $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
  }catch(\Throwable $e){$this->error($e::class===RuntimeException::class?$e->getMessage():'Provisioning stopped; inspect the provider portal and retained request.');return 1;}
 });
+
+Artisan::command('platform:tenant-return-preflight {--domain=} {--directory=} {--manifest-sha=}',function(){
+ try{
+  $r=app(\App\Hosting\TenantRelocation::class)->restore((string)$this->option('domain'),(string)$this->option('directory'),(string)$this->option('manifest-sha'),false,true,true);
+  $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){$this->error('Return preflight stopped: '.$e->getMessage());return 1;}
+})->purpose('Verify a remote snapshot and report central ID conflicts without importing data');
