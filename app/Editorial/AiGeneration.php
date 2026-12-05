@@ -21,7 +21,7 @@ final class AiGeneration{
   $lic=app(Entitlements::class)->requireAi($kind);
   $site=app(CurrentSite::class)->id();
   if($lic->ai_mode==='byok'&&!Narration::isAudio($kind)&&!in_array($kind,['duplicate','embedding'],true)&&!\App\Models\PublisherAiCredential::where('organisation_id',$lic->organisation_id)->first()?->openai_key)throw ValidationException::withMessages(['ai'=>'Configure your publisher OpenAI key before generating text.']);
-  if($lic->ai_mode==='platform'&&!config('lnn.openai_key')&&!Narration::isAudio($kind))throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
+  if($lic->ai_mode==='platform'&&!app(\App\Services\GlobalAi::class)->value('openai_key')&&!Narration::isAudio($kind))throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
   return DB::transaction(function()use($article,$kind,$lic,$site,$replaceLegacy){
    Website::lockForUpdate()->findOrFail($site);
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();

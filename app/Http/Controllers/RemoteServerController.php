@@ -52,7 +52,7 @@ final class RemoteServerController{
    $report=array_intersect_key($d['report']??[],array_flip(['applied_revision','deployed_image','deployment_status','backup_sha256','backup_verified_at','local_bytes','remote_bytes','inventory_at']));
    $s->update(['last_seen_at'=>now(),'version'=>$d['version'],'metrics'=>$metrics,'operation_report'=>$report]);
    $claims=['schema'=>1,'installation_id'=>$s->installation_id,'domain'=>$site->domain,'name'=>$site->name,'slug'=>$org->slug,'nonce'=>$d['nonce'],'issued_at'=>now()->timestamp,'expires_at'=>now()->addDays(7)->timestamp,
-    'active'=>$s->enabled&&$lic->isActive(),'kind'=>$lic->kind,'ends_at'=>$lic->ends_at?->toIso8601String(),'updates_until'=>$lic->updates_until?->toIso8601String(),'features'=>$lic->plan->features??[],'editor_limit'=>$lic->plan->editor_limit,
+    'active'=>$s->enabled&&$lic->isActive(),'ai_mode'=>$lic->ai_mode==='gateway'?'gateway':'disabled','kind'=>$lic->kind,'ends_at'=>$lic->ends_at?->toIso8601String(),'updates_until'=>$lic->updates_until?->toIso8601String(),'features'=>$lic->plan->features??[],'editor_limit'=>$lic->plan->editor_limit,
     'primary_color'=>$brand['accent'],'secondary_color'=>$brand['header'],'config_revision'=>$s->operation_revision,'config'=>$s->desired_config??[],'release'=>app(\App\Hosting\RemoteOperations::class)->desired($s,$s->enabled&&$lic->isActive(),$lic->updates_until?->toIso8601String())];
    return response()->json($lease->sign($claims))->header('Cache-Control','private, no-store');
   });
