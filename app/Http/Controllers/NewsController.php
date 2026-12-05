@@ -3,7 +3,7 @@ namespace App\Http\Controllers;
 use App\Models\{Article,Category};use App\Themes\Edition;use Illuminate\Support\Facades\Storage;
 class NewsController {
  private function getPublic(Article $article): Article{return Article::visible()->with(['category','user','outputs'])->findOrFail($article->id);}
- public function home(){return view('home',['articles'=>Article::visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->paginate(12),'category'=>null]);}
+ public function home(){return view('home',['articles'=>Article::visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->orderByDesc('id')->paginate(12),'category'=>null]);}
  public function search(\Illuminate\Http\Request $r){
   $d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);$en=Edition::english();
   $ids=app(\App\Services\SemanticNews::class)->search($q,$en);
@@ -12,9 +12,9 @@ class NewsController {
    if($ids)$a->orWhereIn('articles.id',$ids);
   });
   if($ids){$case='CASE articles.id ';foreach($ids as $i=>$id)$case.='WHEN '.(int)$id.' THEN '.(int)$i.' ';$query->orderByRaw($case.'ELSE 1001 END');}
-  return view('home',['articles'=>$query->latest('published_at')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
+  return view('home',['articles'=>$query->latest('published_at')->orderByDesc('id')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
  }
- public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);if(in_array($category->slug,['shorts','demo-shorts'],true))return redirect(Edition::route('shorts'));return view('home',['articles'=>$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->paginate(24),'category'=>$category]);}
+ public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);if(in_array($category->slug,['shorts','demo-shorts'],true))return redirect(Edition::route('shorts'));return view('home',['articles'=>$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->latest('published_at')->orderByDesc('id')->paginate(24),'category'=>$category]);}
  public function shorts(){return view('shorts',['shorts'=>Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id')->paginate(24)]);}
  public function show(Article $article){if($article->archivePermalink()){$a=$this->getPublic($article);abort_unless($a->hasEdition(false),404);return redirect($a->publicUrl(false),301);}return $this->detail($article,false);}
  public function english(Article $article){if($article->archivePermalink()){$a=$this->getPublic($article);abort_unless($a->hasEdition(true),404);return redirect($a->publicUrl(true),301);}return $this->detail($article,true);}

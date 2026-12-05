@@ -1,6 +1,6 @@
 @php
-    $sectionCategories=request()->attributes->get('public.section.categories');
-    if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect($d['sections'])->pluck('category_id'))->get()->keyBy('id');request()->attributes->set('public.section.categories',$sectionCategories);}
+    $sectionCategories=request()->attributes->get('public.section.categories.'.app(\App\Tenancy\CurrentSite::class)->id());
+    if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect($d['sections'])->pluck('category_id'))->get()->keyBy('id');request()->attributes->set('public.section.categories.'.app(\App\Tenancy\CurrentSite::class)->id(),$sectionCategories);}
     $cat=$sectionCategories->get((int)$section['category_id']);
     $layout=$section['layout'];
     if($cat && in_array($cat->slug,['culture','demo-culture'],true) && $layout==='grid')$layout='rows';
@@ -8,7 +8,8 @@
 @endphp
 @if($cat)
     @php
-        $stories=$cat->articles()->visible()->newsOnly()->forEdition(\App\Themes\Edition::english())->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))->with(['category','user'])->latest('published_at')->limit($limit)->get();
+        $query=$cat->articles()->visible()->newsOnly()->forEdition(\App\Themes\Edition::english())->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))->with(['category','user'])->latest('published_at')->orderByDesc('id');
+        $stories=app(\App\Editorial\PublicFeed::class)->rows($query,'section:'.$cat->id.':'.$layout,$limit,\App\Themes\Edition::english());
     @endphp
     @if($stories->isNotEmpty())
         <section class="theme-section block-{{ $layout }}">

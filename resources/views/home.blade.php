@@ -22,7 +22,8 @@
     @if($articles->count() || ($isLead && $hero['id']))
         @if($isLead)
             @php
-                $tickerStories=\App\Models\Article::visible()->newsOnly()->forEdition($en)->latest('published_at')->limit(5)->get();
+                $latestStories=app(\App\Editorial\PublicFeed::class)->rows(\App\Models\Article::visible()->newsOnly()->forEdition($en)->with(['category','user'])->latest('published_at')->orderByDesc('id'),'latest',12,$en);
+                $tickerStories=$latestStories->take(5);
                 $videoId=$hero['id'];
             @endphp
             @if($tickerStories->isNotEmpty())
@@ -65,7 +66,7 @@
                     <div class="latest-carousel">
                         <button type="button" class="latest-arrow prev" data-scroll="-1" aria-label="Previous news">‹</button>
                         <div class="latest-scroll">
-                            @foreach(\App\Models\Article::visible()->newsOnly()->forEdition($en)->with(['category','user'])->latest('published_at')->limit(12)->get() as $item)
+                            @foreach($latestStories as $item)
                                 <a href="{{ \App\Themes\Edition::route('article',$item) }}" class="latest-tile">
                                     @if($item->image_path)
                                         <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
