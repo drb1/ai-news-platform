@@ -268,3 +268,16 @@ Artisan::command('platform:publisher-backup-download {--domain=} {--record=} {--
   $this->info('Verified encrypted archive downloaded. Manifest SHA-256: '.$r->manifest_sha256);return 0;
  }catch(\Throwable){if(is_resource($out))fclose($out);$this->error('Download failed; do not restore an incomplete file.');return 1;}
 });
+
+Artisan::command('hosting:issue-statements {--limit=100}',function(){
+ $count=app(\App\Hosting\HostingBilling::class)->issueDue((int)$this->option('limit'));$this->info('Issued '.$count.' hosting statements. No payments collected.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('hosting:issue-statements')->dailyAt('02:15')->timezone('UTC')->when(fn()=>!config('remote.mode'))->withoutOverlapping();
+Artisan::command('hosting:provision {allocation} {--type=} {--location=} {--ssh-key=} {--execute} {--confirm-allocation=} {--reconcile}',function(){
+ try{
+  $id=(int)$this->argument('allocation');$execute=(bool)$this->option('execute');$reconcile=(bool)$this->option('reconcile');
+  if($execute&&($reconcile||(string)$id!==(string)$this->option('confirm-allocation')))throw new RuntimeException('Explicit allocation confirmation required for a paid order.');
+  $r=app(\App\Hosting\ProvisionVps::class)->run($id,(string)$this->option('type'),(string)$this->option('location'),(int)$this->option('ssh-key'),$execute,$reconcile);
+  $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){$this->error($e::class===RuntimeException::class?$e->getMessage():'Provisioning stopped; inspect the provider portal and retained request.');return 1;}
+});

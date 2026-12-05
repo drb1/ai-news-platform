@@ -1,0 +1,56 @@
+<?php
+namespace App\Http\Controllers;
+use App\Hosting\{HostingBilling,HostingUsage};
+use App\Models\{Website,PlatformAudit};
+use App\Tenancy\CurrentSite;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Validation\ValidationException;
+
+final class HostingCommercialController{
+ private function central():void{abort_if(config('remote.mode'),404);}
+ private function audit(string $action,int $id,array $details):void{
+  PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>'Hosting','subject_id'=>$id,'details'=>$details]);
+ }
+ public function index(){
+  $this->central();
+  return view('platform.hosting-commercial',['packages'=>DB::table('hosting_packages')->orderBy('name')->get(),'contracts'=>DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->whereNull('websites.remote_server_id')->select('hosting_contracts.*','websites.name','websites.domain')->orderBy('websites.name')->paginate(25,['*'],'contracts'),'invoices'=>DB::table('hosting_invoices')->join('hosting_contracts','hosting_contracts.id','=','hosting_invoices.hosting_contract_id')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->select('hosting_invoices.*','websites.domain')->latest('hosting_invoices.id')->paginate(25,['*'],'invoices')]);
+ }
+ public function package(Request $r){
+  $this->central();$d=$r->validate(['name'=>'required|string|max:120|unique:hosting_packages,name','price_pence'=>'required|integer|min:0|max:10000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000']);
+  DB::transaction(function()use($d){$id=DB::table('hosting_packages')->insertGetId($d+['active'=>true,'created_at'=>now(),'updated_at'=>now()]);$this->audit('hosting.package_created',$id,$d);});
+  return back()->with('notice','Package created. Existing contracts are unchanged.');
+ }
+ public function assign(Request $r,Website $website){
+  $this->central();
+  $d=$r->validate(['package_id'=>'nullable|integer|exists:hosting_packages,id','price_pence'=>'nullable|required_without:package_id|integer|min:0|max:10000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000','billing_interval'=>'required|in:monthly,annual','next_bill_on'=>'nullable|date_format:Y-m-d|after_or_equal:today']);
+  DB::transaction(function()use($d,$website){
+   $s=Website::lockForUpdate()->findOrFail($website->id);abort_if($s->remote_server_id,422);
+   $p=isset($d['package_id'])?DB::table('hosting_packages')->where('id',$d['package_id'])->where('active',true)->first():null;
+   if(isset($d['package_id'])&&!$p)throw ValidationException::withMessages(['package_id'=>'Package is unavailable.']);
+   $existing=DB::table('hosting_contracts')->where('publisher_site_id',$s->id)->lockForUpdate()->first();
+   $last=$existing?DB::table('hosting_invoices')->where('hosting_contract_id',$existing->id)->max('period_end'):null;
+   if($last&&isset($d['next_bill_on'])&&$d['next_bill_on']<$last)throw ValidationException::withMessages(['next_bill_on'=>'Cannot overlap an existing invoice period.']);
+   $values=['hosting_package_id'=>$p?->id,'monthly_price_pence'=>$p?(int)$p->price_pence:(int)$d['price_pence'],'storage_warning_gib'=>$p?$p->storage_warning_gib:($d['storage_warning_gib']??null),'billing_interval'=>$d['billing_interval'],'next_bill_on'=>$d['next_bill_on']??null];
+   DB::table('hosting_contracts')->upsert([$values+['publisher_site_id'=>$s->id,'created_at'=>now(),'updated_at'=>now()]],['publisher_site_id'],array_merge(array_keys($values),['updated_at']));
+   $profile=$s->publisher_profile??[];if($values['storage_warning_gib']===null)unset($profile['storage_warning_gib']);else $profile['storage_warning_gib']=(int)$values['storage_warning_gib'];$s->update(['publisher_profile'=>$profile]);
+   $this->audit('hosting.billing_schedule_saved',$s->id,$values);
+  },3);
+  return back()->with('notice','Hosting schedule saved. No automatic payment or suspension.');
+ }
+ public function paid(Request $r,int $invoice){
+  $this->central();$d=$r->validate(['reference'=>'required|string|max:150','confirmed'=>'accepted']);
+  DB::transaction(function()use($invoice,$d){
+   $i=DB::table('hosting_invoices')->where('id',$invoice)->lockForUpdate()->first();abort_unless($i,404);
+   if($i->state==='paid')throw ValidationException::withMessages(['reference'=>'Already recorded as paid.']);
+   DB::table('hosting_invoices')->where('id',$invoice)->update(['state'=>'paid','payment_reference'=>$d['reference'],'paid_at'=>now(),'updated_at'=>now()]);
+   $this->audit('hosting.payment_recorded',$invoice,['amount_pence'=>$i->amount_pence]);
+  });
+  return back()->with('notice','Manual payment recorded. No funds were collected.');
+ }
+ public function dashboard(HostingBilling $billing,HostingUsage $usage){
+  $site=app(CurrentSite::class)->get();
+  $statement=config('remote.mode')?['contract'=>null,'invoices'=>collect()]:$billing->statement($site->id);
+  return view('admin.hosting-usage',$statement+['usage'=>$usage->read($site),'site'=>$site,'remoteMode'=>config('remote.mode')]);
+ }
+}

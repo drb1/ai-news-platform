@@ -1,0 +1,30 @@
+<?php
+namespace App\Hosting;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+final class HostingBilling{
+ /** One due period per contract per invocation; never charge a payment method. */
+ public function issueDue(int $limit=100):int{
+  if(config('remote.mode'))return 0;
+  $today=now('UTC')->toDateString();$count=0;
+  $ids=DB::table('hosting_contracts')->whereNotNull('next_bill_on')->where('next_bill_on','<=',$today)->orderBy('next_bill_on')->orderBy('id')->limit(max(1,min(500,$limit)))->pluck('id');
+  foreach($ids as $id)$count+=DB::transaction(function()use($id,$today){
+   $siteId=DB::table('hosting_contracts')->where('id',$id)->value('publisher_site_id');
+   $site=DB::table('websites')->where('id',$siteId)->lockForUpdate()->first();
+   $c=DB::table('hosting_contracts')->where('id',$id)->lockForUpdate()->first();
+   if(!$site||!$c||!$site->active||$site->remote_server_id||!$c->next_bill_on||$c->next_bill_on>$today)return 0;
+   $start=CarbonImmutable::parse($c->next_bill_on,'UTC')->startOfDay();
+   $end=$c->billing_interval==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
+   $amount=(int)$c->monthly_price_pence*($c->billing_interval==='annual'?12:1);
+   if($amount>0)DB::table('hosting_invoices')->insertOrIgnore(['hosting_contract_id'=>$id,'period_start'=>$start->toDateString(),'period_end'=>$end->toDateString(),'amount_pence'=>$amount,'state'=>'open','created_at'=>now(),'updated_at'=>now()]);
+   DB::table('hosting_contracts')->where('id',$id)->update(['next_bill_on'=>$end->toDateString(),'updated_at'=>now()]);
+   return $amount>0?1:0;
+  },3);
+  return $count;
+ }
+ public function statement(int $siteId):array{
+  $c=DB::table('hosting_contracts')->where('publisher_site_id',$siteId)->first();
+  return ['contract'=>$c,'invoices'=>$c?DB::table('hosting_invoices')->where('hosting_contract_id',$c->id)->latest('period_start')->limit(24)->get():collect()];
+ }
+}
