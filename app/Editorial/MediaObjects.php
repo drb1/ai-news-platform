@@ -9,14 +9,20 @@ use Illuminate\Support\Str;
 /** Stable path namespace distinguishes private remote originals from legacy local files. */
 final class MediaObjects{
  public static function remote(string $path):bool{return preg_match('~^sites/[0-9]+/objects/[a-z0-9-]+/[A-Za-z0-9_.-]+$~D',$path)===1;}
+ public static function owned(string $path):bool{
+  $prefix='sites/'.app(CurrentSite::class)->id().'/';
+  return str_starts_with($path,$prefix)&&preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)+$~D',$path)===1&&!preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$path);
+ }
  private static function disk(string $path){
+  abort_unless(self::owned($path),404);
+  if(str_starts_with($path,'sites/'.app(CurrentSite::class)->id().'/objects/'))abort_unless(self::remote($path),404);
   if(self::remote($path)){
    if(!str_starts_with($path,'sites/'.app(CurrentSite::class)->id().'/objects/'))throw new \LogicException('Cross-website media path.');
    return Storage::disk('news_objects');
   }
   return Storage::disk('local');
  }
- public static function exists(string $path):bool{return self::disk($path)->exists($path);}
+ public static function exists(string $path):bool{return self::owned($path)&&self::disk($path)->exists($path);}
  public static function delete(string|array $paths):void{foreach((array)$paths as $path)self::disk($path)->delete($path);}
  public static function newPath(string $folder,string $filename):string{
   $root='sites/'.app(CurrentSite::class)->id().'/';

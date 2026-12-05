@@ -11,7 +11,7 @@ final class ScreenReaderComment implements ShouldQueue{
  public int $timeout=90;
  public function __construct(public int $websiteId,public int $commentId){}
  public function handle():void{
-  $site=Website::where('active',true)->find($this->websiteId);
+  $site=Website::whereNull('remote_server_id')->where('active',true)->find($this->websiteId);
   if($site)app(CurrentSite::class)->run($site,function(){
    $comment=ReaderComment::find($this->commentId);
    if($comment&&$comment->status==='pending')app(CommentScreening::class)->screen($comment);

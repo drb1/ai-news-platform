@@ -15,7 +15,7 @@ final class GenerateNewsAi implements ShouldQueue{
  public bool $replaceLegacy=false;
  public function __construct(public int $siteId,public int $usageId,bool $replaceLegacy=false){$this->replaceLegacy=$replaceLegacy;}
  public function handle():void{
-  $site=Website::where('active',true)->findOrFail($this->siteId);
+  $site=Website::whereNull('remote_server_id')->where('active',true)->findOrFail($this->siteId);
   app(CurrentSite::class)->run($site,function(){
    $usage=AiUsage::findOrFail($this->usageId);
    if($usage->status!=='queued')return;
@@ -39,7 +39,7 @@ final class GenerateNewsAi implements ShouldQueue{
     DB::transaction(function()use($a,$usage,$payload,$upgrade,$replaceAudio){$fresh=Article::lockForUpdate()->findOrFail($a->id);$active=AiUsage::lockForUpdate()->findOrFail($usage->id);if($active->status!=='started')throw new \RuntimeException('Job no longer active.');if($fresh->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source');if(\App\Editorial\Narration::isAudio($usage->kind)&&!\App\Editorial\Narration::matches($fresh,$usage->kind,$payload))throw new \RuntimeException('stale_narration');if($replaceAudio){$old=$fresh->outputs()->where(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash])->lockForUpdate()->firstOrFail();$old->update(['payload'=>$payload,'approved_at'=>null]);}elseif($upgrade){$old=$fresh->outputs()->where(['kind'=>'translation','source_hash'=>$usage->source_hash])->lockForUpdate()->firstOrFail();if(isset($old->payload['body_html']))throw new \RuntimeException('Translation already upgraded.');if($old->approved_at)$old->update(['pending_payload'=>$payload]);else $old->update(['payload'=>$payload,'approved_at'=>null]);}else{$fresh->outputs()->create(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash,'payload'=>$payload]);}$usage->update(['status'=>'generated']);});
     if($usage->kind==='embedding'){try{app(\App\Services\VectorIndex::class)->put($a,$payload['vector']);}catch(\Throwable $e){Log::warning('Vector sync failed',['website_id'=>$this->siteId]);}}
    }catch(\Throwable $e){
-    if(in_array($usage->kind,['audio','audio_en','thumbnail'],true)&&isset($payload['path']))Storage::disk('local')->delete($payload['path']);
+    if(in_array($usage->kind,['audio','audio_en','thumbnail'],true)&&isset($payload['path'])&&\App\Editorial\MediaObjects::owned($payload['path']))\App\Editorial\MediaObjects::delete($payload['path']);
     $code=$e instanceof \Illuminate\Http\Client\RequestException?'provider_http_'.$e->response->status():($e instanceof \Illuminate\Http\Client\ConnectionException?'provider_timeout_or_connection':(in_array($e->getMessage(),['provider_response_incomplete','invalid_summary_output','missing_translation_or_text','translation_layout_mismatch','stale_narration','narration_too_long','narration_edition_unavailable'],true)?$e->getMessage():'generation_failed'));
     $usage->update(['status'=>'failed','error_code'=>$code]);Log::warning('News AI job failed',['website_id'=>$this->siteId,'usage_id'=>$usage->id,'code'=>$code]);
    }finally{$usage->update(['duration_ms'=>(int)((microtime(true)-$start)*1000)]);$lock->release();}

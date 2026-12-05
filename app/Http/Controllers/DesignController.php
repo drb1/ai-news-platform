@@ -50,7 +50,7 @@ class DesignController {
   return back()->with('notice',$publish?'Website design published.':'Draft reset to published settings.');
  }
  public function preview(Access $access,Design $design){
-  $access->requireOwner();request()->attributes->set('design.preview',$design->record()?->draft??$design->defaults());
+  $access->requireOwner();request()->attributes->set('design.preview.'.app(\App\Tenancy\CurrentSite::class)->id(),$design->record()?->draft??$design->defaults());
   return response()->view('home',['articles'=>Article::visible()->newsOnly()->forEdition(\App\Themes\Edition::english())->with(['category','user'])->orderByDesc('featured')->latest('published_at')->paginate(12),'category'=>null,'search'=>''])->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
  }
  public function logo(Design $design){return $this->logoResponse($design->current(),$design,false);}

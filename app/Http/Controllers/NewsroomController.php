@@ -129,7 +129,7 @@ class NewsroomController {
    $fresh=Article::lockForUpdate()->findOrFail($article->id);$this->checkAiSource($r,$fresh);$result=$fresh->outputs()->findOrFail($output->id);
    abort_unless($result->source_hash===$fresh->sourceHash(),409);abort_unless(in_array($result->kind,['categorise','seo','thumbnail'],true),422);
    if($result->kind==='thumbnail'){
-    $path=$result->payload['path']??null;abort_unless(is_string($path)&&Storage::disk('local')->exists($path),404);
+    $path=$result->payload['path']??null;abort_unless(is_string($path)&&\App\Editorial\MediaObjects::exists($path),404);
     $data=['image_path'=>$path,'image_credit'=>'AI-generated illustration'];
    }else $data=$result->kind==='categorise'?['category_id'=>Category::where('slug',$result->payload['category_slug'])->firstOrFail()->id]:['seo_description'=>mb_substr($result->payload['seo_description'],0,320)];
    $fresh->update($data+['revision'=>$fresh->revision+1]);app(\App\Editorial\Workflow::class)->record($fresh,$fresh->status,$r->user()->id,'ai_'.$result->kind.'_applied');
@@ -148,8 +148,8 @@ class NewsroomController {
  public function previewThumbnail(Article $article,AiOutput $output){
   $this->access()->requirePublisher();
   abort_unless((int)$output->article_id===(int)$article->id&&$output->kind==='thumbnail'&&$output->source_hash===$article->sourceHash(),404);
-  $path=$output->payload['path']??null;abort_unless(is_string($path)&&Storage::disk('local')->exists($path),404);
-  return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'image/jpeg','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+  $path=$output->payload['path']??null;abort_unless(is_string($path)&&\App\Editorial\MediaObjects::exists($path),404);
+  return \App\Editorial\MediaObjects::response($path,['Content-Type'=>'image/jpeg','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
  }
- public function previewAudio(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless($output->article_id===$article->id&&\App\Editorial\Narration::isAudio($output->kind)&&$output->source_hash===$article->sourceHash()&&\App\Editorial\Narration::matches($article,$output->kind,$output->payload),404);$path=$output->payload['path'];abort_unless(Storage::disk('local')->exists($path),404);return response()->file(Storage::disk('local')->path($path),['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-store']);}
+ public function previewAudio(Article $article,AiOutput $output){$this->access()->requirePublisher();abort_unless($output->article_id===$article->id&&\App\Editorial\Narration::isAudio($output->kind)&&$output->source_hash===$article->sourceHash()&&\App\Editorial\Narration::matches($article,$output->kind,$output->payload),404);$path=$output->payload['path'];abort_unless(\App\Editorial\MediaObjects::exists($path),404);return \App\Editorial\MediaObjects::response($path,['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-store']);}
 }
