@@ -1,0 +1,46 @@
+<?php
+namespace App\Http\Controllers;
+use App\Models\{GlobalAiSetting,Organisation,PlatformAudit,RemoteServer};
+use App\Services\GlobalAi;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB,Validator};
+final class GlobalAiController{
+ public function index(GlobalAi $ai){
+  abort_if(config('remote.mode'),404);$s=$ai->settings();
+  $configured=['openai'=>(bool)$s['openai_key'],'speech'=>(bool)$s['speech_key']];unset($s['openai_key'],$s['speech_key']);
+  $orgs=Organisation::with('licence')->orderBy('name')->paginate(25);
+  $policies=DB::table('publisher_ai_policies')->whereIn('organisation_id',$orgs->pluck('id'))->get()->keyBy('organisation_id');
+  $usage=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfMonth())->selectRaw('organisation_id, sum(units) as units, count(*) as attempts')->groupBy('organisation_id')->get()->keyBy('organisation_id');
+  return response()->view('platform.global-ai',['settings'=>$s,'configured'=>$configured,'organisations'=>$orgs,'policies'=>$policies,'usage'=>$usage])->header('Cache-Control','private, no-store');
+ }
+ public function save(Request $r,GlobalAi $ai){
+  abort_if(config('remote.mode'),404);
+  $rules=['enabled'=>'required|boolean','openai_key'=>'nullable|string|max:512','speech_key'=>'nullable|string|max:512','clear_openai'=>'nullable|boolean','clear_speech'=>'nullable|boolean','openai_model'=>'required|string|regex:/^[a-zA-Z0-9_.-]{1,100}$/D','image_model'=>'required|string|regex:/^[a-zA-Z0-9_.-]{1,100}$/D','speech_region'=>'required|regex:/^[a-z0-9]{2,32}$/D','speech_voice'=>'required|in:ne-NP-HemkalaNeural,ne-NP-SagarNeural','speech_voice_en'=>'required|in:en-GB-SoniaNeural,en-GB-RyanNeural','max_output_tokens'=>'required|integer|min:1000|max:12000'];
+  $v=Validator::make($r->only(array_keys($rules)),$rules);if($v->fails())return redirect()->route('platform.globalAi.index')->withErrors($v);
+  $d=$v->validated();DB::transaction(function()use($ai,$d){
+   $s=$ai->settings();foreach(['openai','speech'] as $name){if(!empty($d['clear_'.$name]))$s[$name.'_key']=null;elseif(!empty($d[$name.'_key']))$s[$name.'_key']=$d[$name.'_key'];}
+   $s=array_replace($s,array_intersect_key($d,array_flip(['enabled','openai_model','image_model','speech_region','speech_voice','speech_voice_en','max_output_tokens'])));
+   $record=GlobalAiSetting::firstOrNew(['id'=>1]);$record->id=1;$record->settings=$s;$record->save();
+   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.settings_updated','subject_type'=>'GlobalAiSetting','subject_id'=>1,'details'=>['enabled'=>(bool)$s['enabled']]]);
+  });return redirect()->route('platform.globalAi.index')->with('notice','Global AI settings saved. No provider credentials are distributed.');
+ }
+ public function policy(Request $r,Organisation $organisation){
+  abort_if(config('remote.mode'),404);$d=$r->validate(['mode'=>'required|in:gateway,byok,disabled','daily_units'=>'required|integer|min:0|max:100000','monthly_units'=>'required|integer|min:0|max:1000000']);
+  DB::transaction(function()use($organisation,$d){
+   $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$lic=$org->licence()->lockForUpdate()->firstOrFail();
+   $lic->update(['ai_mode'=>$d['mode']]);DB::table('publisher_ai_policies')->updateOrInsert(['organisation_id'=>$org->id],['daily_units'=>$d['daily_units'],'monthly_units'=>$d['monthly_units'],'created_at'=>now(),'updated_at'=>now()]);
+   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.policy_updated','subject_type'=>'Organisation','subject_id'=>$org->id,'details'=>$d]);
+  });return redirect()->route('platform.globalAi.index')->with('notice','Publisher AI policy saved.');
+ }
+ public function remote(Request $r,GlobalAi $ai){
+  abort_if(config('remote.mode'),404);abort_unless($r->isSecure(),403);abort_if(strlen($r->getContent())>300000,413);
+  abort_unless(preg_match('/^([a-f0-9-]{36})\.([a-f0-9]{64})$/D',$r->bearerToken()??'',$m),401);
+  $s=RemoteServer::where('installation_id',$m[1])->first();abort_unless($s&&$s->enabled&&hash_equals($s->token_hash,hash('sha256',$m[2])),401);
+  $d=$r->validate(['domain'=>'required|string|max:253','request_id'=>'required|uuid','kind'=>'required|in:'.implode(',',GlobalAi::KINDS),'payload'=>'required|array']);
+  $site=$s->website;abort_unless($site&&$site->domain===$d['domain'],403);
+  try{$result=$ai->execute($site,$d['kind'],$d['payload'],$d['request_id']);}
+  catch(\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e){throw $e;}
+  catch(\Throwable){return response()->json(['message'=>'Global AI request failed. No automatic retry.'],502);}
+  return response()->json($result)->header('Cache-Control','private, no-store');
+ }
+}

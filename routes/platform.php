@@ -9,6 +9,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::post('/mfa',[\App\Http\Controllers\PlatformMfaController::class,'verify'])->middleware('throttle:5,1,platform-mfa:')->name('mfa.verify');
  Route::post('/logout',[PlatformAuthController::class,'logout'])->name('logout');
  Route::get('/remote-logo',[\App\Http\Controllers\RemoteOperationsController::class,'logo'])->middleware('throttle:20,1,remote-logo:')->name('remote.logo');
+ Route::post('/remote-ai',[\App\Http\Controllers\GlobalAiController::class,'remote'])->middleware('throttle:60,1,remote-ai:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('remote.ai');
  Route::post('/remote-heartbeat',[\App\Http\Controllers\RemoteServerController::class,'heartbeat'])->middleware('throttle:120,1,remote-heartbeat:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('remote.heartbeat');
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
   Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
@@ -21,6 +22,9 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-servers',[\App\Http\Controllers\RemoteServerController::class,'create'])->middleware('throttle:10,1,remote-register:')->name('remote.create');
   Route::post('/remote-servers/{server}/rotate',[\App\Http\Controllers\RemoteServerController::class,'rotate'])->middleware('throttle:5,1,remote-rotate:')->name('remote.rotate');
   Route::post('/remote-servers/{server}/status',[\App\Http\Controllers\RemoteServerController::class,'status'])->middleware('throttle:10,1,remote-status:')->name('remote.status');
+  Route::get('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'index'])->name('globalAi.index');
+  Route::post('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'save'])->middleware('throttle:5,1,global-ai-settings:')->name('globalAi.save');
+  Route::post('/ai-services/{organisation}',[\App\Http\Controllers\GlobalAiController::class,'policy'])->name('globalAi.policy');
   Route::get('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'show'])->whereNumber('website')->name('publisherStorage.show');
   Route::post('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'save'])->whereNumber('website')->middleware('throttle:5,1,publisher-storage-save:')->name('publisherStorage.save');
   Route::post('/publisher-storage/{website}/select',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'select'])->whereNumber('website')->name('publisherStorage.select');

@@ -40,8 +40,8 @@ final class RemoteAgent{
     $plan=Plan::updateOrCreate(['code'=>'remote-installation'],['name'=>'Central licence','features'=>$d['features'],'website_limit'=>1,'editor_limit'=>max(1,(int)$d['editor_limit']),'active'=>true]);
     $lic=Licence::where('organisation_id',$org->id)->first();
     $values=['plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>$d['active']?'active':'suspended','starts_at'=>$lic?->starts_at??now(),'ends_at'=>$d['ends_at'],'updates_until'=>$d['updates_until']];
-    if($lic){$lic->update($values);if($lic->ai_mode==='platform')$lic->update(['ai_mode'=>'disabled']);}
-    else Licence::create($values+['organisation_id'=>$org->id,'ai_mode'=>'disabled']);
+    if($lic){$lic->update($values);if(($d['ai_mode']??null)==='gateway')$lic->update(['ai_mode'=>'gateway']);elseif(in_array($lic->ai_mode,['platform','gateway'],true))$lic->update(['ai_mode'=>'disabled']);}
+    else Licence::create($values+['organisation_id'=>$org->id,'ai_mode'=>($d['ai_mode']??null)==='gateway'?'gateway':'disabled']);
    });
    $disk=Storage::disk('local');$tmp=RemoteLease::PATH.'.'.bin2hex(random_bytes(8)).'.tmp';
    try{if(!$disk->put($tmp,json_encode($envelope,JSON_THROW_ON_ERROR))||!$disk->move($tmp,RemoteLease::PATH))throw new \RuntimeException('Unable to persist signed lease.');}

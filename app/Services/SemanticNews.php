@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\{Http,Cache,Log};
 final class SemanticNews{
  public function key(Licence $lic):string{
   if((int)$lic->organisation_id!==(int)app(CurrentSite::class)->get()->organisation_id)throw new \RuntimeException('Invalid licence.');
-  $key=$lic->ai_mode==='byok'?PublisherAiCredential::where('organisation_id',$lic->organisation_id)->first()?->openai_key:config('lnn.openai_key');
+  $key=$lic->ai_mode==='byok'?PublisherAiCredential::where('organisation_id',$lic->organisation_id)->first()?->openai_key:app(GlobalAi::class)->value('openai_key');
   if(!$key)throw new \RuntimeException('Configure OpenAI credentials.');return $key;
  }
- public function embed(string $text,Licence $lic):array{
-  $res=Http::withToken($this->key($lic))->connectTimeout(4)->timeout(15)->post('https://api.openai.com/v1/embeddings',['model'=>'text-embedding-3-small','dimensions'=>256,'input'=>mb_substr(trim($text),0,4000)])->throw()->json();
+ public function embed(string $text,Licence $lic,string $kind='embedding'):array{
+  $payload=['model'=>'text-embedding-3-small','dimensions'=>256,'input'=>mb_substr(trim($text),0,4000)];$res=$lic->ai_mode==='gateway'?app(GlobalAi::class)->request($lic,$kind,$payload):Http::withToken($this->key($lic))->connectTimeout(4)->timeout(15)->post('https://api.openai.com/v1/embeddings',$payload)->throw()->json();
   $v=$res['data'][0]['embedding']??[];if(count($v)!==256||count(array_filter($v,fn($n)=>is_numeric($n)&&is_finite((float)$n)))!==256)throw new \RuntimeException('Invalid embedding.');return array_map('floatval',$v);
  }
  public static function cosine(array $a,array $b):float{
@@ -29,7 +29,7 @@ final class SemanticNews{
   arsort($scores);return $scores;
  }
  public function duplicates(Article $a,Licence $lic):array{
-  $v=$this->vector($a)??$this->embed($a->title."\n".ArticleText::plain($a->body,$a->body_format??'plain'),$lic);
+  $v=$this->vector($a)??$this->embed($a->title."\n".ArticleText::plain($a->body,$a->body_format??'plain'),$lic,'duplicate');
   $scores=$this->rank($v,false,$a->id);foreach($this->rank($v,true,$a->id) as $id=>$score)$scores[$id]=max($scores[$id]??-1,$score);arsort($scores);$scores=array_slice($scores,0,5,true);$matches=[];$articles=Article::visible()->whereIn('id',array_keys($scores))->get()->keyBy('id');
   foreach($scores as $id=>$score){if($score<.72||!$articles->has($id))continue;$other=$articles->get($id);$matches[]=['headline'=>$other->title,'slug'=>$other->slug,'similarity'=>round($score,3)];}
   return ['matches'=>$matches,'note'=>'Similarity is not proof of duplication. Only indexed published stories are compared.'];

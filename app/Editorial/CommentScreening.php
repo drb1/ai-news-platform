@@ -18,14 +18,14 @@ final class CommentScreening{
    $comment->update(['screen_attempts'=>$comment->screen_attempts+1,'screen_attempted_at'=>now()]);
    try{
     $lic=app(Entitlements::class)->requireAi('moderation');
-    $key=app(SemanticNews::class)->key($lic);
+    $key=$lic->ai_mode==='gateway'?null:app(SemanticNews::class)->key($lic);
     $usage=DB::transaction(function()use($site,$comment,$lic){
      Website::lockForUpdate()->findOrFail($site->id);
      if(AiUsage::where('kind','moderation')->where('created_at','>=',now()->startOfDay())->count()>=max(1,(int)config('lnn.comment_daily_limit',200)))throw new \RuntimeException('Daily screening limit reached');
      return AiUsage::create(['article_id'=>$comment->article_id,'kind'=>'moderation','source_hash'=>hash('sha256',$comment->body),'status'=>'started','input_chars'=>mb_strlen($comment->body),'billing_mode'=>$lic->ai_mode]);
     });
     if($lic->ai_mode==='prepaid')app(Credits::class)->reserve($lic->organisation_id,'moderation','usage:'.$usage->id);
-    $r=Http::withToken($key)->connectTimeout(4)->timeout(15)->post('https://api.openai.com/v1/moderations',['model'=>'omni-moderation-latest','input'=>$comment->body])->throw()->json();
+    $payload=['model'=>'omni-moderation-latest','input'=>$comment->body];$r=$lic->ai_mode==='gateway'?app(\App\Services\GlobalAi::class)->request($lic,'moderation',$payload):Http::withToken($key)->connectTimeout(4)->timeout(15)->post('https://api.openai.com/v1/moderations',$payload)->throw()->json();
     $result=$r['results'][0]??null;if(!is_array($result)||!is_bool($result['flagged']??null))throw new \RuntimeException('Invalid moderation response');
     $categories=array_keys(array_filter($result['categories']??[],fn($v)=>$v===true));
     $spam=preg_match('~https?://|www\\.~i',$comment->body)===1;
