@@ -15,16 +15,18 @@ final class MigrationRecoveryController{
   return response()->view('admin.migration-recovery',compact('filter','page','counts','rows','total'))->header('Cache-Control','private, no-store');
  }
  public function approve(Request $r,Access $access,MigrationRecovery $recovery){
-  $access->requireOwner();$d=$r->validate(['items'=>'required|array|min:1|max:50','items.*'=>'required|regex:/^[1-9][0-9]*:[1-9][0-9]*$/D','confirm'=>'accepted','publish'=>'nullable|boolean']);
+  $access->requireOwner();try{$d=$r->validate(['items'=>'required|array|min:1|max:50','items.*'=>'required|regex:/^[1-9][0-9]*:[1-9][0-9]*$/D','confirm'=>'accepted','publish'=>'nullable|boolean']);}
+  catch(\Illuminate\Validation\ValidationException $e){throw $e->redirectTo(route('publisher.wordpress.recovery',['filter'=>'media']));}
   $done=0;$skipped=0;foreach(array_unique($d['items']) as $item){[$id,$revision]=array_map('intval',explode(':',$item));if($recovery->approve($id,$revision,$r->user()->id,$r->boolean('publish')))$done++;else $skipped++;}
   return redirect()->route('publisher.wordpress.recovery',['filter'=>'media'])->with('notice',"$done reviewed; $skipped skipped (changed, ineligible or unavailable).");
  }
  public function placeholder(Request $r,Access $access){
-  $access->requireOwner();$d=$r->validate(['asset_id'=>'nullable|integer|min:1']);$site=app(CurrentSite::class)->get();
+  $access->requireOwner();try{$d=$r->validate(['asset_id'=>'nullable|integer|min:1']);}
+  catch(\Illuminate\Validation\ValidationException $e){throw $e->redirectTo(route('publisher.wordpress.recovery'));}$site=app(CurrentSite::class)->get();
   $id=$d['asset_id']??null;
   if($id){$asset=\App\Models\MediaAsset::findOrFail($id);abort_unless(\App\Editorial\MediaObjects::exists($asset->path),422,'Select an existing media image.');}
   $profile=$site->publisher_profile??[];$profile['recovery_placeholder_asset_id']=$id?(int)$id:null;$site->update(['publisher_profile'=>$profile]);
-  return back()->with('notice','Default story placeholder updated.');
+  return redirect()->route('publisher.wordpress.recovery')->with('notice','Default story placeholder updated.');
  }
  public function placeholderImage(){
   $id=app(CurrentSite::class)->get()->publisher_profile['recovery_placeholder_asset_id']??null;
