@@ -28,14 +28,14 @@ class Design {
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}
  public function current():array{
-  $request=request();if(!$request->attributes->has('design.current'))$request->attributes->set('design.current',array_replace($this->defaults(),$request->attributes->get('design.preview')??$this->record()?->published??[]));
-  $d=$request->attributes->get('design.current');
+  $request=request();if(!$request->attributes->has('design.current.'.app(CurrentSite::class)->id()))$request->attributes->set('design.current.'.app(CurrentSite::class)->id(),array_replace($this->defaults(),$request->attributes->get('design.preview.'.app(CurrentSite::class)->id())??$this->record()?->published??[]));
+  $d=$request->attributes->get('design.current.'.app(CurrentSite::class)->id());
   return $d;
  }
- public function preview():bool{return request()->attributes->has('design.preview');}
+ public function preview():bool{return request()->attributes->has('design.preview.'.app(CurrentSite::class)->id());}
  public function menu(array $d){
-  $cats=request()->attributes->get('public.menu.categories');
-  if($cats===null){$cats=Category::when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('slug','not like','demo-%'))->orderBy('id')->get()->keyBy('id');request()->attributes->set('public.menu.categories',$cats);}
+  $cats=request()->attributes->get('public.menu.categories.'.app(CurrentSite::class)->id());
+  if($cats===null){$cats=Category::when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('slug','not like','demo-%'))->orderBy('id')->get()->keyBy('id');request()->attributes->set('public.menu.categories.'.app(CurrentSite::class)->id(),$cats);}
   return $d['menu_mode']==='all'?$cats:collect($d['menu'])->map(fn($id)=>$cats->get((int)$id))->filter();
  }
  public function logo(array $d):?MediaAsset{return !empty($d['logo_id'])?MediaAsset::find($d['logo_id']):null;}
