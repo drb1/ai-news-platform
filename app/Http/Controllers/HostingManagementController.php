@@ -49,6 +49,7 @@ final class HostingManagementController {
    if($allocation!==null){
     $old=DB::table('hosting_allocations')->where('hosting_pool_id',$pool)->where('id',$allocation)->lockForUpdate()->first();
     abort_unless($old&&$old->state!=='released',404);
+    if(DB::table('hosting_provision_requests')->where('hosting_allocation_id',$allocation)->exists())throw ValidationException::withMessages(['state'=>'A provider provisioning request exists. Reconcile the infrastructure before modifying this reservation.']);
     if($old->kind!==$d['kind']||$old->state==='confirmed'&&$d['state']!=='confirmed'||$old->state==='confirmed'&&(string)$old->provider_reference!==(string)$d['provider_reference'])
      throw ValidationException::withMessages(['state'=>'Confirmed server identity and allocation kind cannot be changed. Reconcile with the provider first.']);
     if($old->remote_server_id!==null&&(int)$old->remote_server_id!==(int)$d['remote_server_id'])throw ValidationException::withMessages(['remote_server_id'=>'Existing publisher server assignment cannot be changed.']);
@@ -72,6 +73,7 @@ final class HostingManagementController {
    abort_unless(DB::table('hosting_pools')->where('id',$pool)->lockForUpdate()->first(),404);
    $a=DB::table('hosting_allocations')->where('hosting_pool_id',$pool)->where('id',$allocation)->lockForUpdate()->first();
    abort_unless($a&&$a->state!=='released',404);
+   if(DB::table('hosting_provision_requests')->where('hosting_allocation_id',$allocation)->exists())throw ValidationException::withMessages(['provider_reconciled'=>'Provider request requires explicit infrastructure reconciliation before release.']);
    if($a->remote_server_id&&Website::where('remote_server_id',$a->remote_server_id)->exists())throw ValidationException::withMessages(['provider_reconciled'=>'Detach or migrate the publisher safely before releasing this allocation.']);
    DB::table('hosting_allocations')->where('id',$allocation)->update(['state'=>'released','remote_server_id'=>null,'updated_at'=>now()]);
    $this->audit('hosting.allocation_released','HostingAllocation',$allocation,['provider_reference'=>$a->provider_reference,'remote_server_id'=>$a->remote_server_id]);
@@ -84,6 +86,8 @@ final class HostingManagementController {
   DB::transaction(function()use($website,$d){
    $site=Website::lockForUpdate()->findOrFail($website->id);
    abort_if($site->remote_server_id,422,'Dedicated hosting is priced in its VPS allocation; client-owned hosting has no central hosting charge.');
+   $existing=DB::table('hosting_contracts')->where('publisher_site_id',$site->id)->first();
+   if($existing&&($existing->hosting_package_id!==null||$existing->next_bill_on!==null)&&((int)$existing->monthly_price_pence!==(int)$d['monthly_price_pence']||(int)$existing->storage_warning_gib!==(int)($d['storage_warning_gib']??0)))throw ValidationException::withMessages(['monthly_price_pence'=>'Use Hosting packages & billing to change scheduled or package-linked terms.']);
    $values=['monthly_price_pence'=>(int)$d['monthly_price_pence'],'storage_warning_gib'=>$d['storage_warning_gib']??null,'paid_through'=>$d['paid_through']??null];
    DB::table('hosting_contracts')->upsert([$values+['publisher_site_id'=>$site->id,'created_at'=>now(),'updated_at'=>now()]],['publisher_site_id'],['monthly_price_pence','storage_warning_gib','paid_through','updated_at']);
    $profile=$site->publisher_profile??[];

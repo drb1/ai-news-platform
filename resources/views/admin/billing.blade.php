@@ -1,7 +1,7 @@
 @extends('admin.layout')
 @section('title','Billing and AI')
 @section('content')
-<h1>Billing &amp; AI settings</h1>
+<h1>Billing &amp; AI settings</h1><p><a href="{{ route('billing.hosting') }}">Hosting &amp; usage dashboard</a></p>
 <div class="card"><h2>{{ $licence->plan->name }} — {{ ucfirst($licence->kind) }}</h2><p>{{ $licence->isActive()?'Active':'Inactive' }} · {{ $licence->ends_at?->toDateString() ?? 'No fixed expiry' }}</p><p>Hosting and updates are separate from software access.</p><p>Sandbox checkout only. No real payment, VAT invoice or automatic renewal is supported.</p>
 @if(request('checkout'))<p>Checkout return is not proof of payment. Refresh after the signed webhook is processed.</p>@endif
 @if($enabled && $licence->kind==='subscription')

@@ -138,15 +138,24 @@ final class TenantRelocation{
   }
   return $row;
  }
- public function restore(string $domain,string $directory,string $sha,bool $execute,bool $localizeObjects=false):array{
+ public function restore(string $domain,string $directory,string $sha,bool $execute,bool $localizeObjects=false,bool $centralPreflight=false):array{
   $this->assertSchema();
-  if(!config('remote.mode')||config('remote.domain')!==$domain||!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new \RuntimeException('A dedicated remote target and exact manifest digest are required.');
+  if(!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new \RuntimeException('Exact manifest digest required.');
+  $target=null;
+  if($centralPreflight){
+   if(config('remote.mode')||$execute)throw new \RuntimeException('Return preflight is read-only and central-only.');
+   $target=Website::where('domain',$domain)->whereNotNull('remote_server_id')->where('active',false)->first();
+   if(!$target||$target->organisation->websites()->count()!==1)throw new \RuntimeException('Require an inactive single-site central placeholder assigned to a remote installation.');
+  }elseif(!config('remote.mode')||config('remote.domain')!==$domain)throw new \RuntimeException('A dedicated remote target and exact manifest digest are required.');
   $root=realpath($directory);if(!$root||!is_dir($root)||is_link($directory))throw new \RuntimeException('Invalid snapshot directory.');
   $raw=file_get_contents($this->safe($root,'manifest.json'));if(!hash_equals($sha,hash('sha256',$raw)))throw new \RuntimeException('Manifest digest mismatch.');
   $m=json_decode($raw,true,512,JSON_THROW_ON_ERROR);$id=(int)($m['website_id']??0);$org=(int)($m['organisation_id']??0);
   if(($m['schema']??null)!==1||($m['domain']??null)!==$domain||$id<1||$org<1||$m['migrations']!==$this->migrations()||array_keys($m['tables'])!==self::ORDER)throw new \RuntimeException('Snapshot does not match target schema or publisher.');
+  $targetRows=[];$collisions=[];
   foreach(self::ORDER as $table){
-   if(DB::table($table)->exists())throw new \RuntimeException('Target is not empty: '.$table);
+   if(!$centralPreflight&&DB::table($table)->exists())throw new \RuntimeException('Target is not empty: '.$table);
+   if($centralPreflight&&in_array($table,self::TENANT,true))$targetRows[$table]=DB::table($table)->where('website_id',$target->id)->count();
+   $collisions[$table]=0;
    $relative='rows/'.$table.'.jsonl';$actual=$this->record($root,$relative);$expected=$m['tables'][$table];
    if($actual['sha256']!==$expected['sha256']||$actual['bytes']!==$expected['bytes'])throw new \RuntimeException('Row file checksum mismatch.');
    $count=0;$columns=Schema::getColumnListing($table);sort($columns);
@@ -156,6 +165,7 @@ final class TenantRelocation{
     if($table==='websites'&&((int)$row['id']!==$id||(int)$row['organisation_id']!==$org||$row['domain']!==$domain||$row['active']||$row['remote_server_id']!==null))throw new \RuntimeException('Invalid website row.');
     if($table==='organisations'&&(int)$row['id']!==$org||$table==='licences'&&(int)$row['organisation_id']!==$org)throw new \RuntimeException('Invalid organisation row.');
     if($table==='users'&&($row['role']!=='editor'||!$row['password_setup_pending']||$row['platform_totp_secret']!==null||$row['remember_token']!==null))throw new \RuntimeException('Unsafe account row.');
+    if($centralPreflight&&isset($row['id'])&&DB::table($table)->where('id',$row['id'])->exists())$collisions[$table]++;
     $count++;
    }
    if($count!==$expected['count'])throw new \RuntimeException('Row count mismatch.');
@@ -169,6 +179,7 @@ final class TenantRelocation{
   }
   $budget=$m['staging_budget']??null;if($budget!==null&&(!is_array($budget)||count($budget)>80||count(array_unique($budget))!==count($budget)||count(array_filter($budget,'is_int'))!==count($budget)))throw new \RuntimeException('Invalid staging budget.');
   $result=['domain'=>$domain,'manifest_sha256'=>$sha,'rows'=>array_sum(array_column($m['tables'],'count')),'files'=>count($m['files']),'executed'=>$execute,'localized_objects'=>count($mapping)];
+  if($centralPreflight)return $result+['target_website_id'=>$target->id,'target_existing_tenant_rows'=>$targetRows,'primary_key_collisions'=>$collisions,'import_supported'=>false,'blocker'=>'Schema-specific ID, identity and media reconciliation is required; no data was written.'];
   if(!$execute)return $result;
   // Preserve IDs/path namespaces; no file overwrite. Identical partial copies may be resumed.
   foreach($m['files'] as $path=>$expected){

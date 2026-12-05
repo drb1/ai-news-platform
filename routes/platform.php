@@ -18,6 +18,10 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-releases',[\App\Http\Controllers\RemoteOperationsController::class,'release'])->name('remote.release');
   Route::post('/remote-servers/{server}/release',[\App\Http\Controllers\RemoteOperationsController::class,'assign'])->name('remote.assignRelease');
   Route::post('/remote-servers/{server}/configuration',[\App\Http\Controllers\RemoteOperationsController::class,'configure'])->name('remote.configure');
+  Route::get('/hosting/commercial',[\App\Http\Controllers\HostingCommercialController::class,'index'])->name('hosting.commercial');
+  Route::post('/hosting/packages',[\App\Http\Controllers\HostingCommercialController::class,'package'])->middleware('throttle:10,1')->name('hosting.package');
+  Route::post('/hosting/schedule/{website}',[\App\Http\Controllers\HostingCommercialController::class,'assign'])->whereNumber('website')->middleware('throttle:20,1')->name('hosting.schedule');
+  Route::post('/hosting/invoices/{invoice}/paid',[\App\Http\Controllers\HostingCommercialController::class,'paid'])->whereNumber('invoice')->middleware('throttle:20,1')->name('hosting.paid');
   Route::get('/hosting',[\App\Http\Controllers\HostingManagementController::class,'index'])->name('hosting.index');
   Route::post('/hosting/pools',[\App\Http\Controllers\HostingManagementController::class,'pool'])->middleware('throttle:20,1')->name('hosting.pool.create');
   Route::post('/hosting/pools/{pool}',[\App\Http\Controllers\HostingManagementController::class,'pool'])->whereNumber('pool')->middleware('throttle:20,1')->name('hosting.pool.update');

@@ -53,6 +53,12 @@ final class RemoteOperationsTest extends TestCase{
    $site->update(['active'=>false]);$r=$service->export($site->domain,$snapshot);
    $this->assertSame(1,$r['files']);$this->assertStringNotContainsString('other-private@example.test',file_get_contents($snapshot.'/rows/users.jsonl'));
    $this->assertFileDoesNotExist($snapshot.'/media/sites/'.$other->id.'/articles/secret.jpg');
+   $server=RemoteServer::create(['name'=>'Return test','installation_id'=>(string)\Illuminate\Support\Str::uuid(),'token_hash'=>hash('sha256','return-test')]);
+   $site->update(['remote_server_id'=>$server->id]);
+   $preview=$service->restore($site->domain,$snapshot,$r['manifest_sha256'],false,true,true);
+   $this->assertFalse($preview['import_supported']);$this->assertSame(1,$preview['primary_key_collisions']['articles']);$this->assertSame(1,$preview['target_existing_tenant_rows']['articles']);
+   $this->assertSame('Preserved',DB::table('articles')->where('id',$article->id)->value('title'));
+   $site->update(['remote_server_id'=>null]);
    config(['database.connections.relocation_target'=>['driver'=>'sqlite','database'=>':memory:','prefix'=>'','foreign_key_constraints'=>true]]);
    Artisan::call('migrate',['--database'=>'relocation_target','--force'=>true]);
    DB::setDefaultConnection('relocation_target');Storage::set('local',Storage::build(['driver'=>'local','root'=>$dest,'throw'=>true]));
