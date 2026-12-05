@@ -19,6 +19,7 @@ trap cleanup EXIT
 docker network create "$net" >/dev/null
 # Real HTTPS with an ephemeral test CA; no disabling certificate validation.
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=control.phase3.test' -addext 'subjectAltName=DNS:control.phase3.test' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$work/tls.key" -out "$work/tls.crt" 2>/dev/null
+chmod 644 "$work/tls.crt"
 cat >"$work/default.conf" <<EOF
 server {
  listen 443 ssl;
@@ -97,6 +98,8 @@ check_lease(){
 }
 # Stop TLS listener without altering the signed lease or private data.
 docker exec "$proxy" nginx -s stop
+for i in $(seq 1 20); do docker exec "$proxy" test ! -e /var/run/nginx.pid && break; sleep 1; done
+docker exec "$proxy" test ! -e /var/run/nginx.pid
 if artisan platform:remote-sync; then echo 'Unexpected heartbeat success during outage' >&2; exit 1; fi
 check_lease yes
 docker exec "$remote" curl -fsS -H 'Host: publisher.phase3.test' http://127.0.0.1/news/remote-only >/dev/null
