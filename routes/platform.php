@@ -18,6 +18,13 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-releases',[\App\Http\Controllers\RemoteOperationsController::class,'release'])->name('remote.release');
   Route::post('/remote-servers/{server}/release',[\App\Http\Controllers\RemoteOperationsController::class,'assign'])->name('remote.assignRelease');
   Route::post('/remote-servers/{server}/configuration',[\App\Http\Controllers\RemoteOperationsController::class,'configure'])->name('remote.configure');
+  Route::get('/hosting',[\App\Http\Controllers\HostingManagementController::class,'index'])->name('hosting.index');
+  Route::post('/hosting/pools',[\App\Http\Controllers\HostingManagementController::class,'pool'])->middleware('throttle:20,1')->name('hosting.pool.create');
+  Route::post('/hosting/pools/{pool}',[\App\Http\Controllers\HostingManagementController::class,'pool'])->whereNumber('pool')->middleware('throttle:20,1')->name('hosting.pool.update');
+  Route::post('/hosting/pools/{pool}/allocations',[\App\Http\Controllers\HostingManagementController::class,'allocation'])->whereNumber('pool')->middleware('throttle:20,1')->name('hosting.allocation.create');
+  Route::post('/hosting/pools/{pool}/allocations/{allocation}',[\App\Http\Controllers\HostingManagementController::class,'allocation'])->whereNumber('pool')->whereNumber('allocation')->middleware('throttle:20,1')->name('hosting.allocation.update');
+  Route::post('/hosting/pools/{pool}/allocations/{allocation}/release',[\App\Http\Controllers\HostingManagementController::class,'release'])->whereNumber('pool')->whereNumber('allocation')->middleware('throttle:10,1')->name('hosting.allocation.release');
+  Route::post('/hosting/publishers/{website}',[\App\Http\Controllers\HostingManagementController::class,'contract'])->whereNumber('website')->middleware('throttle:20,1')->name('hosting.contract');
   Route::get('/remote-servers',[\App\Http\Controllers\RemoteServerController::class,'index'])->name('remote.index');
   Route::post('/remote-servers',[\App\Http\Controllers\RemoteServerController::class,'create'])->middleware('throttle:10,1,remote-register:')->name('remote.create');
   Route::post('/remote-servers/{server}/rotate',[\App\Http\Controllers\RemoteServerController::class,'rotate'])->middleware('throttle:5,1,remote-rotate:')->name('remote.rotate');
