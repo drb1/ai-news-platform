@@ -20,9 +20,10 @@ final class WordPressImportController{
  }
  public function preview(Request $r,Access $access){
   $access->requireOwner();
-  $r->validate(['export'=>'required|file|max:32768','media'=>'nullable|file|max:24576','limit'=>'required|in:10,100,1000,0','language'=>'required|in:ne,en','publish'=>'nullable|boolean','allow_missing_media'=>'nullable|boolean']);
+  try{$r->validate(['export'=>'required|file|max:32768','media'=>'nullable|file|max:24576','limit'=>'required|in:10,100,1000,0','language'=>'required|in:ne,en','publish'=>'nullable|boolean','allow_missing_media'=>'nullable|boolean']);}
+  catch(\Illuminate\Validation\ValidationException $e){throw $e->redirectTo(route('publisher.wordpress.index'));}
   $file=$r->file('export');$format=strtolower($file->getClientOriginalExtension());
-  if(!in_array($format,['json','csv','sql'],true))return back()->withErrors(['export'=>'Choose a JSON, CSV or SQL export.']);
+  if(!in_array($format,['json','csv','sql'],true))return redirect()->route('publisher.wordpress.index')->withErrors(['export'=>'Choose a JSON, CSV or SQL export.']);
   $zip=null;
   try{
    $source=app(WordPressExport::class)->read($file->getRealPath(),$format,(int)$r->input('limit'),$r->input('language'));
@@ -36,7 +37,7 @@ final class WordPressImportController{
    if($zip)Storage::disk('local')->delete($zip);
    Log::warning('WordPress export validation failed',['website_id'=>app(CurrentSite::class)->id(),'exception'=>get_class($e)]);
    $message=$e instanceof \JsonException?'Invalid or truncated JSON. Export again with complete related arrays.':($e::class===\RuntimeException::class?$e->getMessage():'Could not validate the export. Check its format and size.');
-   return back()->withErrors(['export'=>$message]);
+   return redirect()->route('publisher.wordpress.index')->withErrors(['export'=>$message]);
   }
  }
  public function advance(Request $r,WordPressImport $migration,Access $access){

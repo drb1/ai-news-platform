@@ -9,6 +9,16 @@ use Illuminate\Support\Facades\{DB,Storage,Log};
 
 final class WordPressTransferController{
  private const ACTIVE=['created','preflight','awaiting_approval','importing'];
+ // The wizard intentionally uses no-referrer. Never fall back to the session's
+ // previous URL, which may be a publisher logo, media download or another tab.
+ private function validateAction(Request $r,array $rules,?WordPressTransfer $transfer=null):array{
+  $url=$transfer?route('publisher.wordpress.transferShow',$transfer):route('publisher.wordpress.transfer');
+  try{return $r->validate($rules);}
+  catch(\Illuminate\Validation\ValidationException $e){throw $e->redirectTo($url);}
+ }
+ private function returnToTransfer(WordPressTransfer $transfer){
+  return redirect()->route('publisher.wordpress.transferShow',$transfer);
+ }
  private function activeTransfer():?WordPressTransfer{
   return WordPressTransfer::whereIn('status',self::ACTIVE)->latest('id')->first();
  }
@@ -27,11 +37,12 @@ final class WordPressTransferController{
  }
  public function index(Access $access){
   $access->requireOwner();$active=$this->activeTransfer();
-  return $active?redirect()->route('publisher.wordpress.transferShow',$active):$this->page();
+  if($active){request()->session()->keep(['notice','errors','_old_input']);return $this->returnToTransfer($active);}
+  return $this->page();
  }
  public function show(WordPressTransfer $transfer,Access $access){$access->requireOwner();return $this->page($transfer);}
  public function create(Request $r,Access $access){
-  $access->requireOwner();$d=$r->validate(['language'=>'required|in:ne,en']);
+  $access->requireOwner();$d=$this->validateAction($r,['language'=>'required|in:ne,en']);
   $secret=bin2hex(random_bytes(32));[$t,$created]=DB::transaction(function()use($r,$d,$secret){
    Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());
    if($active=$this->activeTransfer())return [$active,false];
@@ -49,8 +60,8 @@ final class WordPressTransferController{
   });
  }
  public function approve(Request $r,WordPressTransfer $transfer,Access $access,WordPressPush $push){
-  $access->requireOwner();$r->validate(['confirm'=>'accepted']);
-  return $push->locked($transfer->id,function()use($transfer){$t=$transfer->fresh();abort_unless(in_array($t->status,['awaiting_approval','importing','completed'],true),409);if($t->status==='awaiting_approval')$t->update(['status'=>'importing']);return back()->with('notice',$t->status==='completed'?'Import already completed.':'Preflight approved. Connector v1.1 automatically resumes if running. If using an older or paused connector, click Start / Resume in WordPress.');});
+  $access->requireOwner();$this->validateAction($r,['confirm'=>'accepted'],$transfer);
+  return $push->locked($transfer->id,function()use($transfer){$t=$transfer->fresh();abort_unless(in_array($t->status,['awaiting_approval','importing','completed'],true),409);if($t->status==='awaiting_approval')$t->update(['status'=>'importing']);return $this->returnToTransfer($t)->with('notice',$t->status==='completed'?'Import already completed.':'Preflight approved. Connector v1.1 automatically resumes if running. If using an older or paused connector, click Start / Resume in WordPress.');});
  }
  public function revoke(WordPressTransfer $transfer,Access $access,WordPressPush $push){
   $access->requireOwner();return $push->locked($transfer->id,function()use($transfer){
@@ -61,12 +72,12 @@ final class WordPressTransferController{
     $zip=DB::transaction(function()use($i){$job=WordPressImport::lockForUpdate()->find($i->job_id);if(!$job||!in_array($job->status,['ready','running'],true))return null;$path=$job->media_zip;$job->update(['status'=>'cancelled','payload'=>null,'media_zip'=>null]);return $path;});
     if($zip)Storage::disk('local')->delete($zip);
    }
-   return back()->with('notice','Token revoked; already imported articles retained.');
+   return $this->returnToTransfer($t)->with('notice','Token revoked; already imported articles retained.');
   });
  }
  public function release(Request $r,WordPressTransfer $transfer,Access $access,WordPressPush $push){
-  $access->requireOwner();$d=$r->validate(['items'=>'required|array|min:1|max:50','items.*'=>'required|integer|min:1','confirm'=>'accepted']);
-  $count=$push->locked($transfer->id,fn()=>$push->release($transfer->fresh(),$d['items'],$r->user()->id));return back()->with('notice',"$count published with original dates; changed or ineligible records left unchanged.");
+  $access->requireOwner();$d=$this->validateAction($r,['items'=>'required|array|min:1|max:50','items.*'=>'required|integer|min:1','confirm'=>'accepted'],$transfer);
+  $count=$push->locked($transfer->id,fn()=>$push->release($transfer->fresh(),$d['items'],$r->user()->id));return $this->returnToTransfer($transfer)->with('notice',"$count published with original dates; changed or ineligible records left unchanged.");
  }
  public function report(WordPressTransfer $transfer,Access $access){
   $access->requireOwner();$site=app(CurrentSite::class)->get();

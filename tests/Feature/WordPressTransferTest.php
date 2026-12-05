@@ -130,4 +130,27 @@ final class WordPressTransferTest extends TestCase{
   $this->assertDatabaseHas('articles',['legacy_id'=>90001,'status'=>'draft']);
   $this->assertDatabaseHas('articles',['legacy_id'=>90002,'status'=>'draft']);
  }
+ public function test_wizard_actions_never_redirect_to_logo_or_previous_asset():void{
+  [$site,$owner,$t,$token,$host]=$this->fixtures();
+  $index=$host.'/newsroom/wordpress-import/transfer';$wizard=$index.'/'.$t->id;$logo=$host.'/branding/logo';
+  $push=fn($d)=>$this->postJson($host.'/migration/wordpress/receive',$d,['Authorization'=>'Bearer '.$token]);
+  $push(['op'=>'begin','source_url'=>'https://old.example/','through'=>90001,'total'=>1])->assertOk();
+  $push($this->row(90001))->assertOk();$push(['op'=>'finish'])->assertOk();
+  $this->actingAs($owner);
+  $previous=fn()=> $this->withSession(['_previous'=>['url'=>$logo]]);
+  $previous()->post($index,['language'=>'invalid'])->assertRedirect($index)->assertSessionHasErrors('language');
+  $previous()->post($wizard.'/approve',[])->assertRedirect($wizard)->assertSessionHasErrors('confirm');
+  $previous()->post($wizard.'/approve',['confirm'=>1])->assertRedirect($wizard)->assertSessionHas('notice');
+  $push($this->row(90001))->assertOk();$push(['op'=>'finish'])->assertOk();
+  $item=app(CurrentSite::class)->run($site,fn()=>WordPressTransferItem::where('wordpress_transfer_id',$t->id)->sole());
+  $previous()->post($wizard.'/release',[])->assertRedirect($wizard)->assertSessionHasErrors('items');
+  $previous()->post($wizard.'/release',['items'=>[$item->id],'confirm'=>1])->assertRedirect($wizard)->assertSessionHas('notice');
+  $this->assertDatabaseHas('articles',['legacy_id'=>90001,'status'=>'published']);
+  $new=app(CurrentSite::class)->run($site,fn()=>WordPressTransfer::create(['user_id'=>$owner->id,'session_version'=>(int)$owner->session_version,'token_hash'=>hash('sha256',str_repeat('b',64)),'expires_at'=>now()->addDay(),'language'=>'en']));
+  $previous()->post($index.'/'.$new->id.'/revoke')->assertRedirect($index.'/'.$new->id)->assertSessionHas('notice');
+  $this->assertDatabaseHas('wordpress_transfers',['id'=>$new->id,'status'=>'revoked']);
+  $previous()->post($host.'/newsroom/wordpress-import/preview',[])->assertRedirect($host.'/newsroom/wordpress-import')->assertSessionHasErrors('export');
+  $previous()->post($host.'/newsroom/wordpress-import/recovery/placeholder',['asset_id'=>'bad'])->assertRedirect($host.'/newsroom/wordpress-import/recovery')->assertSessionHasErrors('asset_id');
+  $previous()->post($host.'/newsroom/wordpress-import/recovery/placeholder',[])->assertRedirect($host.'/newsroom/wordpress-import/recovery')->assertSessionHas('notice');
+ }
 }
