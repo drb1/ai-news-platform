@@ -24,7 +24,7 @@ class PlatformController {
  }
  public function organisations(Request $r){
   $q=trim((string)$r->query('q',''));
-  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
+  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q,'enquiry'=>!config('remote.mode')&&$r->filled('enquiry')?DB::table('publisher_enquiries')->where('status','approved')->whereNull('organisation_id')->where('id',(int)$r->query('enquiry'))->first():null]);
  }
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
@@ -37,9 +37,10 @@ class PlatformController {
  public function createOrganisation(Request $r){
   if(config('remote.mode'))throw ValidationException::withMessages(['name'=>'This dedicated installation already has a centrally assigned publisher.']);
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
-  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
+  $d=$r->validate(['enquiry_id'=>'nullable|integer|exists:publisher_enquiries,id','name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
   $brand=app(PublisherBranding::class);$site=null;$written=null;
   try{$org=DB::transaction(function()use($d,$r,$brand,&$site,&$written){
+   $enquiry=null;if(!empty($d['enquiry_id'])){$enquiry=DB::table('publisher_enquiries')->where('id',$d['enquiry_id'])->lockForUpdate()->first();abort_unless($enquiry&&$enquiry->status==='approved'&&!$enquiry->organisation_id,409,'Enquiry already processed or not approved.');abort_unless(($enquiry->hosting==='self-hosted')===!empty($d['remote_server_id']),422,'Hosting choice must match the approved enquiry.');}
    $remote=null;if(!empty($d['remote_server_id'])){
     $remote=\App\Models\RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);
     if(!$remote->enabled||$remote->website()->exists())throw ValidationException::withMessages(['remote_server_id'=>'Choose an enabled, unassigned server.']);
@@ -58,6 +59,7 @@ class PlatformController {
     if($desired)$remote->update(['desired_config'=>$desired,'operation_revision'=>1]);
    }elseif(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
+   if($enquiry)DB::table('publisher_enquiries')->where('id',$enquiry->id)->update(['organisation_id'=>$org->id,'status'=>'provisioned','updated_at'=>now()]);
    return $org;
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
   return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.');

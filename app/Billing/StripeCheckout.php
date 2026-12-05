@@ -35,7 +35,7 @@ class StripeCheckout {
     if($purpose==='software_recurring')abort_unless($this->live()&&config('billing.recurring_enabled')&&in_array($price->period,['monthly','annual'],true)&&(!$lic->ends_at||$lic->ends_at->lte(now())),422,'Start recurring billing after the existing prepaid term expires.');
     abort_if(BillingOrder::where('organisation_id',$org)->where('purpose','software_recurring')->where('test_mode',false)->whereIn('status',['pending','paid','review'])->exists(),409,'An existing recurring subscription requires reconciliation or cancellation first.');
     // One outstanding software order at a time. Operator reconciliation is required for abandoned orders.
-    if(BillingOrder::where('organisation_id',$org)->where('purpose','software')->where('test_mode',!$this->live())->whereIn('status',['pending','review'])->exists())throw ValidationException::withMessages(['purchase'=>'A software order is outstanding. Complete it or contact support.']);
+    if(BillingOrder::where('organisation_id',$org)->whereIn('purpose',['software','software_recurring'])->where('test_mode',!$this->live())->whereIn('status',['pending','review'])->exists())throw ValidationException::withMessages(['purchase'=>'A software order is outstanding. Complete it or contact support.']);
     $data+=['plan_id'=>$lic->plan_id,'period'=>$price->period,'currency'=>$price->currency,'amount_minor'=>$price->amount_minor];
    }
    return BillingOrder::create($data);
@@ -53,7 +53,7 @@ class StripeCheckout {
    'line_items'=>[['quantity'=>1,'price_data'=>$price]],
    'success_url'=>$returnUrl.'?checkout=returned','cancel_url'=>$returnUrl.'?checkout=cancelled',
   ];if($recurring)$data['subscription_data']=['metadata'=>['order_reference'=>$order->reference]];
-  $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference,'Stripe-Version'=>'2024-06-20'])->withOptions(['allow_redirects'=>false])->asForm()->connectTimeout(10)->timeout(25)->post('https://api.stripe.com/v1/checkout/sessions',$data)->throw()->json();;
+  $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference,'Stripe-Version'=>'2024-06-20'])->withOptions(['allow_redirects'=>false])->asForm()->connectTimeout(10)->timeout(25)->post('https://api.stripe.com/v1/checkout/sessions',$data)->throw()->json();
   if(!is_array($session)||!str_starts_with((string)($session['id']??''),$order->test_mode?'cs_test_':'cs_live_')||parse_url((string)($session['url']??''),PHP_URL_SCHEME)!=='https'||parse_url((string)$session['url'],PHP_URL_HOST)!=='checkout.stripe.com')throw new \RuntimeException('Unexpected checkout response.');
   $order->update(['stripe_session'=>$session['id']]);
   return $session['url'];

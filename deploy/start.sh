@@ -10,4 +10,6 @@ done
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
   runuser -u www-data -- php artisan migrate --force --no-interaction
 fi
+case "${NEWS_AI_WORKERS:-1}" in 1|2|3|4) ;; *) echo 'NEWS_AI_WORKERS must be 1–4' >&2; exit 1;; esac
+export NEWS_AI_WORKERS="${NEWS_AI_WORKERS:-1}"
 exec /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf
