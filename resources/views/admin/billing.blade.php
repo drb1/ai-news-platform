@@ -8,6 +8,9 @@
 @foreach($prices as $price)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="software"><input type="hidden" name="selection" value="{{ $price->id }}"><button class="button">Test {{ $price->period }} — £{{ number_format($price->amount_minor/100,2) }}</button></form>@endforeach
 @endif
 </div>
+@if($licence->ai_mode==='gateway')
+<div class="card"><h2>Global AI allowance</h2>@if($gatewayBalance!==null)<p>Prepaid gateway balance: £{{ number_format($gatewayBalance/100,2) }}.</p>@else<p>Global AI budget and balance are managed by the central operator.</p>@endif<p>Contact the platform operator for top-ups or allowance changes.</p></div>
+@endif
 <div class="card"><h2>Sandbox AI credits: {{ $balance }}</h2><p>Test credits have no monetary value. Shared-key generation is blocked unless the local operator explicitly enables it. Credits are deducted per provider attempt; failed attempts require review.</p>
 @if($enabled)@foreach($bundles as $code=>$bundle)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="credits"><input type="hidden" name="selection" value="{{ $code }}"><button class="button">Test purchase {{ $bundle['credits'] }} credits — £{{ number_format($bundle['amount_minor']/100,2) }}</button></form>@endforeach @endif
 </div>

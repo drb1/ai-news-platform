@@ -24,6 +24,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-servers/{server}/status',[\App\Http\Controllers\RemoteServerController::class,'status'])->middleware('throttle:10,1,remote-status:')->name('remote.status');
   Route::get('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'index'])->name('globalAi.index');
   Route::post('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'save'])->middleware('throttle:5,1,global-ai-settings:')->name('globalAi.save');
+  Route::post('/ai-services/{organisation}/credit',[\App\Http\Controllers\GlobalAiController::class,'credit'])->middleware('throttle:10,1,global-ai-credit:')->name('globalAi.credit');
   Route::post('/ai-services/{organisation}',[\App\Http\Controllers\GlobalAiController::class,'policy'])->name('globalAi.policy');
   Route::get('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'show'])->whereNumber('website')->name('publisherStorage.show');
   Route::post('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'save'])->whereNumber('website')->middleware('throttle:5,1,publisher-storage-save:')->name('publisherStorage.save');

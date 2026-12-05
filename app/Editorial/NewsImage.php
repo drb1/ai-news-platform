@@ -24,13 +24,14 @@ final class NewsImage{
   if(!MediaObjects::remote($source)&&(!$logoPath||!MediaObjects::remote($logoPath))){
    $signature=fn($p)=>[$p,$disk->size($p),$disk->lastModified($p)];
    $key='watermark-pointer:'.app(CurrentSite::class)->id().':'.hash('sha256',json_encode([$signature($source),$logoPath?$signature($logoPath):$design->current()['name'],self::VERSION],JSON_THROW_ON_ERROR));
-   if($target=Cache::get($key)){if(is_string($target)&&str_starts_with($target,'sites/'.app(CurrentSite::class)->id().'/watermarked/')&&$disk->exists($target))return $target;}
+   try{$target=Cache::get($key);}catch(\Throwable){$target=null;}
+   if($target){if(is_string($target)&&str_starts_with($target,'sites/'.app(CurrentSite::class)->id().'/watermarked/')&&$disk->exists($target))return $target;}
   }
   $target=MediaObjects::withFile($source,function($full)use($asset,$design,$source,$disk,$logoPath){
    if($logoPath)return MediaObjects::withFile($logoPath,fn($logo)=>$this->branded($source,$full,$logo,$disk));
    return $this->branded($source,$full,$this->textMark($design->current()['name']),$disk);
   });
-  if($key)Cache::put($key,$target,now()->addMinutes(5));return $target;
+  if($key)try{Cache::put($key,$target,now()->addMinutes(5));}catch(\Throwable){}return $target;
  }
  private function branded(string $source,string $full,string $logo,$disk):string{
   abort_unless($logo&&is_file($logo),503,'A publisher logo is required for public news images.');
