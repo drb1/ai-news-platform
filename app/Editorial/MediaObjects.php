@@ -32,7 +32,10 @@ final class MediaObjects{
   elseif($mode==='default'&&config('filesystems.news_media')==='s3')$root.='objects/';
   return $root.$folder.'/'.$filename;
  }
- public static function put(string $path,mixed $bytes):void{if(!self::disk($path)->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');}
+ public static function put(string $path,mixed $bytes):void{
+  $disk=self::disk($path);
+  app(\App\Hosting\MediaQuota::class)->write(app(CurrentSite::class)->id(),$bytes,function()use($disk,$path,$bytes){if(!$disk->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');});
+ }
  public static function upload(UploadedFile $file,string $folder):string{
   $ext=match($file->getMimeType()){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp',default=>throw new \RuntimeException('Unsupported image.')};
   $path=self::newPath($folder,Str::uuid().'.'.$ext);$stream=fopen($file->getRealPath(),'rb');

@@ -36,7 +36,7 @@ final class DemoNews {
     $images=[];$categories=[];$sections=[];$count=0;
     foreach(['community','nepal','business','sports','culture','interview','reporter','mountains'] as $image){
      $path='sites/'.$site->id.'/demo-fixtures/'.$image.'.webp';$source=database_path('demo-images/'.$image.'.webp');
-     if(!is_file($source)||!Storage::disk('local')->put($path,file_get_contents($source)))throw new \RuntimeException('Missing demo image: '.$image);
+     if(!is_file($source))throw new \RuntimeException('Missing demo image: '.$image);\App\Editorial\MediaObjects::put($path,file_get_contents($source));
      MediaAsset::firstOrCreate(['path'=>$path],['name'=>'DEMO — '.$image,'user_id'=>$owner->id,'alt_text'=>'AI-generated illustrative demo image','credit'=>'AI-generated demo illustration; not a real news photograph']);
      $images[$image]=$path;
     }
