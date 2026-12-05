@@ -89,7 +89,8 @@ app(App\Tenancy\CurrentSite::class)->run($site,function()use($site,$user){
 });
 $site->update(['active'=>true]);
 PHP
-docker exec "$remote" curl -fsS -H 'Host: publisher.phase3.test' http://127.0.0.1/news/remote-only | grep -q 'Remote-only acceptance story'
+docker exec "$remote" curl -fsS -H 'Host: publisher.phase3.test' http://127.0.0.1/news/remote-only >"$work/remote-story.html"
+grep -q 'Remote-only acceptance story' "$work/remote-story.html"
 test "$(docker exec "$control" curl -s -o /dev/null -w '%{http_code}' -H 'Host: publisher.phase3.test' http://127.0.0.1/news/remote-only)" = 404
 # Direct HTTP spoof must fail, even with forged forwarded headers.
 test "$(docker exec "$remote" curl -s -o /dev/null -w '%{http_code}' -H 'Host: control.phase3.test' -H 'X-Forwarded-Proto: https' -X POST "http://$control/platform-admin/remote-heartbeat")" = 403
