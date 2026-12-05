@@ -132,7 +132,7 @@ final class TenantRelocation{
   $walk=function($v)use(&$walk,$mapping){if(is_array($v))return array_map($walk,$v);return is_string($v)&&isset($mapping[$v])?$mapping[$v]:$v;};
   foreach($row as $key=>$value){
    if(!is_string($value))continue;
-   if(isset($mapping[$value])){$row[$key]=$mapping[$value];continue;}
+   if(in_array($key,['image_path','path'],true)&&isset($mapping[$value])){$row[$key]=$mapping[$value];continue;}
    if(!in_array($key,['retained_translation','inline_media','legacy_data','payload','pending_payload','snapshot','draft','published','publisher_profile','details'],true))continue;
    $decoded=json_decode($value,true);if(is_array($decoded)){$updated=$walk($decoded);if($updated!==$decoded)$row[$key]=json_encode($updated,JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);}
   }

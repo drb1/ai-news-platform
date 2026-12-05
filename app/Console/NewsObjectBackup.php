@@ -13,7 +13,7 @@ final class NewsObjectBackup{
   $root=realpath($destination);if(!$root||!is_dir($root)||!is_writable($root))throw new \RuntimeException('Backup destination must be an existing writable private directory.');
   if(!$this->required())return 0;
   $count=0;
-  foreach(\App\Models\Website::whereNull('remote_server_id')->cursor() as $site)foreach(app(\App\Hosting\PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $item){
+  foreach(\App\Models\Website::cursor() as $site)foreach(app(\App\Hosting\PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $item){
    $disk=$source['disk'];if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$item->path()))continue;
    if(!$item->isFile()||!MediaObjects::remote($item->path()))continue;
    $path=$item->path();$target=$root.DIRECTORY_SEPARATOR.$path;

@@ -19,7 +19,7 @@ if [[ -n "${TENANT_SNAPSHOT:-}" ]]; then
  snapshot=$(realpath "$TENANT_SNAPSHOT")
  test -d "$snapshot"
  c run --rm --no-deps --entrypoint /bin/sh app -ec 'runuser -u www-data -- php artisan migrate --force --no-interaction'
- c run --rm --no-deps -v "$snapshot:/snapshot:ro" --entrypoint /bin/sh app -ec 'runuser -u www-data -- php artisan platform:tenant-restore --domain="$1" --directory=/snapshot --manifest-sha="$2" && runuser -u www-data -- php artisan platform:tenant-restore --domain="$1" --directory=/snapshot --manifest-sha="$2" --execute' sh "$TENANT_DOMAIN" "$TENANT_MANIFEST_SHA"
+ c run --rm --no-deps -v "$snapshot:/snapshot:ro" --entrypoint /bin/sh app -ec 'runuser -u www-data -- php artisan platform:tenant-restore --domain="$1" --directory=/snapshot --manifest-sha="$2" --localize-objects && runuser -u www-data -- php artisan platform:tenant-restore --domain="$1" --directory=/snapshot --manifest-sha="$2" --localize-objects --execute' sh "$TENANT_DOMAIN" "$TENANT_MANIFEST_SHA"
 else
  c run --rm --no-deps --entrypoint /bin/sh app -ec 'runuser -u www-data -- php artisan migrate --force --no-interaction; runuser -u www-data -- php artisan platform:remote-sync --initialize'
 fi

@@ -36,7 +36,7 @@ final class StorageInventory{
    $remote['status']='complete';
    try{
     foreach(app(\App\Hosting\PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $entry){
-     if(microtime(true)>$deadline||$remote['files']>=$maxFiles){$remote['status']='partial';break;}
+     if(microtime(true)>$deadline||$remote['files']>=$maxFiles){$remote['status']='partial';break 2;}
      if(!$entry instanceof FileAttributes)continue;
      if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$entry->path()))continue;
      if(!str_starts_with($entry->path(),'sites/'.$id.'/objects/')||$entry->fileSize()===null){$remote['status']='partial';continue;}
