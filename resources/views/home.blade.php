@@ -79,6 +79,9 @@
                     </div>
                 </section>
                 @endif
+        @elseif(in_array($d['template'],['wire','journal'],true))
+            @include('themes.alternative-home')
+            @include('themes.shorts-feed')
         @else
             @include('themes.shorts-feed')
             <section class="theme-section"><div class="section-heading"><h1>{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}</h1></div><div class="lead-grid">@foreach($articles->take(3) as $item) @include('themes.story',['lead'=>$loop->first,'excerpt'=>$loop->first]) @endforeach</div></section>
