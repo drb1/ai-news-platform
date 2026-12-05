@@ -54,6 +54,12 @@ class BillingTest extends TestCase {
   $o=BillingOrder::firstOrFail();$this->event($o)->assertOk();$this->event($o)->assertOk();
   $this->assertSame('lifetime',$lic->fresh()->kind);$this->assertNull($lic->fresh()->ends_at);
  }
+ public function test_live_checkout_cannot_be_enabled_in_testing_or_staging():void{
+  config(['billing.live_enabled'=>true,'billing.stripe_secret'=>'sk_live_fake','billing.webhook_secret'=>'whsec_fake','lnn.deployment_role'=>'staging']);
+  $this->assertFalse(app(\App\Billing\StripeCheckout::class)->enabled());
+  config(['lnn.deployment_role'=>'production']);
+  $this->assertFalse(app(\App\Billing\StripeCheckout::class)->enabled());
+ }
  public function test_credit_debit_cannot_exceed_balance():void{
   [$org]=$this->owner();$this->enableStripe();config(['billing.allow_test_ai'=>true]);$org->licence->update(['ai_mode'=>'prepaid']);
   AiCreditEntry::create(['organisation_id'=>$org->id,'units'=>2,'reference'=>'test-grant','reason'=>'test','test_mode'=>true]);
