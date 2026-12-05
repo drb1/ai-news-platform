@@ -1,5 +1,5 @@
 @php
- $shortItems=\App\Models\Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->limit(4)->get();
+ $shortItems=app(\App\Editorial\PublicFeed::class)->rows(\App\Models\Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id'),'shorts',4,\App\Themes\Edition::english());
  $shortSection=collect($d['sections'])->first(fn($section)=>($section['layout']??null)==='shorts');
  $shortTitle=\App\Themes\Edition::english()?($shortSection['title_en']??'Short videos'):($shortSection['title']??'छोटा भिडियो');
 @endphp

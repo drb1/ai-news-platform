@@ -17,6 +17,7 @@ class ResolveWebsite {
   if($host===$platform && $request->isMethod('GET') && $request->path()==='/')return redirect('/platform-admin');
   abort_if($host===$platform,404);
   if($host===\App\Tenancy\PlatformDomains::publicHost()){
+   if($request->is('apply'))return $next($request);
    abort_unless($request->isMethodSafe(),404);
    if($request->path()==='/')return response()->view('platform.landing');
    if($request->is('robots.txt'))return response("User-agent: *\nDisallow: /platform-admin/\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);

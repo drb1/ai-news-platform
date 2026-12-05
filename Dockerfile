@@ -13,7 +13,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
  && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
  && docker-php-ext-install -j"$(nproc)" pdo_pgsql pdo_mysql intl zip bcmath pcntl gd \
  && if ! php -m | grep -qi '^pdo_sqlite$'; then docker-php-ext-install pdo_sqlite; fi \
- && rm -rf /var/lib/apt/lists/*
+ && pecl install redis-6.3.0 && docker-php-ext-enable redis \
+ && rm -rf /tmp/pear /var/lib/apt/lists/*
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY . .
 COPY --from=frontend /build/public/build ./public/build

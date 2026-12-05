@@ -1,5 +1,6 @@
 <?php
 return [
+ 'public_feed_ttl'=>env('PUBLIC_FEED_TTL',20),
  'platform_mfa_required'=>env('PLATFORM_MFA_REQUIRED',null),
  'deployment_role'=>env('DEPLOYMENT_ROLE','unclassified'),
  'translate_imports'=>env('IMPORT_AUTO_TRANSLATE',true),

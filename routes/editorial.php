@@ -11,6 +11,8 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::post('/media/{asset}/details',[EditorialController::class,'updateMedia'])->name('media.update');
  Route::get('/media/{asset}/download',[EditorialController::class,'downloadMedia'])->name('media.download');
  Route::get('/media/{asset}/image',[EditorialController::class,'mediaImage'])->name('media.image');
+ Route::get('/analytics',[\App\Http\Controllers\PublisherAnalyticsController::class,'index'])->name('analytics');
+ Route::get('/analytics/campaigns.csv',[\App\Http\Controllers\PublisherAnalyticsController::class,'export'])->middleware('throttle:10,1')->name('analytics.export');
  Route::get('/advertisements',[EditorialController::class,'ads'])->name('ads');
  Route::post('/advertisements',[EditorialController::class,'saveAd'])->name('ads.create');
  Route::post('/advertisements/{ad}',[EditorialController::class,'saveAd'])->name('ads.update');

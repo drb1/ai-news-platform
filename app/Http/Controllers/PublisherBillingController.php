@@ -10,7 +10,7 @@ class PublisherBillingController {
  public function index(Credits $credits,StripeCheckout $stripe){
   $org=$this->org();$lic=Licence::where('organisation_id',$org)->with('plan')->firstOrFail();
   $keys=PublisherAiCredential::where('organisation_id',$org)->first();
-  return view('admin.billing',['licence'=>$lic,'balance'=>$credits->balance($org),'enabled'=>!config('remote.mode')&&$stripe->enabled(),'bundles'=>config('billing.bundles'),'prices'=>PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->get(),'orders'=>BillingOrder::where('organisation_id',$org)->latest('id')->paginate(20),'openaiConfigured'=>(bool)$keys?->openai_key,'speechConfigured'=>(bool)$keys?->speech_key,'speechRegion'=>$keys?->speech_region,'speechVoice'=>$keys?->speech_voice??config('lnn.speech_voice'),'speechVoiceEn'=>$keys?->speech_voice_en??config('lnn.speech_voice_en')]);
+  return view('admin.billing',['licence'=>$lic,'balance'=>$credits->balance($org),'gatewayBalance'=>config('remote.mode')?null:app(\App\Billing\GatewayWallet::class)->balance($org),'enabled'=>!config('remote.mode')&&$stripe->enabled(),'bundles'=>config('billing.bundles'),'prices'=>PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->get(),'orders'=>BillingOrder::where('organisation_id',$org)->latest('id')->paginate(20),'openaiConfigured'=>(bool)$keys?->openai_key,'speechConfigured'=>(bool)$keys?->speech_key,'speechRegion'=>$keys?->speech_region,'speechVoice'=>$keys?->speech_voice??config('lnn.speech_voice'),'speechVoiceEn'=>$keys?->speech_voice_en??config('lnn.speech_voice_en')]);
  }
  public function credentials(Request $r){
   // Never flash credentials back into the session on a validation error.

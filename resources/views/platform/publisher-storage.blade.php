@@ -7,12 +7,15 @@
 @foreach(['media'=>'Live media','backup'=>'Encrypted tenant backups'] as $purpose=>$label)
 <section class="panel"><h2>{{ $label }}</h2>
 <p>Current destination: {{ $site->publisher_profile[$purpose.'_storage_uuid']??($purpose==='media'?($site->publisher_profile['media_storage_mode']??'default'):'local operator archive') }}</p>
-<form method="post" action="{{ route('platform.publisherStorage.select',$site->id) }}">@csrf<input type="hidden" name="purpose" value="{{ $purpose }}"><label>Destination<select name="selection"><option value="default">Deployment default / operator archive</option><option value="local">Local storage / archive</option>@foreach($profiles->where('purpose',$purpose) as $p)<option value="{{ $p->uuid }}" @selected(($site->publisher_profile[$purpose.'_storage_uuid']??null)===$p->uuid)>{{ $p->provider }} · {{ $p->bucket }} · {{ $p->region }}</option>@endforeach</select></label><button>Choose destination</button></form>
+<form method="post" action="{{ route('platform.publisherStorage.select',$site->id) }}">@csrf<input type="hidden" name="purpose" value="{{ $purpose }}"><label>Destination<select name="selection"><option value="default">Deployment default / operator archive</option><option value="local">Local storage / archive</option>@foreach($profiles->where('purpose',$purpose) as $p)<option value="{{ $p->uuid }}" @selected(($site->publisher_profile[$purpose.'_storage_uuid']??null)===$p->uuid)>{{ $p->provider }} · {{ $p->bucket }} · {{ $p->region }}</option>@endforeach
+</select></label><button>Choose destination</button></form>
 <h3>Add and verify dedicated bucket</h3>
 <form method="post" action="{{ route('platform.publisherStorage.save',$site->id) }}" autocomplete="off">@csrf<input type="hidden" name="purpose" value="{{ $purpose }}"><label>Provider<select name="provider"><option value="spaces">DigitalOcean Spaces</option><option value="s3">Amazon S3</option><option value="r2">Cloudflare R2</option></select></label><label>Bucket<input name="bucket" required></label><label>Region<input name="region" required placeholder="lon1 / eu-west-2 / auto"></label><label>R2 account ID (R2 only)<input name="account"></label><label>Access key<input type="password" name="access_key" required autocomplete="new-password"></label><label>Secret key<input type="password" name="secret_key" required autocomplete="new-password"></label><button>Test and save</button></form>
 </section>
 @endforeach
+
 <section class="panel"><h2>Verified encrypted uploads</h2><p>Run the host-side publisher-backup.sh script during an approved inactive-publisher maintenance window. These records verify archive upload checksums, not successful application restore.</p>
 @forelse($backups as $b)<p>Backup #{{ $b->id }} · {{ number_format($b->bytes/1048576,1) }} MiB · {{ $b->created_at }}<small>{{ $b->object_key }} · SHA-256 {{ $b->sha256 }}</small></p>@empty<p>No verified uploads.</p>@endforelse
+
 <p class="muted">Retention and off-site copies remain operator-managed. Download with platform:publisher-backup-download and restore to an isolated destination using platform:tenant-restore. Never upload the shared platform database to a publisher's bucket.</p></section>
 @endsection

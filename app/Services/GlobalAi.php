@@ -9,7 +9,7 @@ final class GlobalAi{
  public const KINDS=['editor','summary','translation','categorise','seo','factcheck','social','thumbnail','audio','audio_en','embedding','duplicate','moderation'];
  public static function feature(string $kind):string{return 'ai.'.match($kind){'thumbnail'=>'editor','audio_en'=>'audio',default=>$kind};}
  public function settings():array{
-  $defaults=['enabled'=>false,'openai_key'=>config('lnn.openai_key'),'speech_key'=>config('lnn.speech_key'),'speech_region'=>config('lnn.speech_region'),'openai_model'=>config('lnn.openai_model'),'image_model'=>config('lnn.image_model'),'speech_voice'=>config('lnn.speech_voice'),'speech_voice_en'=>config('lnn.speech_voice_en'),'max_output_tokens'=>config('lnn.ai_max_output_tokens',12000)];
+  $defaults=['enabled'=>false,'operation_prices_minor'=>[],'openai_key'=>config('lnn.openai_key'),'speech_key'=>config('lnn.speech_key'),'speech_region'=>config('lnn.speech_region'),'openai_model'=>config('lnn.openai_model'),'image_model'=>config('lnn.image_model'),'speech_voice'=>config('lnn.speech_voice'),'speech_voice_en'=>config('lnn.speech_voice_en'),'max_output_tokens'=>config('lnn.ai_max_output_tokens',12000)];
   if(config('remote.mode'))return $defaults;
   return array_replace($defaults,GlobalAiSetting::find(1)?->settings??[]);
  }
@@ -33,8 +33,8 @@ final class GlobalAi{
     abort_unless(is_string($input)&&mb_strlen($input)<=40000&&is_string($instructions)&&mb_strlen($instructions)<=4000&&is_array($schema)&&strlen(json_encode($schema))<=50000&&($schema['type']??null)==='object',422);
    }
   }
-  $org=$site->organisation_id;$units=self::weight($kind);
-  $row=DB::transaction(function()use($org,$site,$kind,$id,$units){
+  $org=$site->organisation_id;$units=self::weight($kind);$price=(int)($settings['operation_prices_minor'][$kind]??0);
+  $row=DB::transaction(function()use($org,$site,$kind,$id,$units,$price){
    Organisation::lockForUpdate()->findOrFail($org);$fresh=Website::findOrFail($site->id);$lic=Licence::where('organisation_id',$org)->with('plan')->firstOrFail();
    abort_unless($lic->isActive()&&$lic->ai_mode==='gateway'&&in_array(self::feature($kind),$lic->plan?->features??[],true),403,'Global AI is not authorised for this publisher.');
    if($fresh->remote_server_id)abort_unless($fresh->remoteServer?->enabled,403);
@@ -44,7 +44,11 @@ final class GlobalAi{
    $q=DB::table('global_ai_requests')->where('organisation_id',$org);
    abort_if((clone $q)->where('request_id',$id)->exists(),409,'Request already recorded; no automatic retry.');
    abort_if((clone $q)->where('created_at','>=',now()->startOfDay())->sum('units')+$units>$policy->daily_units||(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('units')+$units>$policy->monthly_units,429,'Global AI allowance exhausted.');
-   return DB::table('global_ai_requests')->insertGetId(['organisation_id'=>$org,'request_id'=>$id,'kind'=>$kind,'units'=>$units,'status'=>'started','created_at'=>now(),'updated_at'=>now()]);
+   $financial=$policy->monthly_budget_minor!==null||$policy->prepaid_required;
+   abort_if($financial&&$price<1,403,'A nonzero operation price is required for monetary controls.');
+   if($policy->monthly_budget_minor!==null)abort_if((clone $q)->where('created_at','>=',now()->startOfMonth())->sum('reserved_minor')+$price>$policy->monthly_budget_minor,429,'Monthly gateway spending limit reached.');
+   if($policy->prepaid_required)app(\App\Billing\GatewayWallet::class)->debit($org,$price,$id);
+   return DB::table('global_ai_requests')->insertGetId(['organisation_id'=>$org,'request_id'=>$id,'kind'=>$kind,'units'=>$units,'reserved_minor'=>$price,'prepaid_debit'=>(bool)$policy->prepaid_required,'status'=>'started','created_at'=>now(),'updated_at'=>now()]);
   });
   try{
    $http=Http::withOptions(['allow_redirects'=>false])->connectTimeout(5)->timeout(100);

@@ -9,6 +9,9 @@ use Illuminate\Support\ServiceProvider;
 class AppServiceProvider extends ServiceProvider {
  public function register():void{$this->app->scoped(CurrentSite::class,fn()=>new CurrentSite);}
  public function boot():void{
+  foreach([\App\Models\Article::class,\App\Models\AiOutput::class,\App\Models\Category::class] as $model){
+   foreach(['saved','deleted'] as $event)$model::$event(function($row){$id=(int)$row->website_id;if($id>0)\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Editorial\PublicFeed::invalidate($id));});
+  }
   $key=static function(Request $r):string{
    $site=app(CurrentSite::class)->id();
    $reader=auth('reader')->user();

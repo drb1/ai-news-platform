@@ -24,6 +24,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-servers/{server}/status',[\App\Http\Controllers\RemoteServerController::class,'status'])->middleware('throttle:10,1,remote-status:')->name('remote.status');
   Route::get('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'index'])->name('globalAi.index');
   Route::post('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'save'])->middleware('throttle:5,1,global-ai-settings:')->name('globalAi.save');
+  Route::post('/ai-services/{organisation}/credit',[\App\Http\Controllers\GlobalAiController::class,'credit'])->middleware('throttle:10,1,global-ai-credit:')->name('globalAi.credit');
   Route::post('/ai-services/{organisation}',[\App\Http\Controllers\GlobalAiController::class,'policy'])->name('globalAi.policy');
   Route::get('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'show'])->whereNumber('website')->name('publisherStorage.show');
   Route::post('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'save'])->whereNumber('website')->middleware('throttle:5,1,publisher-storage-save:')->name('publisherStorage.save');
@@ -32,6 +33,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::get('/server-storage/status',[\App\Http\Controllers\PlatformStorageController::class,'status'])->middleware('throttle:30,1,platform-server-status:')->name('server.status');
   Route::post('/server-storage/{website}/inventory',[\App\Http\Controllers\PlatformStorageController::class,'inventory'])->whereNumber('website')->middleware('throttle:10,1,platform-storage-scan:')->name('server.inventory');
   Route::post('/server-storage/{website}/budget',[\App\Http\Controllers\PlatformStorageController::class,'budget'])->whereNumber('website')->middleware('throttle:20,1,platform-storage-budget:')->name('server.budget');
+  Route::get('/enquiries',[\App\Http\Controllers\PublisherEnquiryController::class,'index'])->name('enquiries');
+  Route::post('/enquiries/{enquiry}',[\App\Http\Controllers\PublisherEnquiryController::class,'update'])->whereNumber('enquiry')->name('enquiries.update');
   Route::get('/organisations',[PlatformController::class,'organisations'])->name('organisations');
   Route::post('/organisations',[PlatformController::class,'createOrganisation'])->name('organisations.create');
   Route::get('/organisations/{organisation}',[PlatformController::class,'organisation'])->name('organisation');
