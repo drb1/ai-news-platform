@@ -338,3 +338,14 @@ Artisan::command('hosting:collect-authorised-payments {--limit=30}',function(){
 
 Artisan::command('commercial:deliver-notices',function(){$this->info('Delivered '.app(\App\Commercial\CustomerNotices::class)->deliver().' customer notices.');return 0;});
 \Illuminate\Support\Facades\Schedule::command('commercial:deliver-notices')->everyFiveMinutes()->when(fn()=>!config('remote.mode')&&config('commercial.notifications_enabled'))->withoutOverlapping();
+
+
+Artisan::command('platform:deployment-check {--launch}',function(){
+ $report=app(\App\Hosting\DeploymentReadiness::class)->check((bool)$this->option('launch'));
+ $this->line('Central '.$report['mode'].' configuration preflight (read-only)');
+ foreach($report['errors'] as $message)$this->error($message);
+ foreach($report['warnings'] as $message)$this->warn($message);
+ $this->line('Manual acceptance still required: DNS/TLS, firewall, persistent volumes, database migrations, worker/scheduler, real email, provider sandbox, off-site restore and rollback.');
+ $this->info($report['passed']?'Configuration checks passed; this is not launch approval.':'Configuration checks failed.');
+ return $report['passed']?0:1;
+})->purpose('Check central deployment configuration without revealing secrets or performing external actions');
