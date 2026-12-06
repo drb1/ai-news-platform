@@ -92,9 +92,11 @@ jobs:
         run: |
           touch database/transfer-source.sqlite
           DB_CONNECTION=sqlite DB_DATABASE="$PWD/database/transfer-source.sqlite" php artisan migrate --seed --force
+          DB_CONNECTION=sqlite DB_DATABASE="$PWD/database/transfer-source.sqlite" php tests/Deployment/commercial-transfer-fixture.php seed
           php artisan migrate:fresh --force
           php artisan news:sqlite-to-postgres --source=database/transfer-source.sqlite
           php artisan news:sqlite-to-postgres --source=database/transfer-source.sqlite --execute
+          php tests/Deployment/commercial-transfer-fixture.php verify
           if php artisan news:sqlite-to-postgres --source=database/transfer-source.sqlite; then exit 1; fi
       - name: Browser smoke tests
         if: matrix.database == 'sqlite'

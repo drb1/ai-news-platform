@@ -40,15 +40,27 @@ final class SqliteToPostgres{
     if($target->table($table)->exists())throw new RuntimeException('Target table '.$table.' is not empty. No existing data will be overwritten.');
     $counts[$table]=(int)$sqlite->query('SELECT count(*) FROM '.$this->identifier($table))->fetchColumn();
    }
-   $dependencies=array_fill_keys($tables,[]);
-   foreach($target->select("SELECT child.relname AS child,parent.relname AS parent FROM pg_constraint c JOIN pg_class child ON child.oid=c.conrelid JOIN pg_class parent ON parent.oid=c.confrelid JOIN pg_namespace n ON n.oid=child.relnamespace WHERE c.contype='f' AND n.nspname='public'") as $edge){
+   $dependencies=array_fill_keys($tables,[]);$restoreResellerLinks=false;
+   foreach($target->select("SELECT child.relname AS child,parent.relname AS parent,ca.attname AS child_column,pa.attname AS parent_column,CASE WHEN ca.attnotnull=false THEN 1 ELSE 0 END AS nullable FROM pg_constraint c JOIN pg_class child ON child.oid=c.conrelid JOIN pg_class parent ON parent.oid=c.confrelid JOIN pg_namespace n ON n.oid=child.relnamespace JOIN pg_namespace pn ON pn.oid=parent.relnamespace LEFT JOIN pg_attribute ca ON cardinality(c.conkey)=1 AND ca.attrelid=child.oid AND ca.attnum=c.conkey[1] LEFT JOIN pg_attribute pa ON cardinality(c.confkey)=1 AND pa.attrelid=parent.oid AND pa.attnum=c.confkey[1] WHERE c.contype='f' AND n.nspname='public' AND pn.nspname='public'") as $edge){
+    // The only reviewed cycle: a reseller has a customer owner, and other customers
+    // may have a nullable reseller assignment. Import customers first without the
+    // assignment, then restore assignments after the reseller rows exist.
+    if($edge->child==='customer_accounts'&&$edge->parent==='commercial_resellers'&&$edge->child_column==='commercial_reseller_id'&&$edge->parent_column==='id'&&(int)$edge->nullable===1&&isset($dependencies[$edge->child],$dependencies[$edge->parent])){
+     $restoreResellerLinks=true;continue;
+    }
     if($edge->child!==$edge->parent&&isset($dependencies[$edge->child])&&isset($dependencies[$edge->parent]))$dependencies[$edge->child][]=$edge->parent;
+   }
+   $resellerLinks=0;
+   if($restoreResellerLinks){
+    if((int)$sqlite->query('SELECT count(*) FROM customer_accounts a LEFT JOIN commercial_resellers r ON r.id=a.commercial_reseller_id WHERE a.commercial_reseller_id IS NOT NULL AND r.id IS NULL')->fetchColumn()>0)throw new RuntimeException('Source contains orphaned customer reseller assignments.');
+    $resellerLinks=(int)$sqlite->query('SELECT count(*) FROM customer_accounts WHERE commercial_reseller_id IS NOT NULL')->fetchColumn();
    }
    $ordered=[];while($dependencies){$ready=array_keys(array_filter($dependencies,fn($parents)=>!array_diff($parents,$ordered)));if(!$ready)throw new RuntimeException('Circular foreign keys require a reviewed manual transfer.');foreach($ready as $table){$ordered[]=$table;unset($dependencies[$table]);}}
    $report('Source: '.$path.'; target PostgreSQL database: '.$target->getDatabaseName());
    foreach($ordered as $table)$report($table.': '.$counts[$table].' rows');
+   if($restoreResellerLinks)$report('Reviewed second-pass reseller assignments: '.$resellerLinks.' rows');
    if(!$execute){$report('Preflight passed. No data written. Repeat with --execute to transfer.');return;}
-   $target->transaction(function()use($target,$sqlite,$ordered,$columns,$types,$counts,$report){
+   $target->transaction(function()use($target,$sqlite,$ordered,$columns,$types,$counts,$report,$restoreResellerLinks,$resellerLinks){
     // Exclude concurrent target writes during the transfer. Foreign keys stay enabled.
     foreach($ordered as $table){$target->statement('LOCK TABLE '.$this->identifier($table).' IN ACCESS EXCLUSIVE MODE');if($target->table($table)->exists())throw new RuntimeException('Target changed during preflight.');}
     foreach($ordered as $table){
@@ -56,6 +68,7 @@ final class SqliteToPostgres{
      $cursor=$sqlite->query($sql);$batch=[];$limit=max(1,min(200,(int)floor(20000/max(1,count($columns[$table])))));
      while($row=$cursor->fetch()){
       foreach($row as $column=>$value){if($value!==null&&$types[$table][$column]==='boolean')$row[$column]=in_array($value,[1,'1',true,'true','t'],true)?'true':'false';}
+      if($restoreResellerLinks&&$table==='customer_accounts')$row['commercial_reseller_id']=null;
       $batch[]=$row;if(count($batch)>=$limit){$target->table($table)->insert($batch);$batch=[];}
      }
      if($batch)$target->table($table)->insert($batch);$cursor->closeCursor();
@@ -65,6 +78,19 @@ final class SqliteToPostgres{
       if($sequence){$max=$target->table($table)->max('id');$target->selectOne('SELECT setval(CAST(? AS regclass), ?, CAST(? AS boolean))',[$sequence,$max??1,$max===null?'false':'true']);}
      }
      $report('Verified '.$table.': '.$counts[$table].' rows');
+    }
+    if($restoreResellerLinks){
+     // Group a bounded batch by reseller ID to avoid a query per account.
+     $cursor=$sqlite->query('SELECT id,commercial_reseller_id FROM customer_accounts WHERE commercial_reseller_id IS NOT NULL ORDER BY id');
+     $groups=[];$pending=0;$restored=0;
+     $flush=function()use($target,&$groups,&$pending,&$restored){
+      foreach($groups as $reseller=>$ids)$restored+=$target->table('customer_accounts')->whereIn('id',$ids)->whereNull('commercial_reseller_id')->update(['commercial_reseller_id'=>$reseller]);
+      $groups=[];$pending=0;
+     };
+     while($row=$cursor->fetch()){$groups[$row['commercial_reseller_id']][]=$row['id'];if(++$pending>=500)$flush();}
+     $flush();$cursor->closeCursor();
+     if($restored!==$resellerLinks||$target->table('customer_accounts')->whereNotNull('commercial_reseller_id')->count()!==$resellerLinks)throw new RuntimeException('Customer reseller assignment count mismatch.');
+     $report('Verified customer reseller assignments: '.$restored.' rows');
     }
    });
    $report('Transfer committed. Original SQLite backup is unchanged. Re-login and rebuild vector indexes after cutover.');
