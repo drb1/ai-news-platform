@@ -1,6 +1,7 @@
 @extends('platform.layout')
 @section('title','Hosting packages & billing')
 @section('content')
+<p>Changing scheduled billing dates, price or interval revokes existing recurring payment authorisations. The customer must approve the revised terms again.</p>
 @if(session('hosting_checkout_url'))<p><a href="{{ session('hosting_checkout_url') }}" rel="noopener noreferrer" target="_blank">Open secure Stripe checkout link</a> — copy the link for the customer.</p>@endif
 
 <h1>Hosting packages &amp; billing</h1>

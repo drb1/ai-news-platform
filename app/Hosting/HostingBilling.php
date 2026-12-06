@@ -17,9 +17,9 @@ final class HostingBilling{
    $start=CarbonImmutable::parse($c->next_bill_on,'UTC')->startOfDay();
    $end=$c->billing_interval==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
    $amount=(int)$c->monthly_price_pence*($c->billing_interval==='annual'?12:1);
-   if($amount>0)DB::table('hosting_invoices')->insertOrIgnore(['hosting_contract_id'=>$id,'period_start'=>$start->toDateString(),'period_end'=>$end->toDateString(),'amount_pence'=>$amount,'state'=>'open','created_at'=>now(),'updated_at'=>now()]);
+   $issued=$amount>0?DB::table('hosting_invoices')->insertOrIgnore(['hosting_contract_id'=>$id,'period_start'=>$start->toDateString(),'period_end'=>$end->toDateString(),'amount_pence'=>$amount,'state'=>'open','created_at'=>now(),'updated_at'=>now()]):0;
    DB::table('hosting_contracts')->where('id',$id)->update(['next_bill_on'=>$end->toDateString(),'updated_at'=>now()]);
-   return $amount>0?1:0;
+   return $issued;
   },3);
   return $count;
  }

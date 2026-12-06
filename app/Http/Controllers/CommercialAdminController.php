@@ -19,7 +19,7 @@ final class CommercialAdminController{
  public function reset(Request $r,int $account){
   $this->central();$r->validate(['confirmed'=>'accepted']);$code=bin2hex(random_bytes(32));
   DB::transaction(function()use($account,$code){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['setup_hash'=>hash('sha256',$code),'setup_until'=>now()->addHours(24),'session_version'=>$a->session_version+1]);\App\Hosting\HostingAutopay::invalidateCustomer($account);$this->audit('customer.setup_rotated',$account);});
-  return back()->with('customer_setup_code',$code);
+  return back()->with('customer_setup_code',$code)->with('notice','Existing sessions and automatic payment authorisations revoked.');
  }
  public function status(Request $r,int $account){
   $this->central();$d=$r->validate(['active'=>'required|boolean','confirmed'=>'accepted']);
