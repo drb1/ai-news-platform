@@ -27,7 +27,7 @@ final class CustomerSecurityController{
  }
  public function consume(Request $r,string $purpose,CustomerSecurity $security){
   $this->central();abort_unless(in_array($purpose,['verify','reset'],true),404);
-  $d=$r->validate(['code'=>'required|regex:/^[a-f0-9]{64}$/D']+($purpose==='reset'?$this->passwordRules():[]));
+  $d=$r->validate(['code'=>'required|regex:/^[a-f0-9]{64}$/D']+ $this->passwordRules());
   if(isset($d['password']))$this->bytes($d['password']);
   if(!$security->consume($purpose,$d['code'],$d['password']??null))return back()->withErrors(['code'=>'Invalid or expired code.']);
   return redirect()->route('platform.customer.login')->with('notice',$purpose==='reset'?'Password updated. Your authenticator remains enabled.':'Email verified. Sign in.');

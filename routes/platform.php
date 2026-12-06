@@ -63,6 +63,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::get('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'index'])->name('commercial.index');
   Route::post('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'account'])->middleware('throttle:10,1')->name('commercial.account');
   Route::post('/commercial/customers/{account}/reset',[\App\Http\Controllers\CommercialAdminController::class,'reset'])->whereNumber('account')->middleware('throttle:10,1')->name('commercial.reset');
+  Route::post('/commercial/customers/{account}/recover-mfa',[\App\Http\Controllers\CommercialAdminController::class,'recoverMfa'])->whereNumber('account')->middleware('throttle:3,1')->name('commercial.mfa.recover');
   Route::post('/commercial/customers/{account}/status',[\App\Http\Controllers\CommercialAdminController::class,'status'])->whereNumber('account')->name('commercial.status');
   Route::post('/commercial/customers/{account}/link',[\App\Http\Controllers\CommercialAdminController::class,'link'])->whereNumber('account')->name('commercial.link');
   Route::post('/commercial/products',[\App\Http\Controllers\CommercialAdminController::class,'product'])->name('commercial.product');

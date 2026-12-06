@@ -11,6 +11,9 @@ final class CustomerSecurity{
   $sent=DB::transaction(function()use($a,$purpose,$token){
    $a=CustomerAccount::lockForUpdate()->findOrFail($a->id);
    if(!$a->active||$a->setup_hash!==null||($purpose==='verify'&&self::verified($a))||($purpose==='reset'&&!self::verified($a)))return false;
+   $old=DB::table('customer_security_tokens')->where('customer_account_id',$a->id)->where('purpose',$purpose)->first();
+   $ttl=$purpose==='verify'?1440:60;
+   if($old&&strtotime($old->expires_at)>now()->addMinutes($ttl)->subMinute()->timestamp)return false;
    DB::table('customer_security_tokens')->updateOrInsert(['customer_account_id'=>$a->id,'purpose'=>$purpose],['digest'=>hash('sha256',$token),'expires_at'=>now()->addMinutes($purpose==='verify'?1440:60)]);
    return true;
   });
@@ -26,7 +29,7 @@ final class CustomerSecurity{
    $a=CustomerAccount::lockForUpdate()->find($found->customer_account_id);
    $token=DB::table('customer_security_tokens')->where('id',$found->id)->where('digest',$digest)->where('expires_at','>',now())->lockForUpdate()->first();
    if(!$token||!$a||!$a->active||$a->setup_hash!==null)return false;
-   if($purpose==='verify'){$a->forceFill(['email_verified_at'=>now()])->save();}
+   if($purpose==='verify'&&!self::verified($a)&&$password!==null){$a->forceFill(['email_verified_at'=>now(),'password'=>$password,'session_version'=>$a->session_version+1])->save();}
    elseif($purpose==='reset'&&self::verified($a)&&$password!==null){
     $a->forceFill(['password'=>$password,'session_version'=>$a->session_version+1])->save();
     \App\Hosting\HostingAutopay::invalidateCustomer($a->id);

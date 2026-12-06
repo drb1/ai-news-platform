@@ -21,6 +21,15 @@ final class CommercialAdminController{
   DB::transaction(function()use($account,$code){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['setup_hash'=>hash('sha256',$code),'setup_until'=>now()->addHours(24),'session_version'=>$a->session_version+1]);\App\Hosting\HostingAutopay::invalidateCustomer($account);DB::table('customer_security_tokens')->where('customer_account_id',$account)->delete();$this->audit('customer.setup_rotated',$account);});
   return back()->with('customer_setup_code',$code)->with('notice','Existing sessions and automatic payment authorisations revoked.');
  }
+ public function recoverMfa(Request $r,int $account){
+  $this->central();$d=$r->validate(['confirmed'=>'accepted','reason'=>'required|string|max:500','password'=>'required|string|max:1024']);
+  abort_unless(\Illuminate\Support\Facades\Hash::check($d['password'],Auth::guard('platform')->user()->password),403);
+  DB::transaction(function()use($account,$d){
+   $a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->forceFill(['totp_secret'=>null,'totp_step'=>null,'session_version'=>$a->session_version+1])->save();
+   \App\Hosting\HostingAutopay::invalidateCustomer($account);DB::table('customer_security_tokens')->where('customer_account_id',$account)->delete();
+   $this->audit('customer.mfa_recovered',$account,['reason'=>$d['reason']]);
+  });return back()->with('notice','Authenticator reset after operator identity verification; prior sessions and recurring authorisations revoked.');
+ }
  public function status(Request $r,int $account){
   $this->central();$d=$r->validate(['active'=>'required|boolean','confirmed'=>'accepted']);
   DB::transaction(function()use($account,$d){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['active'=>(bool)$d['active'],'session_version'=>$a->session_version+1]);if(!$d['active']){\App\Hosting\HostingAutopay::invalidateCustomer($account);DB::table('customer_security_tokens')->where('customer_account_id',$account)->delete();}$this->audit('customer.status',$account,['active'=>(bool)$d['active']]);});return back();
