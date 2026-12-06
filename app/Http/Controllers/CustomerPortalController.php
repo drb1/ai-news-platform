@@ -1,0 +1,100 @@
+<?php
+namespace App\Http\Controllers;
+use App\Commercial\CustomerAccess;
+use App\Hosting\HostingPayments;
+use App\Models\CustomerAccount;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB,Hash};
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+final class CustomerPortalController{
+ private function central():void{abort_if(config('remote.mode'),404);}
+ private function id():int{return (int)Auth::guard('customer')->id();}
+ public function loginForm(){$this->central();return view('customer.login');}
+ public function login(Request $r){
+  $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
+  if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
+  $r->session()->regenerate();$r->session()->put('customer_version',Auth::guard('customer')->user()->session_version);
+  return redirect()->route('platform.customer.index');
+ }
+ public function setupForm(){$this->central();return view('customer.setup');}
+ public function setup(Request $r){
+  $this->central();$d=$r->validate(['code'=>'required|string|regex:/^[a-f0-9]{64}$/D','password'=>'required|string|min:12|max:72|confirmed']);
+  DB::transaction(function()use($d){
+   $a=CustomerAccount::where('setup_hash',hash('sha256',$d['code']))->where('active',true)->lockForUpdate()->first();
+   if(!$a||!$a->setup_until||$a->setup_until->isPast())throw ValidationException::withMessages(['code'=>'Invalid or expired setup code.']);
+   $a->update(['password'=>$d['password'],'setup_hash'=>null,'setup_until'=>null,'session_version'=>$a->session_version+1]);
+  });
+  return redirect()->route('platform.customer.login')->with('notice','Password set. Sign in.');
+ }
+ public function logout(Request $r){Auth::guard('customer')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('platform.customer.login');}
+ public function index(CustomerAccess $a){
+  $id=$this->id();
+  $sites=$a->sites($id)->select('id','name','domain','active','remote_server_id')->orderBy('name')->paginate(20,['*'],'sites');
+  $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
+  return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
+ }
+ public function statement(string $kind,int $invoice,CustomerAccess $a){
+  $i=$a->invoices($this->id(),$kind)->where('id',$invoice)->first();abort_unless($i,404);
+  return response()->view('customer.statement',['invoice'=>$i,'kind'=>$kind])->header('Content-Disposition','inline')->header('Cache-Control','private, no-store');
+ }
+ public function checkout(string $kind,int $invoice,CustomerAccess $a,HostingPayments $payments){
+  abort_unless($a->invoices($this->id(),$kind)->where('id',$invoice)->exists(),404);
+  try{return redirect()->away($payments->checkout($kind,$invoice,route('platform.customer.index')));}
+  catch(\RuntimeException $e){return back()->withErrors(['payment'=>$e->getMessage()]);}
+ }
+ public function catalogue(Request $r){
+  $products=DB::table('commercial_products')->where('active',true)->orderBy('kind')->orderBy('name')->paginate(50);
+  return view('customer.catalogue',['products'=>$products,'cart'=>$r->session()->get('customer_cart',[])]);
+ }
+ public function cart(Request $r){
+  $d=$r->validate(['product'=>'required|integer','quantity'=>'required|integer|min:0|max:10']);
+  $cart=$r->session()->get('customer_cart',[]);$id=(int)$d['product'];
+  if(!$d['quantity'])unset($cart[$id]);
+  else{abort_unless(DB::table('commercial_products')->where('id',$id)->where('active',true)->exists(),404);$cart[$id]=(int)$d['quantity'];}
+  if(count($cart)>20)throw ValidationException::withMessages(['product'=>'Cart limit is 20 product types.']);
+  $r->session()->put('customer_cart',$cart);return back();
+ }
+ public function orders(Request $r){
+  $id=$this->id();$orders=DB::table('commercial_orders')->where('customer_account_id',$id)->latest('id')->paginate(20);
+  $items=DB::table('commercial_order_items')->whereIn('commercial_order_id',$orders->pluck('id'))->get()->groupBy('commercial_order_id');
+  $cart=$r->session()->get('customer_cart',[]);$products=DB::table('commercial_products')->whereIn('id',array_keys($cart))->get();
+  $nonce=(string)Str::uuid();$r->session()->put('customer_order_nonce',$nonce);
+  return view('customer.orders',compact('orders','items','cart','products','nonce'));
+ }
+ public function order(Request $r){
+  $d=$r->validate(['note'=>'nullable|string|max:1000','nonce'=>'required|uuid','confirmed'=>'accepted']);$cart=$r->session()->get('customer_cart',[]);
+  abort_unless($r->session()->get('customer_order_nonce')===$d['nonce']&&$cart,409,'Refresh the cart.');
+  $id=$this->id();DB::transaction(function()use($id,$cart,$d){
+   $account=CustomerAccount::lockForUpdate()->findOrFail($id);abort_unless($account->active,403);
+   if(DB::table('commercial_orders')->where('reference',$d['nonce'])->where('customer_account_id',$id)->exists())return;
+   $products=DB::table('commercial_products')->whereIn('id',array_keys($cart))->where('active',true)->lockForUpdate()->get();
+   abort_unless($products->count()===count($cart),409,'A product is no longer available.');
+   $order=DB::table('commercial_orders')->insertGetId(['customer_account_id'=>$id,'reference'=>$d['nonce'],'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
+   foreach($products as $p)DB::table('commercial_order_items')->insert(['commercial_order_id'=>$order,'commercial_product_id'=>$p->id,'name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>$p->amount_pence,'quantity'=>$cart[$p->id],'created_at'=>now(),'updated_at'=>now()]);
+  });
+  $r->session()->forget(['customer_cart','customer_order_nonce']);return back()->with('notice','Order request submitted. No payment or provisioning has occurred.');
+ }
+ public function tickets(){return view('customer.tickets',['tickets'=>DB::table('customer_tickets')->where('customer_account_id',$this->id())->latest('id')->paginate(25),'allocations'=>app(CustomerAccess::class)->allocations($this->id())->where('state','confirmed')->get(['id','label'])]);}
+ public function ticket(Request $r,CustomerAccess $a){
+  $d=$r->validate(['subject'=>'required|string|max:150','body'=>'required|string|max:5000','kind'=>'required|in:support,upgrade,downgrade,renew,cancel,backup,restore','allocation'=>'nullable|integer']);
+  $id=$this->id();if(isset($d['allocation']))abort_unless($a->allocations($id)->where('id',$d['allocation'])->exists(),404);
+  if(in_array($d['kind'],['upgrade','downgrade','renew','cancel'],true)&&!isset($d['allocation']))throw ValidationException::withMessages(['allocation'=>'Select the relevant VPS.']);
+  $ticket=DB::transaction(function()use($d,$id){
+   $ticket=DB::table('customer_tickets')->insertGetId(['customer_account_id'=>$id,'subject'=>$d['subject'],'kind'=>$d['kind'],'hosting_allocation_id'=>$d['allocation']??null,'status'=>'open','created_at'=>now(),'updated_at'=>now()]);
+   DB::table('customer_ticket_messages')->insert(['customer_ticket_id'=>$ticket,'author'=>'customer','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);return $ticket;
+  });return redirect()->route('platform.customer.ticket',['ticket'=>$ticket]);
+ }
+ public function showTicket(int $ticket){
+  $t=DB::table('customer_tickets')->where('customer_account_id',$this->id())->where('id',$ticket)->first();abort_unless($t,404);
+  return view('customer.ticket',['ticket'=>$t,'messages'=>DB::table('customer_ticket_messages')->where('customer_ticket_id',$ticket)->orderBy('id')->paginate(50)]);
+ }
+ public function reply(Request $r,int $ticket){
+  $d=$r->validate(['body'=>'required|string|max:5000']);DB::transaction(function()use($ticket,$d){
+   $t=DB::table('customer_tickets')->where('customer_account_id',$this->id())->where('id',$ticket)->lockForUpdate()->first();abort_unless($t,404);abort_if($t->status==='closed',409);
+   DB::table('customer_ticket_messages')->insert(['customer_ticket_id'=>$ticket,'author'=>'customer','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);
+   DB::table('customer_tickets')->where('id',$ticket)->update(['status'=>'open','updated_at'=>now()]);
+  });return back();
+ }
+}
