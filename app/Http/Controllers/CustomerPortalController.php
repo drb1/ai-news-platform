@@ -15,7 +15,8 @@ final class CustomerPortalController{
  public function login(Request $r){
   $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
   if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
-  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
+  $a=Auth::guard('customer')->user();if(!\App\Commercial\CustomerSecurity::verified($a)){Auth::guard('customer')->logout();return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
+  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
   return redirect()->route('platform.customer.index');
  }
  public function setupForm(){$this->central();return view('customer.setup');}

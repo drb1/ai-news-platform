@@ -1,0 +1,4 @@
+@extends('customer.layout')
+@section('content')
+<section class="panel login"><h1>{{ $purpose==='verify'?'Verify email':'Recover password' }}</h1><form method="post" action="{{ route('platform.customer.security.send',$purpose) }}">@csrf<label>Email <input name="email" type="email" required></label><button>Send code</button></form><form method="post" action="{{ route('platform.customer.security.consume',$purpose) }}">@csrf<label>Single-use email code <input name="code" type="password" autocomplete="off" required></label>@if($purpose==='reset')<label>New password <input name="password" type="password" autocomplete="new-password" minlength="12" required></label><label>Confirm password <input name="password_confirmation" type="password" autocomplete="new-password" required></label>@endif<button>Continue</button></form><a href="{{ route('platform.customer.login') }}">Sign in</a></section>
+@endsection

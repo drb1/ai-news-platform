@@ -16,6 +16,13 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::prefix('customer')->name('customer.')->group(function(){
   Route::get('/login',[\App\Http\Controllers\CustomerPortalController::class,'loginForm'])->name('login');
   Route::post('/login',[\App\Http\Controllers\CustomerPortalController::class,'login'])->middleware('throttle:5,1,customer-login:')->name('authenticate');
+  Route::get('/register',[\App\Http\Controllers\CustomerSecurityController::class,'registerForm'])->name('register');
+  Route::post('/register',[\App\Http\Controllers\CustomerSecurityController::class,'register'])->middleware('throttle:3,1,customer-register:')->name('register.save');
+  Route::get('/security/{purpose}',[\App\Http\Controllers\CustomerSecurityController::class,'form'])->whereIn('purpose',['verify','reset'])->name('security.form');
+  Route::post('/security/{purpose}/send',[\App\Http\Controllers\CustomerSecurityController::class,'send'])->whereIn('purpose',['verify','reset'])->middleware('throttle:3,1,customer-code:')->name('security.send');
+  Route::post('/security/{purpose}',[\App\Http\Controllers\CustomerSecurityController::class,'consume'])->whereIn('purpose',['verify','reset'])->middleware('throttle:5,1,customer-consume:')->name('security.consume');
+  Route::get('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfaForm'])->name('mfa');
+  Route::post('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfa'])->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->middleware('throttle:5,1,customer-mfa:')->name('mfa.save');
   Route::get('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setupForm'])->name('setup');
   Route::post('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setup'])->middleware('throttle:5,1,customer-setup:')->name('setup.save');
   Route::middleware(\App\Http\Middleware\RequireCustomer::class)->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->group(function(){

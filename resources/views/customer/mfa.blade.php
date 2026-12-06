@@ -1,0 +1,4 @@
+@extends('customer.layout')
+@section('content')
+<section class="panel login"><h1>Authenticator security</h1>@if($secret)<p>Add this manual time-based setup key to your authenticator app (6 digits, 30 seconds).</p><code>{{ $secret }}</code>@endif<p>Keep your authenticator safe. Password recovery does not disable it. Contact verified support if lost.</p><form method="post" action="{{ route('platform.customer.mfa.save') }}">@csrf<label>Current password <input name="password" type="password" required autocomplete="current-password"></label><label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}"></label><button name="action" value="verify">{{ $enabled?'Verify':'Enable authenticator' }}</button>@if($enabled && \App\Commercial\CustomerSecurity::mfaValid(request(),auth('customer')->user()))<button name="action" value="disable">Disable authenticator</button>@endif</form></section>
+@endsection
