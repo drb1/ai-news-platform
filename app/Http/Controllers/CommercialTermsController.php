@@ -23,7 +23,7 @@ final class CommercialTermsController{
  }
  public function incident(Request $r){
   $this->central();$d=$r->validate(['customer_account_id'=>'required|integer|exists:customer_accounts,id','service'=>'required|string|max:150','started_at'=>'required|date|before_or_equal:now','ended_at'=>'nullable|date|after:started_at|before_or_equal:now','description'=>'required|string|max:5000','excluded'=>'nullable|boolean']);
-  DB::transaction(function()use($d){$id=DB::table('commercial_sla_incidents')->insertGetId($d+['created_at'=>now(),'updated_at'=>now()]);$this->audit('commercial.sla_recorded',$id);});return back();
+  DB::transaction(function()use($d){$id=DB::table('commercial_sla_incidents')->insertGetId(array_replace($d,['excluded'=>(bool)($d['excluded']??false),'created_at'=>now(),'updated_at'=>now()]));$this->audit('commercial.sla_recorded',$id);});return back();
  }
  public function close(Request $r,int $incident){
   $this->central();$d=$r->validate(['ended_at'=>'required|date|before_or_equal:now']);

@@ -16,7 +16,7 @@ final class CustomerPortalController{
   $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
   if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
   $a=Auth::guard('customer')->user();if(!\App\Commercial\CustomerSecurity::verified($a)){Auth::guard('customer')->logout();return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
-  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
+  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote','customer_agreement_quote']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
   return redirect()->route('platform.customer.index');
  }
  public function setupForm(){$this->central();return view('customer.setup');}
@@ -91,7 +91,7 @@ final class CustomerPortalController{
   $d=$r->validate(['note'=>'nullable|string|max:1000','nonce'=>'required|uuid','confirmed'=>'accepted']);$cart=$r->session()->get('customer_cart',[]);
   abort_unless($r->session()->get('customer_order_nonce')===$d['nonce']&&$cart,409,'Refresh the cart.');
   $id=$this->id();$quote=$r->session()->get('customer_order_quote');$promoQuote=$r->session()->get('customer_promotion_quote');$agreementQuote=$r->session()->get('customer_agreement_quote');$code=$r->session()->get('customer_promotion');$version=(int)$r->session()->get('customer_version',-1);DB::transaction(function()use($id,$cart,$d,$quote,$version,$promoQuote,$agreementQuote,$code){
-   $account=CustomerAccount::lockForUpdate()->findOrFail($id);abort_unless($account->active&&$account->setup_hash===null&&$account->session_version===$version,403);
+   $account=CustomerAccount::lockForUpdate()->findOrFail($id);abort_unless($account->active&&\App\Commercial\CustomerSecurity::verified($account)&&$account->setup_hash===null&&$account->session_version===$version,403);
    if(DB::table('commercial_orders')->where('reference',$d['nonce'])->where('customer_account_id',$id)->exists())return;
    $products=DB::table('commercial_products')->whereIn('id',array_keys($cart))->where('active',true)->lockForUpdate()->get();
    abort_unless($products->count()===count($cart),409,'A product is no longer available.');

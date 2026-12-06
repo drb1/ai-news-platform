@@ -4,7 +4,7 @@ use Illuminate\Support\Facades\DB;
 final class CommercialReport{
  public function read():array{
   $start=now('UTC')->startOfMonth();$end=$start->copy()->addMonth();
-  $cash=0;$outstanding=0;$billed=0;$monthly=[];
+  $cash=0;$outstanding=0;$billed=0;
   foreach(['hosting_invoices','hosting_vps_invoices'] as $table){
    $cash+=(int)DB::table($table)->where('state','paid')->where('paid_at','>=',$start)->where('paid_at','<',$end)->sum('amount_pence');
    $outstanding+=(int)DB::table($table)->where('state','open')->sum('amount_pence');
