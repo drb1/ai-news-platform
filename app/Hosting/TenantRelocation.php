@@ -292,6 +292,8 @@ final class TenantRelocation{
     // Invalidate the optional managed-write quota baseline before reactivating the destination.
     Storage::disk('local')->delete('quota-locks/'.$targetId.'.json');
     if($old!==null||$merged)DB::table('staging_translation_budget')->updateOrInsert(['id'=>1],['article_ids'=>json_encode(array_values(array_unique($merged)),JSON_THROW_ON_ERROR)]);
+    $contract=DB::table('hosting_contracts')->where('publisher_site_id',$targetId)->lockForUpdate()->first();
+    if($contract)\App\Hosting\HostingAutopay::invalidateService('shared',$contract->id);
     $serverId=$site->remote_server_id;
     DB::table('remote_servers')->where('id',$serverId)->update(['enabled'=>false,'token_hash'=>hash('sha256',random_bytes(32)),'updated_at'=>now()]);
     $site->update(['name'=>$sourceSite['name'],'tagline'=>$sourceSite['tagline'],'publisher_profile'=>$profile,'social_links'=>json_decode($sourceSite['social_links']??'{}',true,512,JSON_THROW_ON_ERROR),'search_indexing'=>(bool)$sourceSite['search_indexing'],'newsletter_enabled'=>(bool)$sourceSite['newsletter_enabled'],'auto_translation'=>false,'active'=>false,'remote_server_id'=>null,'domain_verified_at'=>null,'domain_token'=>bin2hex(random_bytes(24))]);

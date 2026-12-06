@@ -19,6 +19,7 @@ final class HostingOperationsController{
    $a=DB::table('hosting_allocations')->where('id',$allocation)->lockForUpdate()->first();abort_unless($a&&$a->kind==='resale'&&$a->state==='confirmed',422);
    $last=DB::table('hosting_vps_invoices')->where('hosting_allocation_id',$allocation)->max('period_end');
    if($last&&isset($d['next_bill_on'])&&$d['next_bill_on']<$last)throw ValidationException::withMessages(['next_bill_on'=>'Existing statement period overlaps.']);
+   if($a->billing_interval!==$d['billing_interval']||$a->next_bill_on!==($d['next_bill_on']??null))\App\Hosting\HostingAutopay::invalidateService('vps',$allocation);
    DB::table('hosting_allocations')->where('id',$allocation)->update(['billing_interval'=>$d['billing_interval'],'next_bill_on'=>$d['next_bill_on']??null,'updated_at'=>now()]);
    $this->audit('hosting.vps_schedule_saved',$allocation,$d);
   },3);return back()->with('notice','Dedicated VPS statement schedule saved.');
