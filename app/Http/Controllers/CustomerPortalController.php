@@ -48,8 +48,8 @@ final class CustomerPortalController{
   return view('customer.autopay',['mode'=>$service->mode(),'shared'=>$service->services($this->id(),'shared')->get(),'vps'=>$service->services($this->id(),'vps')->get(),'mandates'=>DB::table('hosting_autopay_mandates')->where('customer_account_id',$this->id())->latest('id')->paginate(20)]);
  }
  public function autopaySetup(Request $r,\App\Hosting\HostingAutopay $service){
-  $d=$r->validate(['kind'=>'required|in:shared,vps','service'=>'required|integer|min:1','amount'=>'required|integer|min:30','interval'=>'required|in:monthly,annual','consent'=>'accepted']);
-  try{return redirect()->away($service->setup($this->id(),$d['kind'],(int)$d['service'],(int)$d['amount'],$d['interval'],route('platform.customer.autopay')));}
+  $d=$r->validate(['kind'=>'required|in:shared,vps','service'=>'required|integer|min:1','amount'=>'required|integer|min:30','interval'=>'required|in:monthly,annual','first_period'=>'required|date_format:Y-m-d','consent'=>'accepted']);
+  try{return redirect()->away($service->setup($this->id(),$d['kind'],(int)$d['service'],(int)$d['amount'],$d['interval'],$d['first_period'],route('platform.customer.autopay')));}
   catch(\Throwable){return back()->withErrors(['autopay'=>'Setup could not be confirmed. Check billing terms or contact support. No automatic collection is active from an incomplete setup.']);}
  }
  public function autopayFinish(int $mandate,\App\Hosting\HostingAutopay $service){

@@ -24,14 +24,14 @@ final class HostingAutopay{
   abort(404);
  }
  public function amount(object $service):int{return (int)$service->monthly_price_pence*($service->billing_interval==='annual'?12:1);}
- public function setup(int $customer,string $kind,int $serviceId,int $acceptedAmount,string $interval,string $returnUrl):string{
+ public function setup(int $customer,string $kind,int $serviceId,int $acceptedAmount,string $interval,string $firstPeriod,string $returnUrl):string{
   $mode=$this->mode();if(!$mode)throw new RuntimeException('Automatic collection is disabled.');
   $test=$mode==='test';
   $m=DB::transaction(function()use($customer,$kind,$serviceId,$acceptedAmount,$interval,$test){
    $account=CustomerAccount::lockForUpdate()->findOrFail($customer);
    if(!$account->active||$account->setup_hash!==null)throw new RuntimeException('Account inactive.');
    $service=$this->services($customer,$kind)->where('id',$serviceId)->lockForUpdate()->first();
-   if(!$service||$this->amount($service)!==$acceptedAmount||$service->billing_interval!==$interval||$acceptedAmount<30||$service->next_bill_on<=now('UTC')->toDateString())throw new RuntimeException('Billing terms changed or no future billing period. Refresh and review.');
+   if(!$service||$this->amount($service)!==$acceptedAmount||$service->billing_interval!==$interval||$acceptedAmount<30||$service->next_bill_on!==$firstPeriod||$service->next_bill_on<=now('UTC')->toDateString())throw new RuntimeException('Billing terms changed or no future billing period. Refresh and review.');
    if(DB::table('hosting_autopay_mandates')->where('kind',$kind)->where('service_id',$serviceId)->where('test_mode',$test)->whereIn('state',['creating','awaiting','active'])->exists())throw new RuntimeException('An authorisation already exists. Finish or revoke it first.');
    $id=DB::table('hosting_autopay_mandates')->insertGetId(['customer_account_id'=>$customer,'kind'=>$kind,'service_id'=>$serviceId,'reference'=>(string)Str::uuid(),'test_mode'=>$test,'amount_pence'=>$acceptedAmount,'interval'=>$interval,'first_period'=>$service->next_bill_on,'state'=>'creating','consented_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
    return DB::table('hosting_autopay_mandates')->where('id',$id)->first();
@@ -108,7 +108,7 @@ final class HostingAutopay{
    $table=HostingPayments::table($a->kind);$i=DB::table($table)->where('id',$a->invoice_id)->lockForUpdate()->first();$attempt=DB::table('hosting_payment_attempts')->where('id',$a->id)->lockForUpdate()->first();
    if(!$attempt||!$i||$attempt->method!=='autopay'||($attempt->stripe_payment&&$attempt->stripe_payment!==$pi['id']))throw new RuntimeException('Payment attempt changed.');
    if(in_array($attempt->state,['paid','test_paid'],true))return;
-   $state='review';
+   $state=($pi['status']??null)==='canceled'?'cancelled':'review';
    if(($pi['status']??null)==='succeeded'&&($pi['amount_received']??null)===(int)$attempt->amount_pence&&$i->state==='open'&&(int)$i->amount_pence===(int)$attempt->amount_pence)$state=$test?'test_paid':'paid';
    if($state==='paid')DB::table($table)->where('id',$i->id)->update(['state'=>'paid','payment_reference'=>$pi['id'],'paid_at'=>now(),'updated_at'=>now()]);
    DB::table('hosting_payment_attempts')->where('id',$a->id)->update(['state'=>$state,'stripe_payment'=>$pi['id'],'updated_at'=>now()]);

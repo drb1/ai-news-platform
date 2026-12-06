@@ -223,8 +223,8 @@ final class TenantRelocation{
     if($free===false||$free-$bytes<(app()->environment('testing')?0:15*1024*1024*1024))throw new \RuntimeException('Insufficient destination disk reserve.');
     $profile=json_decode($sourceSite['publisher_profile']??'{}',true,512,JSON_THROW_ON_ERROR)??[];
     $centralProfile=$site->publisher_profile??[];
-    foreach(['media_storage_uuid','backup_storage_uuid','media_storage_mode','storage_warning_gib','storage_hard_gib'] as $key)unset($profile[$key]);
-    foreach(['storage_warning_gib','storage_hard_gib','media_storage_uuid','backup_storage_uuid','media_storage_mode'] as $key)if(array_key_exists($key,$centralProfile))$profile[$key]=$centralProfile[$key];
+    foreach(['media_storage_uuid','backup_storage_uuid','media_storage_mode','storage_warning_gib','storage_hard_gib','storage_managed_ledger'] as $key)unset($profile[$key]);
+    foreach(['storage_warning_gib','storage_hard_gib','storage_managed_ledger','media_storage_uuid','backup_storage_uuid','media_storage_mode'] as $key)if(array_key_exists($key,$centralProfile))$profile[$key]=$centralProfile[$key];
     if(isset($profile['storage_hard_gib'])){
      $usage=app(\App\Services\StorageInventory::class)->scan($site);
      if(!$usage['local']['complete']||!in_array($usage['remote']['status'],['complete','not_configured'],true))throw new \RuntimeException('Destination quota inventory incomplete.');

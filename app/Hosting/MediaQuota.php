@@ -30,6 +30,7 @@ final class MediaQuota{
    // managed writers and an operator-attested no-out-of-band-write deployment.
    $ledger=(bool)($site->publisher_profile['storage_managed_ledger']??false)&&config('filesystems.news_media')==='local'&&!config('filesystems.disks.news_objects.bucket')&&!\App\Models\PublisherStorageProfile::where('website_id',$siteId)->where('purpose','media')->exists();
    $ledgerPath='quota-locks/'.$siteId.'.json';$baseline=null;
+   if(!$ledger&&$disk->exists($ledgerPath))$disk->delete($ledgerPath);
    if($ledger&&$disk->exists($ledgerPath)){
     $row=json_decode($disk->get($ledgerPath),true);
     if(is_array($row)&&is_int($row['used']??null)&&$row['used']>=0&&is_int($row['measured']??null)&&$row['measured']>=time()-300&&$row['measured']<=time())$baseline=$row;

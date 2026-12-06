@@ -24,7 +24,7 @@ final class HostingPayments{
   $attempt=DB::transaction(function()use($kind,$id,$test,$table){
    $invoice=DB::table($table)->where('id',$id)->lockForUpdate()->first();
    if(!$invoice||$invoice->state!=='open'||$invoice->amount_pence<30)throw new RuntimeException('Require an open statement of at least £0.30.');
-   if(DB::table('hosting_payment_attempts')->where('kind',$kind)->where('invoice_id',$id)->where('test_mode',$test)->exists())throw new RuntimeException('Checkout already attempted; reconcile with Stripe before making another payment link.');
+   if(DB::table('hosting_payment_attempts')->where('kind',$kind)->where('invoice_id',$id)->where('test_mode',$test)->whereNotIn('state',['expired','cancelled'])->exists())throw new RuntimeException('Checkout already attempted; reconcile with Stripe before making another payment link.');
    $reference=(string)Str::uuid();$key=DB::table('hosting_payment_attempts')->insertGetId(['reference'=>$reference,'kind'=>$kind,'invoice_id'=>$id,'amount_pence'=>$invoice->amount_pence,'test_mode'=>$test,'state'=>'submitted','created_at'=>now(),'updated_at'=>now()]);
    return DB::table('hosting_payment_attempts')->where('id',$key)->first();
   });
