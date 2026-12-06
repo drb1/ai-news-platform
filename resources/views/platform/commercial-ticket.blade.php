@@ -1,0 +1,4 @@
+@extends('platform.layout')
+@section('content')
+<h1>Request #{{ $ticket->id }} — {{ $ticket->subject }}</h1><p>Customer #{{ $ticket->customer_account_id }} · VPS #{{ $ticket->hosting_allocation_id ?? 'none' }} · {{ $ticket->kind }} · {{ $ticket->status }}</p><section class="card">@foreach($messages as $m)<article><strong>{{ $m->author }} · {{ $m->created_at }}</strong><p style="white-space:pre-wrap">{{ $m->body }}</p></article>@endforeach {{ $messages->links() }}</section><form method="post" action="{{ route('platform.commercial.ticket.reply',$ticket->id) }}">@csrf<label>Response <textarea name="body" maxlength="5000" required></textarea></label><label>Status <select name="status">@foreach(['open','answered','closed'] as $s)<option @selected($ticket->status===$s)>{{ $s }}</option>@endforeach</select></label><button>Send response</button></form>
+@endsection
