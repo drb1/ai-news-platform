@@ -18,12 +18,12 @@ final class CommercialAdminController{
  }
  public function reset(Request $r,int $account){
   $this->central();$r->validate(['confirmed'=>'accepted']);$code=bin2hex(random_bytes(32));
-  DB::transaction(function()use($account,$code){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['setup_hash'=>hash('sha256',$code),'setup_until'=>now()->addHours(24),'session_version'=>$a->session_version+1]);$this->audit('customer.setup_rotated',$account);});
-  return back()->with('customer_setup_code',$code);
+  DB::transaction(function()use($account,$code){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['setup_hash'=>hash('sha256',$code),'setup_until'=>now()->addHours(24),'session_version'=>$a->session_version+1]);\App\Hosting\HostingAutopay::invalidateCustomer($account);$this->audit('customer.setup_rotated',$account);});
+  return back()->with('customer_setup_code',$code)->with('notice','Existing sessions and automatic payment authorisations revoked.');
  }
  public function status(Request $r,int $account){
   $this->central();$d=$r->validate(['active'=>'required|boolean','confirmed'=>'accepted']);
-  DB::transaction(function()use($account,$d){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['active'=>(bool)$d['active'],'session_version'=>$a->session_version+1]);$this->audit('customer.status',$account,['active'=>(bool)$d['active']]);});return back();
+  DB::transaction(function()use($account,$d){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['active'=>(bool)$d['active'],'session_version'=>$a->session_version+1]);if(!$d['active'])\App\Hosting\HostingAutopay::invalidateCustomer($account);$this->audit('customer.status',$account,['active'=>(bool)$d['active']]);});return back();
  }
  public function link(Request $r,int $account){
   $this->central();$d=$r->validate(['kind'=>'required|in:organisation,allocation','target'=>'required|integer|min:1','confirmed'=>'accepted']);

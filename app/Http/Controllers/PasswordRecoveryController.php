@@ -27,7 +27,8 @@ final class PasswordRecoveryController{
   if(!$this->eligible($r,$d['email']))return back()->withErrors(['email'=>'This reset link is invalid or expired.']);
   $status=Password::broker('users')->reset($d,function(User $user,string $password){
    DB::transaction(function()use($user,$password){$locked=User::lockForUpdate()->findOrFail($user->id);abort_if($locked->suspended_at||$locked->email!==$user->email,403);$locked->forceFill(['password'=>$password,'remember_token'=>Str::random(60),'must_change_password'=>false,'password_setup_pending'=>false,'session_version'=>$locked->session_version+1])->save();});
-   if(config('session.driver')==='database')DB::connection(config('session.connection'))->table(config('session.table','sessions'))->where('user_id',$user->id)->delete();
+   // Guard-specific session version checks invalidate old logins. Do not delete by a bare
+   // numeric user_id: commercial and reader accounts can have the same ID in their own tables.
    event(new PasswordReset($user));
   });
   if($status!==Password::PASSWORD_RESET)return back()->withErrors(['email'=>'This reset link is invalid or expired.']);

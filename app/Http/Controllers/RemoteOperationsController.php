@@ -48,6 +48,8 @@ final class RemoteOperationsController{
    $s=RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);$org=\App\Models\Organisation::lockForUpdate()->findOrFail($organisation->id);$site=$org->websites()->lockForUpdate()->findOrFail($website);
    if(!$s->enabled||$s->website()->exists()||$site->remote_server_id||$site->active||$site->domain!==$d['domain']||$org->websites()->count()!==1)throw ValidationException::withMessages(['remote_server_id'=>'Require an inactive local single-site publisher, exact domain and unused enabled destination.']);
    if(DB::table('wordpress_transfers')->where('website_id',$site->id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$site->id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$site->id)->whereIn('status',['queued','started'])->exists())throw ValidationException::withMessages(['remote_server_id'=>'Finish active work before relocating.']);
+   $contract=DB::table('hosting_contracts')->where('publisher_site_id',$site->id)->lockForUpdate()->first();
+   if($contract)\App\Hosting\HostingAutopay::invalidateService('shared',$contract->id);
    $site->update(['remote_server_id'=>$s->id]);$this->audit('website.relocated',$site,['remote_server_id'=>$s->id,'manifest_sha256'=>$d['manifest_sha'],'operator_attested_restore'=>true]);
   });
   return back()->with('notice','Remote assignment saved; original source data retained and inactive. Sync the destination licence, verify DNS/TLS and activate only after reconciliation.');

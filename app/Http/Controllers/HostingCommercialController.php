@@ -32,6 +32,7 @@ final class HostingCommercialController{
    $last=$existing?DB::table('hosting_invoices')->where('hosting_contract_id',$existing->id)->max('period_end'):null;
    if($last&&isset($d['next_bill_on'])&&$d['next_bill_on']<$last)throw ValidationException::withMessages(['next_bill_on'=>'Cannot overlap an existing invoice period.']);
    $values=['hosting_package_id'=>$p?->id,'monthly_price_pence'=>$p?(int)$p->price_pence:(int)$d['price_pence'],'storage_warning_gib'=>$p?$p->storage_warning_gib:($d['storage_warning_gib']??null),'billing_interval'=>$d['billing_interval'],'next_bill_on'=>$d['next_bill_on']??null];
+   if($existing&&((int)$existing->monthly_price_pence!==$values['monthly_price_pence']||$existing->billing_interval!==$values['billing_interval']||$existing->next_bill_on!==$values['next_bill_on']))\App\Hosting\HostingAutopay::invalidateService('shared',$existing->id);
    DB::table('hosting_contracts')->upsert([$values+['publisher_site_id'=>$s->id,'created_at'=>now(),'updated_at'=>now()]],['publisher_site_id'],array_merge(array_keys($values),['updated_at']));
    $profile=$s->publisher_profile??[];if($values['storage_warning_gib']===null)unset($profile['storage_warning_gib']);else $profile['storage_warning_gib']=(int)$values['storage_warning_gib'];$s->update(['publisher_profile'=>$profile]);
    $this->audit('hosting.billing_schedule_saved',$s->id,$values);
@@ -43,7 +44,7 @@ final class HostingCommercialController{
   DB::transaction(function()use($invoice,$d){
    $i=DB::table('hosting_invoices')->where('id',$invoice)->lockForUpdate()->first();abort_unless($i,404);
    try{\App\Hosting\HostingPayments::assertManualAllowed('shared',$invoice);}catch(\RuntimeException $e){throw ValidationException::withMessages(['reference'=>$e->getMessage()]);}
-   if($i->state==='paid')throw ValidationException::withMessages(['reference'=>'Already recorded as paid.']);
+   if($i->state!=='open')throw ValidationException::withMessages(['reference'=>'Statement is not open.']);
    DB::table('hosting_invoices')->where('id',$invoice)->update(['state'=>'paid','payment_reference'=>$d['reference'],'paid_at'=>now(),'updated_at'=>now()]);
    $this->audit('hosting.payment_recorded',$invoice,['amount_pence'=>$i->amount_pence]);
   });

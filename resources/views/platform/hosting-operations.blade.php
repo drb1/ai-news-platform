@@ -1,6 +1,7 @@
 @extends('platform.layout')
 @section('title','Hosting operations')
 @section('content')
+<p>Changing a dedicated VPS billing schedule revokes its existing recurring payment authorisations. Customers must approve the revised schedule.</p>
 @if(session('hosting_checkout_url'))<p><a href="{{ session('hosting_checkout_url') }}" rel="noopener noreferrer" target="_blank">Open secure Stripe checkout link</a> — copy the link for the customer.</p>@endif
 
 <h1>Hosting operations</h1>

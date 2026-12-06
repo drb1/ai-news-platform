@@ -18,10 +18,15 @@ final class HostingPayments{
  public static function assertManualAllowed(string $kind,int $id):void{
   if(DB::table('hosting_payment_attempts')->where('kind',$kind)->where('invoice_id',$id)->where('test_mode',false)->whereIn('state',['submitted','pending','review'])->exists())throw new RuntimeException('Live checkout requires payment reconciliation before manual settlement.');
  }
- public function checkout(string $kind,int $id,string $returnUrl):string{
+ public function checkout(string $kind,int $id,string $returnUrl,?int $customerId=null,?int $sessionVersion=null):string{
   $mode=$this->mode();if(!$mode)throw new RuntimeException('Hosting checkout is disabled.');
   $test=$mode==='test';$table=self::table($kind);
-  $attempt=DB::transaction(function()use($kind,$id,$test,$table){
+  $attempt=DB::transaction(function()use($kind,$id,$test,$table,$customerId,$sessionVersion){
+   if($customerId!==null){
+    $account=\App\Models\CustomerAccount::lockForUpdate()->find($customerId);
+    abort_unless($account&&$account->active&&$account->setup_hash===null&&$account->session_version===$sessionVersion,403);
+    abort_unless(app(\App\Commercial\CustomerAccess::class)->invoices($customerId,$kind)->where('id',$id)->exists(),404);
+   }
    $invoice=DB::table($table)->where('id',$id)->lockForUpdate()->first();
    if(!$invoice||$invoice->state!=='open'||$invoice->amount_pence<30)throw new RuntimeException('Require an open statement of at least £0.30.');
    if(DB::table('hosting_payment_attempts')->where('kind',$kind)->where('invoice_id',$id)->where('test_mode',$test)->whereNotIn('state',['expired','cancelled'])->exists())throw new RuntimeException('Checkout already attempted; reconcile with Stripe before making another payment link.');
@@ -35,7 +40,9 @@ final class HostingPayments{
     'success_url'=>$returnUrl,'cancel_url'=>$returnUrl,
    ])->throw()->json();
    if(!is_array($s)||!str_starts_with((string)($s['id']??''),$test?'cs_test_':'cs_live_')||parse_url((string)($s['url']??''),PHP_URL_SCHEME)!=='https'||parse_url((string)$s['url'],PHP_URL_HOST)!=='checkout.stripe.com')throw new RuntimeException('Unexpected Stripe response.');
-   DB::table('hosting_payment_attempts')->where('id',$attempt->id)->update(['stripe_session'=>$s['id'],'state'=>'pending','updated_at'=>now()]);
+   // Reconciliation may have already resolved a slow API response. Never overwrite a terminal state.
+   $updated=DB::table('hosting_payment_attempts')->where('id',$attempt->id)->where('state','submitted')->whereNull('stripe_session')->update(['stripe_session'=>$s['id'],'state'=>'pending','updated_at'=>now()]);
+   if($updated!==1)throw new RuntimeException('Checkout attempt changed; reconcile before continuing.');
    return $s['url'];
   }catch(\Throwable){throw new RuntimeException('Checkout outcome uncertain; request retained. Reconcile in Stripe. Do not retry or collect manually.');}
  }
@@ -54,7 +61,7 @@ final class HostingPayments{
   */
  public function reconcile(int $attemptId,?string $sessionId=null):string{
   $mode=$this->mode();if(!$mode)throw new RuntimeException('Hosting checkout is disabled.');
-  $test=$mode==='test';$a=DB::table('hosting_payment_attempts')->where('id',$attemptId)->where('test_mode',$test)->first();
+  $test=$mode==='test';$a=DB::table('hosting_payment_attempts')->where('id',$attemptId)->where('method','checkout')->where('test_mode',$test)->first();
   if(!$a)throw new RuntimeException('Payment attempt not found in the current mode.');
   $sid=$a->stripe_session??$sessionId;
   if(!is_string($sid)||!preg_match($test?'/^cs_test_[A-Za-z0-9_]+$/D':'/^cs_live_[A-Za-z0-9_]+$/D',$sid)||strlen($sid)>255||($sessionId&&$sessionId!==$sid))throw new RuntimeException('Require the exact Stripe Checkout session ID.');
@@ -74,9 +81,9 @@ final class HostingPayments{
   $a=DB::table('hosting_payment_attempts')->where('reference',$ref)->first();if(!$a)return;
   DB::transaction(function()use($a,$s,$test,$eventType){
    $table=self::table($a->kind);$invoice=DB::table($table)->where('id',$a->invoice_id)->lockForUpdate()->first();$attempt=DB::table('hosting_payment_attempts')->where('id',$a->id)->lockForUpdate()->first();
-   abort_unless($invoice&&$attempt&&(bool)$attempt->test_mode===$test&&$attempt->stripe_session&&$attempt->stripe_session===($s['id']??null),409);
+   abort_unless($invoice&&$attempt&&$attempt->method==='checkout'&&(bool)$attempt->test_mode===$test&&$attempt->stripe_session&&$attempt->stripe_session===($s['id']??null),409);
    if(in_array($attempt->state,['paid','test_paid','review'],true))return;
-   if($eventType==='checkout.session.expired'){if($attempt->state==='pending')DB::table('hosting_payment_attempts')->where('id',$a->id)->update(['state'=>'expired','updated_at'=>now()]);return;}
+   if($eventType==='checkout.session.expired'){abort_unless(($s['status']??null)==='expired'&&($s['payment_status']??null)==='unpaid'&&($s['mode']??null)==='payment'&&($s['livemode']??null)===!$test&&($s['currency']??null)==='gbp'&&($s['amount_total']??null)===(int)$attempt->amount_pence,400);if($attempt->state==='pending')DB::table('hosting_payment_attempts')->where('id',$a->id)->update(['state'=>'expired','updated_at'=>now()]);return;}
    if(($s['payment_status']??null)!=='paid')return;
    abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===!$test&&($s['amount_total']??null)===(int)$attempt->amount_pence&&($s['currency']??null)==='gbp'&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400);
    $state=$test?'test_paid':'paid';

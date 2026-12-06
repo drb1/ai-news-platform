@@ -61,6 +61,7 @@ final class HostingManagementController {
     if($q->exists())throw ValidationException::withMessages(['remote_server_id'=>'This remote installation is already allocated.']);
    }
    $capacity->assertFits($p,$d,$allocation);
+   if($allocation!==null&&$old->kind==='resale'&&((int)$old->monthly_price_pence!==(int)$d['monthly_price_pence']||$old->state!==$d['state']||(int)$old->remote_server_id!==(int)$d['remote_server_id']||(int)$old->cpu!==(int)$d['cpu']||(int)$old->ram_mib!==(int)$d['ram_mib']||(int)$old->disk_gib!==(int)$d['disk_gib']||(int)$old->ipv4!==(int)$d['ipv4']))\App\Hosting\HostingAutopay::invalidateService('vps',$allocation);
    if($allocation!==null){DB::table('hosting_allocations')->where('id',$allocation)->update($d+['updated_at'=>now()]);$id=$allocation;}
    else $id=DB::table('hosting_allocations')->insertGetId($d+['hosting_pool_id'=>$pool,'created_at'=>now(),'updated_at'=>now()]);
    $this->audit('hosting.allocation_saved','HostingAllocation',$id,$d);
@@ -75,7 +76,8 @@ final class HostingManagementController {
    abort_unless($a&&$a->state!=='released',404);
    if(DB::table('hosting_provision_requests')->where('hosting_allocation_id',$allocation)->exists())throw ValidationException::withMessages(['provider_reconciled'=>'Provider request requires explicit infrastructure reconciliation before release.']);
    if($a->remote_server_id&&Website::where('remote_server_id',$a->remote_server_id)->exists())throw ValidationException::withMessages(['provider_reconciled'=>'Detach or migrate the publisher safely before releasing this allocation.']);
-   DB::table('hosting_allocations')->where('id',$allocation)->update(['state'=>'released','remote_server_id'=>null,'updated_at'=>now()]);
+   \App\Hosting\HostingAutopay::invalidateService('vps',$allocation);
+   DB::table('hosting_allocations')->where('id',$allocation)->update(['state'=>'released','remote_server_id'=>null,'next_bill_on'=>null,'updated_at'=>now()]);
    $this->audit('hosting.allocation_released','HostingAllocation',$allocation,['provider_reference'=>$a->provider_reference,'remote_server_id'=>$a->remote_server_id]);
   });
   return back()->with('notice','Reservation released in the ledger. No VPS was terminated.');
@@ -97,6 +99,7 @@ final class HostingManagementController {
    abort_if($site->remote_server_id,422,'Dedicated hosting is priced in its VPS allocation; client-owned hosting has no central hosting charge.');
    $existing=DB::table('hosting_contracts')->where('publisher_site_id',$site->id)->first();
    if($existing&&($existing->hosting_package_id!==null||$existing->next_bill_on!==null)&&((int)$existing->monthly_price_pence!==(int)$d['monthly_price_pence']||(int)$existing->storage_warning_gib!==(int)($d['storage_warning_gib']??0)))throw ValidationException::withMessages(['monthly_price_pence'=>'Use Hosting packages & billing to change scheduled or package-linked terms.']);
+   if($existing&&(int)$existing->monthly_price_pence!==(int)$d['monthly_price_pence'])\App\Hosting\HostingAutopay::invalidateService('shared',$existing->id);
    $values=['monthly_price_pence'=>(int)$d['monthly_price_pence'],'storage_warning_gib'=>$d['storage_warning_gib']??null,'paid_through'=>$d['paid_through']??null];
    DB::table('hosting_contracts')->upsert([$values+['publisher_site_id'=>$site->id,'created_at'=>now(),'updated_at'=>now()]],['publisher_site_id'],['monthly_price_pence','storage_warning_gib','paid_through','updated_at']);
    $profile=$site->publisher_profile??[];
