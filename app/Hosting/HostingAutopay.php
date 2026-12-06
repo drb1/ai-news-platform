@@ -36,7 +36,7 @@ final class HostingAutopay{
   $test=$mode==='test';
   $m=DB::transaction(function()use($customer,$kind,$serviceId,$acceptedAmount,$interval,$firstPeriod,$test){
    $account=CustomerAccount::lockForUpdate()->findOrFail($customer);
-   if(!$account->active||$account->setup_hash!==null)throw new RuntimeException('Account inactive.');
+   if(!$account->active||!\App\Commercial\CustomerSecurity::verified($account)||$account->setup_hash!==null)throw new RuntimeException('Account inactive.');
    $service=$this->services($customer,$kind)->where('id',$serviceId)->lockForUpdate()->first();
    if(!$service||$this->amount($service)!==$acceptedAmount||$service->billing_interval!==$interval||$acceptedAmount<30||$service->next_bill_on!==$firstPeriod||$service->next_bill_on<=now('UTC')->toDateString())throw new RuntimeException('Billing terms changed or no future billing period. Refresh and review.');
    if(DB::table('hosting_autopay_mandates')->where('kind',$kind)->where('service_id',$serviceId)->where('test_mode',$test)->whereIn('state',['creating','awaiting','active'])->exists())throw new RuntimeException('An authorisation already exists. Finish or revoke it first.');

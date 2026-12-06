@@ -18,6 +18,7 @@ final class HostingBilling{
    $end=$c->billing_interval==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
    $amount=(int)$c->monthly_price_pence*($c->billing_interval==='annual'?12:1);
    $issued=$amount>0?DB::table('hosting_invoices')->insertOrIgnore(['hosting_contract_id'=>$id,'period_start'=>$start->toDateString(),'period_end'=>$end->toDateString(),'amount_pence'=>$amount,'state'=>'open','created_at'=>now(),'updated_at'=>now()]):0;
+   if($issued){$customer=DB::table('customer_organisations')->where('organisation_id',$site->organisation_id)->value('customer_account_id');if($customer)app(\App\Commercial\CustomerNotices::class)->queue((int)$customer,'shared:'.$id.':'.$start->toDateString(),'New hosting statement','A new publisher hosting statement is available.');}
    DB::table('hosting_contracts')->where('id',$id)->update(['next_bill_on'=>$end->toDateString(),'updated_at'=>now()]);
    return $issued;
   },3);

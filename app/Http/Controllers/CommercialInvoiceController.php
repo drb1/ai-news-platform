@@ -1,0 +1,33 @@
+<?php
+namespace App\Http\Controllers;
+use App\Commercial\{CustomerAccess,StatementPdf};
+use App\Hosting\HostingPayments;
+use App\Models\{CustomerAccount,PlatformAudit};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB};
+final class CommercialInvoiceController{
+ private function central():void{abort_if(config('remote.mode'),404);}
+ public function admin(){
+  $this->central();return view('platform.commercial-invoices',['documents'=>DB::table('commercial_invoice_documents')->latest('id')->paginate(25),'enabled'=>config('commercial.non_vat_invoices_enabled')]);
+ }
+ public function issue(Request $r,CustomerAccess $access){
+  $this->central();abort_unless(config('commercial.non_vat_invoices_enabled'),403);
+  $d=$r->validate(['kind'=>'required|in:shared,vps','statement'=>'required|integer|min:1','customer'=>'required|integer|exists:customer_accounts,id','customer_name'=>'required|string|max:200','customer_address'=>'required|string|max:1000','confirmed'=>'accepted']);
+  $name=trim((string)config('commercial.legal_name'));$address=trim((string)config('commercial.legal_address'));$email=trim((string)config('commercial.contact_email'));
+  abort_unless($name&&mb_strlen($name)<=200&&$address&&mb_strlen($address)<=1000&&filter_var($email,FILTER_VALIDATE_EMAIL)&&strlen($email)<=254,422,'Configure the legal supplier details first.');
+  DB::transaction(function()use($d,$access,$name,$address,$email){
+   $a=CustomerAccount::lockForUpdate()->findOrFail($d['customer']);
+   $i=$access->invoices($a->id,$d['kind'])->where('id',$d['statement'])->lockForUpdate()->first();
+   abort_unless($i&&in_array($i->state,['open','paid'],true)&&$i->amount_pence>0,404);
+   abort_if(DB::table('commercial_invoice_documents')->where('kind',$d['kind'])->where('statement_id',$i->id)->exists(),409,'Already issued. Preserve the original document.');
+   $id=DB::table('commercial_invoice_documents')->insertGetId(['kind'=>$d['kind'],'statement_id'=>$i->id,'customer_account_id'=>$a->id,'supplier_name'=>$name,'supplier_address'=>$address,'supplier_email'=>$email,'customer_name'=>$d['customer_name'],'customer_address'=>$d['customer_address'],'issued_on'=>now('UTC')->toDateString(),'period_start'=>$i->period_start,'period_end'=>$i->period_end,'amount_pence'=>$i->amount_pence,'created_at'=>now()]);
+   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'commercial.invoice_issued','subject_type'=>'CommercialInvoice','subject_id'=>$id,'details'=>['statement_id'=>$i->id,'kind'=>$d['kind']]]);
+   app(\App\Commercial\CustomerNotices::class)->queue($a->id,'invoice-document:'.$id,'New invoice','A new hosting invoice is available in your portal.');
+  });return back()->with('notice','Immutable non-VAT invoice issued.');
+ }
+ public function customer(){return view('customer.invoices',['documents'=>DB::table('commercial_invoice_documents')->where('customer_account_id',Auth::guard('customer')->id())->latest('id')->paginate(25)]);}
+ public function pdf(int $document,StatementPdf $pdf){
+  $d=DB::table('commercial_invoice_documents')->where('id',$document)->where('customer_account_id',Auth::guard('customer')->id())->first();abort_unless($d,404);
+  return response($pdf->invoice($d),200,['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="HOST-'.str_pad((string)$d->id,8,'0',STR_PAD_LEFT).'.pdf"','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
+ }
+}

@@ -24,7 +24,7 @@ final class HostingPayments{
   $attempt=DB::transaction(function()use($kind,$id,$test,$table,$customerId,$sessionVersion){
    if($customerId!==null){
     $account=\App\Models\CustomerAccount::lockForUpdate()->find($customerId);
-    abort_unless($account&&$account->active&&$account->setup_hash===null&&$account->session_version===$sessionVersion,403);
+    abort_unless($account&&$account->active&&\App\Commercial\CustomerSecurity::verified($account)&&$account->setup_hash===null&&$account->session_version===$sessionVersion,403);
     abort_unless(app(\App\Commercial\CustomerAccess::class)->invoices($customerId,$kind)->where('id',$id)->exists(),404);
    }
    $invoice=DB::table($table)->where('id',$id)->lockForUpdate()->first();

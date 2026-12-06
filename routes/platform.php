@@ -16,6 +16,13 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::prefix('customer')->name('customer.')->group(function(){
   Route::get('/login',[\App\Http\Controllers\CustomerPortalController::class,'loginForm'])->name('login');
   Route::post('/login',[\App\Http\Controllers\CustomerPortalController::class,'login'])->middleware('throttle:5,1,customer-login:')->name('authenticate');
+  Route::get('/register',[\App\Http\Controllers\CustomerSecurityController::class,'registerForm'])->name('register');
+  Route::post('/register',[\App\Http\Controllers\CustomerSecurityController::class,'register'])->middleware('throttle:3,1,customer-register:')->name('register.save');
+  Route::get('/security/{purpose}',[\App\Http\Controllers\CustomerSecurityController::class,'form'])->whereIn('purpose',['verify','reset'])->name('security.form');
+  Route::post('/security/{purpose}/send',[\App\Http\Controllers\CustomerSecurityController::class,'send'])->whereIn('purpose',['verify','reset'])->middleware('throttle:3,1,customer-code:')->name('security.send');
+  Route::post('/security/{purpose}',[\App\Http\Controllers\CustomerSecurityController::class,'consume'])->whereIn('purpose',['verify','reset'])->middleware('throttle:5,1,customer-consume:')->name('security.consume');
+  Route::get('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfaForm'])->name('mfa');
+  Route::post('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfa'])->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->middleware('throttle:5,1,customer-mfa:')->name('mfa.save');
   Route::get('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setupForm'])->name('setup');
   Route::post('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setup'])->middleware('throttle:5,1,customer-setup:')->name('setup.save');
   Route::middleware(\App\Http\Middleware\RequireCustomer::class)->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->group(function(){
@@ -25,6 +32,13 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::post('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopaySetup'])->middleware('throttle:5,1')->name('autopay.setup');
    Route::post('/autopay/{mandate}/finish',[\App\Http\Controllers\CustomerPortalController::class,'autopayFinish'])->whereNumber('mandate')->middleware('throttle:5,1')->name('autopay.finish');
    Route::post('/autopay/{mandate}/revoke',[\App\Http\Controllers\CustomerPortalController::class,'autopayRevoke'])->whereNumber('mandate')->name('autopay.revoke');
+   Route::get('/agreements',[\App\Http\Controllers\CommercialTermsController::class,'customer'])->name('agreements');
+   Route::post('/agreements',[\App\Http\Controllers\CommercialTermsController::class,'accept'])->name('agreements.accept');
+   Route::post('/promotion',[\App\Http\Controllers\CommercialTermsController::class,'apply'])->middleware('throttle:10,1')->name('promotion');
+   Route::get('/reseller',[\App\Http\Controllers\CommercialBusinessController::class,'portal'])->name('reseller');
+   Route::get('/notifications',[\App\Http\Controllers\CommercialBusinessController::class,'notices'])->name('notifications');
+   Route::get('/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'customer'])->name('invoices');
+   Route::get('/invoices/{document}/pdf',[\App\Http\Controllers\CommercialInvoiceController::class,'pdf'])->whereNumber('document')->name('invoice.pdf');
    Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
    Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1')->name('cart');
    Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');
@@ -38,9 +52,22 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   });
  });
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
+  Route::get('/commercial/terms',[\App\Http\Controllers\CommercialTermsController::class,'admin'])->name('commercial.terms');
+  Route::post('/commercial/terms',[\App\Http\Controllers\CommercialTermsController::class,'agreement'])->name('commercial.agreement');
+  Route::post('/commercial/promotions',[\App\Http\Controllers\CommercialTermsController::class,'promotion'])->name('commercial.promotion');
+  Route::post('/commercial/promotions/{promotion}/disable',[\App\Http\Controllers\CommercialTermsController::class,'disable'])->whereNumber('promotion')->name('commercial.promotion.disable');
+  Route::post('/commercial/incidents',[\App\Http\Controllers\CommercialTermsController::class,'incident'])->name('commercial.incident');
+  Route::post('/commercial/incidents/{incident}/close',[\App\Http\Controllers\CommercialTermsController::class,'close'])->whereNumber('incident')->name('commercial.incident.close');
+  Route::get('/commercial/business',[\App\Http\Controllers\CommercialBusinessController::class,'admin'])->name('commercial.business');
+  Route::post('/commercial/resellers',[\App\Http\Controllers\CommercialBusinessController::class,'reseller'])->name('commercial.reseller');
+  Route::post('/commercial/resellers/{reseller}/assign',[\App\Http\Controllers\CommercialBusinessController::class,'assign'])->whereNumber('reseller')->name('commercial.reseller.assign');
+  Route::post('/commercial/resellers/{reseller}/brand',[\App\Http\Controllers\CommercialBusinessController::class,'brand'])->whereNumber('reseller')->name('commercial.reseller.brand');
+  Route::get('/commercial/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'admin'])->name('commercial.invoices');
+  Route::post('/commercial/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'issue'])->middleware('throttle:10,1')->name('commercial.invoice.issue');
   Route::get('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'index'])->name('commercial.index');
   Route::post('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'account'])->middleware('throttle:10,1')->name('commercial.account');
   Route::post('/commercial/customers/{account}/reset',[\App\Http\Controllers\CommercialAdminController::class,'reset'])->whereNumber('account')->middleware('throttle:10,1')->name('commercial.reset');
+  Route::post('/commercial/customers/{account}/recover-mfa',[\App\Http\Controllers\CommercialAdminController::class,'recoverMfa'])->whereNumber('account')->middleware('throttle:3,1')->name('commercial.mfa.recover');
   Route::post('/commercial/customers/{account}/status',[\App\Http\Controllers\CommercialAdminController::class,'status'])->whereNumber('account')->name('commercial.status');
   Route::post('/commercial/customers/{account}/link',[\App\Http\Controllers\CommercialAdminController::class,'link'])->whereNumber('account')->name('commercial.link');
   Route::post('/commercial/products',[\App\Http\Controllers\CommercialAdminController::class,'product'])->name('commercial.product');

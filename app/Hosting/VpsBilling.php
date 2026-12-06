@@ -16,6 +16,7 @@ final class VpsBilling{
    $start=CarbonImmutable::parse($a->next_bill_on,'UTC')->startOfDay();$end=$a->billing_interval==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
    $amount=(int)$a->monthly_price_pence*($a->billing_interval==='annual'?12:1);
    $issued=$amount>0?DB::table('hosting_vps_invoices')->insertOrIgnore(['hosting_allocation_id'=>$id,'period_start'=>$start->toDateString(),'period_end'=>$end->toDateString(),'amount_pence'=>$amount,'state'=>'open','created_at'=>now(),'updated_at'=>now()]):0;
+   if($issued){$customer=DB::table('customer_allocations')->where('hosting_allocation_id',$id)->value('customer_account_id');if($customer)app(\App\Commercial\CustomerNotices::class)->queue((int)$customer,'vps:'.$id.':'.$start->toDateString(),'New VPS statement','A new dedicated hosting statement is available.');}
    DB::table('hosting_allocations')->where('id',$id)->update(['next_bill_on'=>$end->toDateString(),'updated_at'=>now()]);
    return $issued;
   },3);

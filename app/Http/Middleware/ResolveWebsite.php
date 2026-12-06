@@ -24,7 +24,12 @@ class ResolveWebsite {
   if($host===\App\Tenancy\PlatformDomains::publicHost()){
    if($request->is('apply'))return $next($request);
    abort_unless($request->isMethodSafe(),404);
-   if($request->path()==='/')return response()->view('platform.landing');
+   if($request->path()==='/'){
+    $products=config('remote.mode')?collect():\Illuminate\Support\Facades\DB::table('commercial_products')->where('active',true)->orderBy('kind')->orderBy('name')->limit(24)->get(['name','kind','description','amount_pence','interval']);
+    $response=response()->view('platform.landing',['products'=>$products]);
+    if(config('lnn.deployment_role')!=='production')$response->headers->set('X-Robots-Tag','noindex, nofollow');
+    return $response;
+   }
    if($request->is('robots.txt'))return response("User-agent: *\nDisallow: /platform-admin/\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);
    abort(404);
   }
