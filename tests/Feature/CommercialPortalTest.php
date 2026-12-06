@@ -14,6 +14,7 @@ final class CommercialPortalTest extends TestCase{
   $base='http://localhost/platform-admin/customer';
   $this->actingAs($a,'customer')->withSession(['customer_version'=>0])->get($base)->assertOk()->assertSee($site->name);
   $this->get($base.'/statements/shared/'.$i)->assertOk();
+  $this->get($base.'/statements/shared/'.$i.'?download=1')->assertOk()->assertHeader('Content-Disposition','attachment; filename="hosting-statement-shared-'.$i.'.html"');
   $this->post($base.'/tickets',['subject'=>'Private ticket','kind'=>'support','body'=>'Private message'])->assertRedirect();
   $ticket=DB::table('customer_tickets')->value('id');$this->get($base.'/tickets/'.$ticket)->assertOk()->assertSee('Private message');
   $p=DB::table('commercial_products')->insertGetId(['name'=>'Test VPS','kind'=>'vps','description'=>'Example','amount_pence'=>999,'interval'=>'monthly','active'=>true,'created_at'=>now(),'updated_at'=>now()]);
@@ -21,6 +22,7 @@ final class CommercialPortalTest extends TestCase{
   $this->post($base.'/orders',['nonce'=>$nonce,'confirmed'=>1])->assertRedirect();
   $this->assertDatabaseHas('commercial_order_items',['commercial_product_id'=>$p,'unit_pence'=>999,'quantity'=>2]);
   $this->actingAs($b,'customer')->withSession(['customer_version'=>0])->get($base.'/statements/shared/'.$i)->assertNotFound();
+  $this->get($base.'/statements/shared/'.$i.'?download=1')->assertNotFound();
   $this->get($base.'/tickets/'.$ticket)->assertNotFound();$this->post($base.'/tickets/'.$ticket,['body'=>'Unauthorised'])->assertNotFound();
   $this->get($base.'/orders')->assertOk()->assertDontSee('Test VPS');
   $this->get('http://localhost/platform-admin/commercial/customers')->assertRedirect();

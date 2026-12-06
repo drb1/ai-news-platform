@@ -21,6 +21,7 @@ final class CustomerPortalController{
  public function setupForm(){$this->central();return view('customer.setup');}
  public function setup(Request $r){
   $this->central();$d=$r->validate(['code'=>'required|string|regex:/^[a-f0-9]{64}$/D','password'=>'required|string|min:12|max:72|confirmed']);
+  if(strlen($d['password'])>72)throw ValidationException::withMessages(['password'=>'Use at most 72 bytes for the password.']);
   DB::transaction(function()use($d){
    $a=CustomerAccount::where('setup_hash',hash('sha256',$d['code']))->where('active',true)->lockForUpdate()->first();
    if(!$a||!$a->setup_until||$a->setup_until->isPast())throw ValidationException::withMessages(['code'=>'Invalid or expired setup code.']);
@@ -35,9 +36,9 @@ final class CustomerPortalController{
   $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
   return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
  }
- public function statement(string $kind,int $invoice,CustomerAccess $a){
+ public function statement(Request $r,string $kind,int $invoice,CustomerAccess $a){
   $i=$a->invoices($this->id(),$kind)->where('id',$invoice)->first();abort_unless($i,404);
-  return response()->view('customer.statement',['invoice'=>$i,'kind'=>$kind])->header('Content-Disposition','inline')->header('Cache-Control','private, no-store');
+  return response()->view('customer.statement',['invoice'=>$i,'kind'=>$kind])->header('Content-Disposition',$r->boolean('download')?'attachment; filename="hosting-statement-'.$kind.'-'.$invoice.'.html"':'inline')->header('Cache-Control','private, no-store')->header('X-Content-Type-Options','nosniff');
  }
  public function checkout(string $kind,int $invoice,CustomerAccess $a,HostingPayments $payments){
   abort_unless($a->invoices($this->id(),$kind)->where('id',$invoice)->exists(),404);

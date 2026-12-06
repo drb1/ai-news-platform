@@ -27,7 +27,7 @@ final class HostingAutopay{
  public function setup(int $customer,string $kind,int $serviceId,int $acceptedAmount,string $interval,string $firstPeriod,string $returnUrl):string{
   $mode=$this->mode();if(!$mode)throw new RuntimeException('Automatic collection is disabled.');
   $test=$mode==='test';
-  $m=DB::transaction(function()use($customer,$kind,$serviceId,$acceptedAmount,$interval,$test){
+  $m=DB::transaction(function()use($customer,$kind,$serviceId,$acceptedAmount,$interval,$firstPeriod,$test){
    $account=CustomerAccount::lockForUpdate()->findOrFail($customer);
    if(!$account->active||$account->setup_hash!==null)throw new RuntimeException('Account inactive.');
    $service=$this->services($customer,$kind)->where('id',$serviceId)->lockForUpdate()->first();
