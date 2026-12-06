@@ -304,3 +304,29 @@ Artisan::command('hosting:issue-vps-statements {--limit=100}',function(){
 \Illuminate\Support\Facades\Schedule::command('hosting:issue-vps-statements')->dailyAt('02:25')->timezone('UTC')->when(fn()=>!config('remote.mode'))->withoutOverlapping();
 Artisan::command('hosting:health-scan',function(){app(\App\Hosting\HostingHealth::class)->scan();$this->info('Hosting health alerts refreshed.');return 0;});
 \Illuminate\Support\Facades\Schedule::command('hosting:health-scan')->everyFiveMinutes()->when(fn()=>!config('remote.mode'))->withoutOverlapping();
+
+Artisan::command('hosting:health-history',function(){app(\App\Hosting\HealthHistory::class)->capture();return 0;});
+\Illuminate\Support\Facades\Schedule::command('hosting:health-history')->everyFifteenMinutes()->when(fn()=>!config('remote.mode'))->withoutOverlapping();
+Artisan::command('hosting:deliver-alerts',function(){$this->info('Sent '.app(\App\Hosting\AlertDelivery::class)->deliver().' alert records.');return 0;});
+\Illuminate\Support\Facades\Schedule::command('hosting:deliver-alerts')->everyFiveMinutes()->when(fn()=>!config('remote.mode')&&config('hosting.alerts_enabled'))->withoutOverlapping();
+Artisan::command('hosting:record-backup {--archive=} {--sha256=} {--bytes=} {--offsite-verified}',function(){
+ if(config('remote.mode'))return 1;
+ $name=(string)$this->option('archive');$sha=(string)$this->option('sha256');$bytes=(string)$this->option('bytes');
+ if(!preg_match('/^news-[0-9]{8}T[0-9]{6}Z-[a-f0-9]{16}\.tar\.age$/D',$name)||!preg_match('/^[a-f0-9]{64}$/D',$sha)||!ctype_digit($bytes)||(int)$bytes<1)return 1;
+ $stamp=\Carbon\CarbonImmutable::createFromFormat('Ymd\THis\Z',substr($name,5,16),'UTC');
+ if(!$stamp||$stamp->gt(now()->addMinutes(5)))return 1;
+ $q=DB::table('hosting_backup_runs')->where('archive',$name);
+ $old=$q->first();if($old&&(!hash_equals($old->sha256,$sha)||(int)$old->bytes!==(int)$bytes))return 1;
+ if(!$old)DB::table('hosting_backup_runs')->insert(['archive'=>$name,'sha256'=>$sha,'bytes'=>(int)$bytes,'offsite_verified'=>(bool)$this->option('offsite-verified'),'captured_at'=>$stamp,'created_at'=>now(),'updated_at'=>now()]);
+ elseif($this->option('offsite-verified'))$q->update(['offsite_verified'=>true,'updated_at'=>now()]);
+ return 0;
+})->purpose('Record an encrypted host backup after local or off-site verification');
+Artisan::command('hosting:record-restore-check {--archive=} {--sha256=} {--confirm-isolated-restore}',function(){
+ if(config('remote.mode')||!$this->option('confirm-isolated-restore'))return 1;
+ return DB::table('hosting_backup_runs')->where('archive',(string)$this->option('archive'))->where('sha256',(string)$this->option('sha256'))->update(['restore_verified_at'=>now(),'updated_at'=>now()])===1?0:1;
+})->purpose('Record a successful disposable restore rehearsal; does not restore the active installation');
+
+Artisan::command('hosting:backup-retention-check {--archive=} {--sha256=}',function(){
+ if(config('remote.mode'))return 1;
+ return DB::table('hosting_backup_runs')->where('archive',(string)$this->option('archive'))->where('sha256',(string)$this->option('sha256'))->where('offsite_verified',true)->whereNotNull('restore_verified_at')->exists()?0:1;
+})->purpose('Verify off-site and restore evidence before a local retention operation');
