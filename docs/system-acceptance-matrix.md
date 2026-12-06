@@ -3,7 +3,7 @@ Run the full Quality gate on SQLite and PostgreSQL plus Container smoke test on 
 
 | Area | Existing automated coverage | New infrastructure acceptance |
 | --- | --- | --- |
-| Platform initialization, publisher owner lifecycle | IndependentPlatformTest, PlatformAdminTest, PublisherOwnerAccountTest | real DNS, TLS, mail and role login |
+| Platform initialization, publisher owner lifecycle | IndependentPlatformTest, PlatformAdminTest, PublisherOwnerAccountTest, PublisherJourneyAcceptanceTest | real DNS, TLS, mail and role login |
 | Editorial, bilingual and AI | NewsroomTest, EditorialReliabilityTest, TwoWayTranslationTest, BilingualNarrationTest, EditorialAiToolsTest | real keys, small approved articles, human language checks, actual costs |
 | Reader, branding, ads, polls | ReaderCommunityTest, PublisherBrandingTest, PublisherEnhancementsTest, browser suite | browser/mobile, real OAuth and SMTP |
 | Customer and reseller | CommercialJourneyAcceptanceTest, CommercialLaunchTest, CustomerOnboardingTest, CommercialSecurityAuditTest | independent sessions, real email, operator review |
