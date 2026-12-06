@@ -16,7 +16,7 @@ final class CustomerPortalController{
   $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
   if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
   $a=Auth::guard('customer')->user();if(!\App\Commercial\CustomerSecurity::verified($a)){Auth::guard('customer')->logout();return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
-  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
+  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
   return redirect()->route('platform.customer.index');
  }
  public function setupForm(){$this->central();return view('customer.setup');}
@@ -71,15 +71,16 @@ final class CustomerPortalController{
   if(!$d['quantity'])unset($cart[$id]);
   else{abort_unless(DB::table('commercial_products')->where('id',$id)->where('active',true)->exists(),404);$cart[$id]=(int)$d['quantity'];}
   if(count($cart)>20)throw ValidationException::withMessages(['product'=>'Cart limit is 20 product types.']);
-  $r->session()->put('customer_cart',$cart);$r->session()->forget(['customer_order_nonce','customer_order_quote']);return back();
+  $r->session()->put('customer_cart',$cart);$r->session()->forget(['customer_order_nonce','customer_order_quote','customer_promotion_quote']);return back();
  }
  public function orders(Request $r){
   $id=$this->id();$orders=DB::table('commercial_orders')->where('customer_account_id',$id)->latest('id')->paginate(20);
   $items=DB::table('commercial_order_items')->whereIn('commercial_order_id',$orders->pluck('id'))->get()->groupBy('commercial_order_id');
   $cart=$r->session()->get('customer_cart',[]);$products=DB::table('commercial_products')->whereIn('id',array_keys($cart))->get();
-  $nonce=(string)Str::uuid();$r->session()->put(['customer_order_nonce'=>$nonce,'customer_order_quote'=>$this->quote($products,$cart)]);
+  $terms=app(\App\Commercial\CommercialTerms::class);$promotion=$terms->promotion($r->session()->get('customer_promotion'),$id);$agreement=$terms->latest();
+  $nonce=(string)Str::uuid();$r->session()->put(['customer_order_nonce'=>$nonce,'customer_order_quote'=>$this->quote($products,$cart),'customer_promotion_quote'=>$terms->snapshot($promotion),'customer_agreement_quote'=>$agreement?->id]);
 
-  return view('customer.orders',compact('orders','items','cart','products','nonce'));
+  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement'));
  }
  private function quote(iterable $products,array $cart):array{
   $quote=[];foreach($products as $p)$quote[(int)$p->id]=['name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>(int)$p->amount_pence,'quantity'=>(int)$cart[$p->id]];
@@ -88,16 +89,21 @@ final class CustomerPortalController{
  public function order(Request $r){
   $d=$r->validate(['note'=>'nullable|string|max:1000','nonce'=>'required|uuid','confirmed'=>'accepted']);$cart=$r->session()->get('customer_cart',[]);
   abort_unless($r->session()->get('customer_order_nonce')===$d['nonce']&&$cart,409,'Refresh the cart.');
-  $id=$this->id();$quote=$r->session()->get('customer_order_quote');$version=(int)$r->session()->get('customer_version',-1);DB::transaction(function()use($id,$cart,$d,$quote,$version){
+  $id=$this->id();$quote=$r->session()->get('customer_order_quote');$promoQuote=$r->session()->get('customer_promotion_quote');$agreementQuote=$r->session()->get('customer_agreement_quote');$code=$r->session()->get('customer_promotion');$version=(int)$r->session()->get('customer_version',-1);DB::transaction(function()use($id,$cart,$d,$quote,$version,$promoQuote,$agreementQuote,$code){
    $account=CustomerAccount::lockForUpdate()->findOrFail($id);abort_unless($account->active&&$account->setup_hash===null&&$account->session_version===$version,403);
    if(DB::table('commercial_orders')->where('reference',$d['nonce'])->where('customer_account_id',$id)->exists())return;
    $products=DB::table('commercial_products')->whereIn('id',array_keys($cart))->where('active',true)->lockForUpdate()->get();
    abort_unless($products->count()===count($cart),409,'A product is no longer available.');
    abort_unless($quote===$this->quote($products,$cart),409,'The cart or pricing changed. Review the updated order.');
-   $order=DB::table('commercial_orders')->insertGetId(['customer_account_id'=>$id,'reference'=>$d['nonce'],'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
-   foreach($products as $p)DB::table('commercial_order_items')->insert(['commercial_order_id'=>$order,'commercial_product_id'=>$p->id,'name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>$p->amount_pence,'quantity'=>$cart[$p->id],'created_at'=>now(),'updated_at'=>now()]);
+   $terms=app(\App\Commercial\CommercialTerms::class);$promotion=$terms->promotion($code,$id,true);abort_unless($terms->snapshot($promotion)===$promoQuote&&(!$code||$promotion),409,'Promotion changed. Review again or remove the code.');
+   $agreement=$terms->latest();abort_unless($agreement?->id===$agreementQuote,409,'Agreement changed. Review again.');
+   if(config('commercial.agreements_required')||$agreement)abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current agreement before ordering.');
+   if($promotion)abort_unless($products->contains(fn($p)=>$terms->discount($p,$cart[$p->id],$promotion)>0),422,'No eligible item for this promotion.');
+   $order=DB::table('commercial_orders')->insertGetId(['customer_account_id'=>$id,'commercial_agreement_id'=>$agreement?->id,'commercial_promotion_id'=>$promotion?->id,'promotion_code'=>$promotion?->code,'promotion_percent'=>$promotion?->percent,'reference'=>$d['nonce'],'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
+   foreach($products as $p)DB::table('commercial_order_items')->insert(['commercial_order_id'=>$order,'commercial_product_id'=>$p->id,'name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>$p->amount_pence,'quantity'=>$cart[$p->id],'discount_pence'=>$terms->discount($p,$cart[$p->id],$promotion),'created_at'=>now(),'updated_at'=>now()]);
+   if($promotion)DB::table('commercial_promotion_uses')->insert(['commercial_promotion_id'=>$promotion->id,'customer_account_id'=>$id,'commercial_order_id'=>$order,'created_at'=>now()]);
   });
-  $r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote']);return back()->with('notice','Order request submitted. No payment or provisioning has occurred.');
+  $r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_promotion','customer_promotion_quote','customer_agreement_quote']);return back()->with('notice','Order request submitted. No payment or provisioning has occurred.');
  }
  public function tickets(){return view('customer.tickets',['tickets'=>DB::table('customer_tickets')->where('customer_account_id',$this->id())->latest('id')->paginate(25),'allocations'=>app(CustomerAccess::class)->allocations($this->id())->where('state','confirmed')->get(['id','label'])]);}
  public function ticket(Request $r,CustomerAccess $a){
