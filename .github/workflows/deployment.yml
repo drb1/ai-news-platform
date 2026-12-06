@@ -61,6 +61,19 @@ jobs:
           bash deploy/verify-backup.sh
           curl -fsS -H 'Host: platform.example.test' http://127.0.0.1:18080/ >/dev/null
           rm -f "$AGE_IDENTITY" "$BACKUP_FILE"
+      - name: Concurrent reader acceptance (disposable containers)
+        env:
+          CONCURRENT_ACCEPTANCE_DISPOSABLE: "true"
+        run: |
+          docker exec -e CONCURRENT_ACCEPTANCE_DISPOSABLE=true -u www-data news-app php tests/Deployment/concurrent-reader-fixture.php seed
+          python3 tests/Deployment/concurrent-readers.py
+          docker exec -e CONCURRENT_ACCEPTANCE_DISPOSABLE=true -u www-data news-app php tests/Deployment/concurrent-reader-fixture.php verify
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: concurrent-reader-results
+          path: ${{ runner.temp }}/concurrent-readers.json
+          if-no-files-found: ignore
       - name: Dedicated remote publisher acceptance (disposable containers)
         env:
           REMOTE_ACCEPTANCE_DISPOSABLE: "true"
