@@ -289,11 +289,11 @@ Artisan::command('platform:tenant-return-preflight {--domain=} {--directory=} {-
  }catch(\Throwable $e){$this->error('Return preflight stopped: '.$e->getMessage());return 1;}
 })->purpose('Verify a remote snapshot and report central ID conflicts without importing data');
 
-Artisan::command('platform:tenant-return {--domain=} {--directory=} {--manifest-sha=} {--execute} {--confirm-domain=} {--confirm-quiesced}',function(){
+Artisan::command('platform:tenant-return {--domain=} {--directory=} {--manifest-sha=} {--execute} {--confirm-domain=} {--confirm-quiesced} {--reconcile-placeholder}',function(){
  try{
   $domain=(string)$this->option('domain');$execute=(bool)$this->option('execute');
   if($execute&&(!$this->option('confirm-quiesced')||$domain!==$this->option('confirm-domain')))throw new RuntimeException('Stop source and destination writers, take verified backups and confirm the exact domain.');
-  $r=app(\App\Hosting\TenantRelocation::class)->returnToCentral($domain,(string)$this->option('directory'),(string)$this->option('manifest-sha'),$execute);
+  $r=app(\App\Hosting\TenantRelocation::class)->returnToCentral($domain,(string)$this->option('directory'),(string)$this->option('manifest-sha'),$execute,(bool)$this->option('reconcile-placeholder'));
   $this->line(json_encode($r,JSON_THROW_ON_ERROR));return 0;
  }catch(\Throwable $e){$this->error('Return migration stopped: '.($e::class===RuntimeException::class?$e->getMessage():'Inspect private operator logs and reconcile before retrying.'));return 1;}
 })->purpose('Dry-run or import a verified remote snapshot into an empty central publisher placeholder');

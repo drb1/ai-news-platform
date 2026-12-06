@@ -81,11 +81,11 @@ final class HostingManagementController {
   return back()->with('notice','Reservation released in the ledger. No VPS was terminated.');
  }
  public function hardQuota(Request $r,Website $website){
-  $this->central();$d=$r->validate(['storage_hard_gib'=>'nullable|integer|min:1|max:100000','quiesced'=>'accepted']);
+  $this->central();$d=$r->validate(['storage_hard_gib'=>'nullable|integer|min:1|max:100000','managed_ledger'=>'nullable|boolean','quiesced'=>'accepted']);
   DB::transaction(function()use($d,$website){
    $site=Website::lockForUpdate()->findOrFail($website->id);abort_if($site->active||$site->remote_server_id,422,'Deactivate the integrated publisher and stop all media writers before changing its hard quota.');
    $p=$site->publisher_profile??[];if(isset($d['storage_hard_gib']))$p['storage_hard_gib']=(int)$d['storage_hard_gib'];else unset($p['storage_hard_gib']);
-   $site->update(['publisher_profile'=>$p]);$this->audit('hosting.media_quota_saved','Website',$site->id,['storage_hard_gib'=>$p['storage_hard_gib']??null]);
+   $p['storage_managed_ledger']=isset($p['storage_hard_gib'])&&!empty($d['managed_ledger']);\Illuminate\Support\Facades\Storage::disk('local')->delete('quota-locks/'.$site->id.'.json');$site->update(['publisher_profile'=>$p]);$this->audit('hosting.media_quota_saved','Website',$site->id,['storage_hard_gib'=>$p['storage_hard_gib']??null]);
   });
   return back()->with('notice','Original media quota saved. Resume writers only after verifying inventory and configuration.');
  }

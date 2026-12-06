@@ -142,7 +142,7 @@ final class TenantRelocation{
   * Offline return into an inactive, editorially empty central placeholder.
   * Existing catalogue, licence, billing, integration secrets and other tenants remain untouched.
   */
- public function returnToCentral(string $domain,string $directory,string $sha,bool $execute):array{
+ public function returnToCentral(string $domain,string $directory,string $sha,bool $execute,bool $reconcile=false):array{
   $preview=$this->restore($domain,$directory,$sha,false,true,true);
   $root=realpath($directory);$raw=file_get_contents($this->safe($root,'manifest.json'));
   if(!hash_equals($sha,hash('sha256',$raw)))throw new \RuntimeException('Snapshot changed.');
@@ -154,15 +154,31 @@ final class TenantRelocation{
   if($m['tables']['editor_recoveries']['count']!==0)throw new \RuntimeException('Save or discard all recovery drafts on the source before exporting.');
   $written=[];$committed=false;
   try{
-   $result=DB::transaction(function()use($domain,$root,$sha,$m,$tables,$sourceId,$targetId,$execute,$preview,&$written){
+   $result=DB::transaction(function()use($domain,$root,$sha,$m,$tables,$sourceId,$targetId,$execute,$preview,$reconcile,&$written){
     // All application writers and schedulers must also be stopped by the operator.
     if(DB::getDriverName()==='pgsql')foreach(array_merge(['organisations','licences','remote_servers','websites','staging_translation_budget'],$tables) as $table)DB::statement('LOCK TABLE "'.$table.'" IN ACCESS EXCLUSIVE MODE');
     $site=Website::lockForUpdate()->findOrFail($targetId);
     if($site->active||!$site->remote_server_id||$site->domain!==$domain||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Destination changed.');
+    $existingMembers=DB::table('website_members')->where('website_id',$targetId)->pluck('role','user_id')->all();
+    $centralDesign=DB::table('website_designs')->where('website_id',$targetId)->first();
+    $centralBrand=[];$centralAssetIds=[];
+    if($reconcile&&$centralDesign){
+     foreach(['draft','published'] as $edition){
+      $design=json_decode($centralDesign->{$edition}??'{}',true,512,JSON_THROW_ON_ERROR)??[];
+      $centralBrand[$edition]=array_intersect_key($design,array_flip(['logo_id','logo_shape','logo_trim','accent','header']));
+      if(!empty($design['logo_id']))$centralAssetIds[]=(int)$design['logo_id'];
+      if(!empty($design['menu'])||!empty($design['sections']))throw new \RuntimeException('Central layout has editorial references; reconcile manually.');
+     }
+     if($m['tables']['website_designs']['count']!==1)throw new \RuntimeException('Source requires a design to reconcile central branding.');
+    }
     foreach(self::TENANT as $table){
      $q=DB::table($table)->where('website_id',$targetId);
      if($table==='categories'){
       $seed=$q->get();if($seed->count()>1||($seed->count()===1&&($seed[0]->slug!=='news'||$seed[0]->name_ne!=='समाचार'||$seed[0]->name_en!=='News')))throw new \RuntimeException('Destination contains non-default categories.');
+     }elseif($reconcile&&$table==='website_members'){continue;}
+     elseif($reconcile&&$table==='website_designs'&&$centralDesign){if($q->count()!==1)throw new \RuntimeException('Multiple destination designs.');}
+     elseif($reconcile&&$table==='media_assets'&&$centralDesign){
+      if($q->whereNotIn('id',$centralAssetIds)->exists())throw new \RuntimeException('Destination contains non-branding media.');
      }elseif($q->exists())throw new \RuntimeException('Destination has existing '.$table.'; no data will be replaced.');
     }
     // The snapshot is a trusted operator transfer, but no source credential or central role is imported.
@@ -181,6 +197,23 @@ final class TenantRelocation{
       $maps[$table][$old]=++$next;
      }
     }
+    // Reuse only explicitly confirmed existing central members with the same exact email and role.
+    // Never link a foreign organisation's account or elevate a central user's role.
+    $reused=[];$matched=[];$sourceRoles=[];
+    if($reconcile){
+     foreach($this->read($this->safe($root,'rows/website_members.jsonl')) as $row)$sourceRoles[(int)$row['user_id']]=$row['role'];
+     foreach($this->read($this->safe($root,'rows/users.jsonl')) as $row){
+      $old=(int)$row['id'];$email=strtolower($row['email']);
+      if(str_ends_with($email,'@invalid.example'))continue;
+      $matches=DB::table('users')->whereRaw('LOWER(email) = ?',[$email])->limit(2)->get();
+      if($matches->isEmpty())continue;
+      if($matches->count()!==1)throw new \RuntimeException('Ambiguous existing email.');
+      $u=$matches->first();$uid=(int)$u->id;
+      if($u->role!=='editor'||!isset($existingMembers[$uid],$sourceRoles[$old])||$existingMembers[$uid]!==$sourceRoles[$old]||isset($matched[$uid])||DB::table('website_members')->where('user_id',$uid)->where('website_id','!=',$targetId)->exists())throw new \RuntimeException('Existing identity cannot be safely reconciled.');
+      $maps['users'][$old]=$uid;$reused[$uid]=true;$matched[$uid]=true;
+     }
+     if(count($matched)!==count($existingMembers))throw new \RuntimeException('Unmatched central member requires manual reconciliation.');
+    }
     $pathMap=[];$bytes=0;$prefix='sites/'.$targetId.'/returned-'.substr($sha,0,24).'/';
     foreach($m['files'] as $path=>$expected){
      if(!str_starts_with($path,'sites/'.$sourceId.'/')||$this->record($root,'media/'.$path)!==$expected)throw new \RuntimeException('Snapshot media changed.');
@@ -192,14 +225,30 @@ final class TenantRelocation{
     $centralProfile=$site->publisher_profile??[];
     foreach(['media_storage_uuid','backup_storage_uuid','media_storage_mode','storage_warning_gib','storage_hard_gib'] as $key)unset($profile[$key]);
     foreach(['storage_warning_gib','storage_hard_gib','media_storage_uuid','backup_storage_uuid','media_storage_mode'] as $key)if(array_key_exists($key,$centralProfile))$profile[$key]=$centralProfile[$key];
-    if(isset($profile['storage_hard_gib'])&&$bytes>$profile['storage_hard_gib']*1073741824)throw new \RuntimeException('Snapshot exceeds destination storage quota.');
+    if(isset($profile['storage_hard_gib'])){
+     $usage=app(\App\Services\StorageInventory::class)->scan($site);
+     if(!$usage['local']['complete']||!in_array($usage['remote']['status'],['complete','not_configured'],true))throw new \RuntimeException('Destination quota inventory incomplete.');
+     $used=$usage['local']['bytes']-($usage['local']['groups']['watermarked']['bytes']??0)-($usage['local']['groups']['imports']['bytes']??0)+$usage['remote']['bytes'];
+     if($used+$bytes>$profile['storage_hard_gib']*1073741824)throw new \RuntimeException('Snapshot exceeds destination storage quota.');
+    }
     $remap=new TenantReturnMapping($maps,$pathMap,$sourceId,$targetId);
     // Resolve every row and reference even in dry-run. Refuse collisions in global account identities.
     $emails=[];$parents=[];
-    if($execute)DB::table('categories')->where('website_id',$targetId)->where('slug','news')->delete();
+    if($execute){
+     DB::table('categories')->where('website_id',$targetId)->where('slug','news')->delete();
+     if($reconcile&&$centralDesign)DB::table('website_designs')->where('website_id',$targetId)->delete();
+    }
     foreach($tables as $table){
      foreach($this->read($this->safe($root,'rows/'.$table.'.jsonl')) as $row){
       $row=$remap->row($table,$row);
+      if($table==='users'&&isset($reused[$row['id']]))continue;
+      if($table==='website_members'&&isset($reused[$row['user_id']]))continue;
+      if($table==='website_designs'&&$reconcile&&$centralDesign){
+       foreach(['draft','published'] as $edition){
+        $d=json_decode($row[$edition]??'{}',true,512,JSON_THROW_ON_ERROR)??[];
+        $row[$edition]=json_encode(array_replace($d,$centralBrand[$edition]??[]),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE);
+       }
+      }
       if($table==='users'){
        $email=strtolower($row['email']);
        if(str_ends_with($email,'@invalid.example'))$row['email']=$email='returned-'.$targetId.'-'.$row['id'].'@invalid.example';
@@ -226,7 +275,7 @@ final class TenantRelocation{
      else{$v=-1;while(in_array($v,$merged,true))$v--;$merged[]=$v;}
     }
     $profile=$remap->structured($profile);
-    if(!$execute)return array_replace($preview,['import_supported'=>true,'blocker'=>null,'remapped_rows'=>array_sum(array_map('count',$maps)),'media_bytes'=>$bytes,'executed'=>false]);
+    if(!$execute)return array_replace($preview,['import_supported'=>true,'blocker'=>null,'remapped_rows'=>array_sum(array_map('count',$maps)),'reused_accounts'=>count($reused),'preserved_central_branding'=>(bool)($reconcile&&$centralDesign),'media_bytes'=>$bytes,'executed'=>false]);
     foreach($parents as $child=>$parent)DB::table('reader_comments')->where('website_id',$targetId)->where('id',$child)->update(['parent_id'=>$parent]);
     foreach($tables as $table){
      if(!Schema::hasColumn($table,'id')||DB::getDriverName()!=='pgsql')continue;
@@ -240,6 +289,8 @@ final class TenantRelocation{
      $in=$disk->readStream($dest);$hash=hash_init('sha256');
      try{if(!is_resource($in)||hash_update_stream($hash,$in)!==$expected['bytes']||hash_final($hash)!==$expected['sha256'])throw new \RuntimeException('Destination checksum mismatch.');}finally{if(is_resource($in))fclose($in);}
     }
+    // Invalidate the optional managed-write quota baseline before reactivating the destination.
+    Storage::disk('local')->delete('quota-locks/'.$targetId.'.json');
     if($old!==null||$merged)DB::table('staging_translation_budget')->updateOrInsert(['id'=>1],['article_ids'=>json_encode(array_values(array_unique($merged)),JSON_THROW_ON_ERROR)]);
     $serverId=$site->remote_server_id;
     DB::table('remote_servers')->where('id',$serverId)->update(['enabled'=>false,'token_hash'=>hash('sha256',random_bytes(32)),'updated_at'=>now()]);
@@ -272,16 +323,20 @@ final class TenantRelocation{
    $collisions[$table]=0;
    $relative='rows/'.$table.'.jsonl';$actual=$this->record($root,$relative);$expected=$m['tables'][$table];
    if($actual['sha256']!==$expected['sha256']||$actual['bytes']!==$expected['bytes'])throw new \RuntimeException('Row file checksum mismatch.');
-   $count=0;$columns=Schema::getColumnListing($table);sort($columns);
+   $count=0;$columns=Schema::getColumnListing($table);sort($columns);$batch=[];
    foreach($this->read($this->safe($root,$relative)) as $row){
     $keys=array_keys($row);sort($keys);if($keys!==$columns)throw new \RuntimeException('Snapshot column mismatch.');
     if(in_array($table,self::TENANT,true)&&(int)$row['website_id']!==$id)throw new \RuntimeException('Cross-tenant snapshot row.');
     if($table==='websites'&&((int)$row['id']!==$id||(int)$row['organisation_id']!==$org||$row['domain']!==$domain||$row['active']||$row['remote_server_id']!==null))throw new \RuntimeException('Invalid website row.');
     if($table==='organisations'&&(int)$row['id']!==$org||$table==='licences'&&(int)$row['organisation_id']!==$org)throw new \RuntimeException('Invalid organisation row.');
     if($table==='users'&&($row['role']!=='editor'||!$row['password_setup_pending']||$row['platform_totp_secret']!==null||$row['remember_token']!==null))throw new \RuntimeException('Unsafe account row.');
-    if($centralPreflight&&isset($row['id'])&&DB::table($table)->where('id',$row['id'])->exists())$collisions[$table]++;
+    if($centralPreflight&&isset($row['id'])){
+     $batch[]=$row['id'];
+     if(count($batch)>=500){$collisions[$table]+=DB::table($table)->whereIn('id',$batch)->count();$batch=[];}
+    }
     $count++;
    }
+   if($batch)$collisions[$table]+=DB::table($table)->whereIn('id',$batch)->count();
    if($count!==$expected['count'])throw new \RuntimeException('Row count mismatch.');
   }
   $mapping=[];
