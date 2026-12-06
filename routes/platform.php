@@ -35,6 +35,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::get('/agreements',[\App\Http\Controllers\CommercialTermsController::class,'customer'])->name('agreements');
    Route::post('/agreements',[\App\Http\Controllers\CommercialTermsController::class,'accept'])->name('agreements.accept');
    Route::post('/promotion',[\App\Http\Controllers\CommercialTermsController::class,'apply'])->middleware('throttle:10,1')->name('promotion');
+   Route::get('/reseller',[\App\Http\Controllers\CommercialBusinessController::class,'portal'])->name('reseller');
+   Route::get('/notifications',[\App\Http\Controllers\CommercialBusinessController::class,'notices'])->name('notifications');
    Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
    Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1')->name('cart');
    Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');
@@ -54,6 +56,10 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/commercial/promotions/{promotion}/disable',[\App\Http\Controllers\CommercialTermsController::class,'disable'])->whereNumber('promotion')->name('commercial.promotion.disable');
   Route::post('/commercial/incidents',[\App\Http\Controllers\CommercialTermsController::class,'incident'])->name('commercial.incident');
   Route::post('/commercial/incidents/{incident}/close',[\App\Http\Controllers\CommercialTermsController::class,'close'])->whereNumber('incident')->name('commercial.incident.close');
+  Route::get('/commercial/business',[\App\Http\Controllers\CommercialBusinessController::class,'admin'])->name('commercial.business');
+  Route::post('/commercial/resellers',[\App\Http\Controllers\CommercialBusinessController::class,'reseller'])->name('commercial.reseller');
+  Route::post('/commercial/resellers/{reseller}/assign',[\App\Http\Controllers\CommercialBusinessController::class,'assign'])->whereNumber('reseller')->name('commercial.reseller.assign');
+  Route::post('/commercial/resellers/{reseller}/brand',[\App\Http\Controllers\CommercialBusinessController::class,'brand'])->whereNumber('reseller')->name('commercial.reseller.brand');
   Route::get('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'index'])->name('commercial.index');
   Route::post('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'account'])->middleware('throttle:10,1')->name('commercial.account');
   Route::post('/commercial/customers/{account}/reset',[\App\Http\Controllers\CommercialAdminController::class,'reset'])->whereNumber('account')->middleware('throttle:10,1')->name('commercial.reset');

@@ -335,3 +335,6 @@ Artisan::command('hosting:collect-authorised-payments {--limit=30}',function(){
  $this->info('Submitted '.app(\App\Hosting\HostingAutopay::class)->collect((int)$this->option('limit')).' authorised payment attempts. Check settlement separately.');return 0;
 });
 \Illuminate\Support\Facades\Schedule::command('hosting:collect-authorised-payments')->everyFifteenMinutes()->when(fn()=>app(\App\Hosting\HostingAutopay::class)->mode()!==null)->withoutOverlapping(15)->runInBackground();
+
+Artisan::command('commercial:deliver-notices',function(){$this->info('Delivered '.app(\App\Commercial\CustomerNotices::class)->deliver().' customer notices.');return 0;});
+\Illuminate\Support\Facades\Schedule::command('commercial:deliver-notices')->everyFiveMinutes()->when(fn()=>!config('remote.mode')&&config('commercial.notifications_enabled'))->withoutOverlapping();

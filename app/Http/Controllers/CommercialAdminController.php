@@ -48,7 +48,7 @@ final class CommercialAdminController{
   DB::transaction(function()use($d,$order){$o=DB::table('commercial_orders')->where('id',$order)->lockForUpdate()->first();abort_unless($o,404);
    $allowed=match($o->status){'requested'=>['approved','declined','cancelled'],'approved'=>['fulfilled','cancelled'],default=>[]};
    abort_unless(in_array($d['status'],$allowed,true),409,'Invalid order transition.');
-   DB::table('commercial_orders')->where('id',$order)->update(['status'=>$d['status'],'operator_note'=>$d['note'],'updated_at'=>now()]);$this->audit('customer.order_status',$order,['status'=>$d['status']]);
+   DB::table('commercial_orders')->where('id',$order)->update(['status'=>$d['status'],'operator_note'=>$d['note'],'updated_at'=>now()]);$this->audit('customer.order_status',$order,['status'=>$d['status']]);app(\App\Commercial\CustomerNotices::class)->queue($o->customer_account_id,'order:'.$order.':'.$d['status'],'Order update','Order #'.$order.' is now '.$d['status'].'.');
   });return back()->with('notice','Order state recorded. No external action was executed.');
  }
  public function showOrder(int $order){$this->central();$o=DB::table('commercial_orders')->where('id',$order)->first();abort_unless($o,404);return view('platform.commercial-order',['order'=>$o,'items'=>DB::table('commercial_order_items')->where('commercial_order_id',$order)->get()]);}
@@ -56,7 +56,7 @@ final class CommercialAdminController{
  public function reply(Request $r,int $ticket){
   $this->central();$d=$r->validate(['body'=>'required|string|max:5000','status'=>'required|in:open,answered,closed']);
   DB::transaction(function()use($ticket,$d){$t=DB::table('customer_tickets')->where('id',$ticket)->lockForUpdate()->first();abort_unless($t,404);
-   DB::table('customer_ticket_messages')->insert(['customer_ticket_id'=>$ticket,'author'=>'operator','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);DB::table('customer_tickets')->where('id',$ticket)->update(['status'=>$d['status'],'updated_at'=>now()]);$this->audit('customer.ticket_response',$ticket,['status'=>$d['status']]);
+    $message=DB::table('customer_ticket_messages')->insertGetId(['customer_ticket_id'=>$ticket,'author'=>'operator','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);DB::table('customer_tickets')->where('id',$ticket)->update(['status'=>$d['status'],'updated_at'=>now()]);$this->audit('customer.ticket_response',$ticket,['status'=>$d['status']]);app(\App\Commercial\CustomerNotices::class)->queue($t->customer_account_id,'ticket-message:'.$message,'Support update','There is an update to support request #'.$ticket.'.');
   });return back();
  }
 }

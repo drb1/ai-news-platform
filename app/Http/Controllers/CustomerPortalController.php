@@ -39,6 +39,7 @@ final class CustomerPortalController{
  }
  public function statement(Request $r,string $kind,int $invoice,CustomerAccess $a){
   $i=$a->invoices($this->id(),$kind)->where('id',$invoice)->first();abort_unless($i,404);
+  if($r->boolean('pdf'))return response(app(\App\Commercial\StatementPdf::class)->render($i,$kind,Auth::guard('customer')->user()->name),200,['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="hosting-statement-'.$kind.'-'.$invoice.'.pdf"','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
   return response()->view('customer.statement',['invoice'=>$i,'kind'=>$kind])->header('Content-Disposition',$r->boolean('download')?'attachment; filename="hosting-statement-'.$kind.'-'.$invoice.'.html"':'inline')->header('Cache-Control','private, no-store')->header('X-Content-Type-Options','nosniff');
  }
  public function checkout(Request $r,string $kind,int $invoice,CustomerAccess $a,HostingPayments $payments){
