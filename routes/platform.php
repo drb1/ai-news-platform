@@ -52,6 +52,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-releases',[\App\Http\Controllers\RemoteOperationsController::class,'release'])->name('remote.release');
   Route::post('/remote-servers/{server}/release',[\App\Http\Controllers\RemoteOperationsController::class,'assign'])->name('remote.assignRelease');
   Route::post('/remote-servers/{server}/configuration',[\App\Http\Controllers\RemoteOperationsController::class,'configure'])->name('remote.configure');
+  Route::post('/hosting-payment/attempts/{attempt}/reconcile',[\App\Http\Controllers\HostingPaymentController::class,'reconcile'])->whereNumber('attempt')->middleware('throttle:10,1')->name('hosting.payment.reconcile');
   Route::post('/hosting-payment/{kind}/{invoice}',[\App\Http\Controllers\HostingPaymentController::class,'checkout'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->middleware('throttle:10,1')->name('hosting.payment.checkout');
   Route::get('/hosting/operations',[\App\Http\Controllers\HostingOperationsController::class,'index'])->name('hosting.operations');
   Route::post('/hosting/vps/{allocation}/schedule',[\App\Http\Controllers\HostingOperationsController::class,'schedule'])->whereNumber('allocation')->middleware('throttle:20,1')->name('hosting.vps.schedule');

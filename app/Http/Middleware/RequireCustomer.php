@@ -8,7 +8,7 @@ final class RequireCustomer{
   abort_if(config('remote.mode'),404);
   $a=Auth::guard('customer')->user();
   if(!$a||!$a->active||$a->setup_hash!==null||(int)$r->session()->get('customer_version',-1)!==$a->session_version){
-   Auth::guard('customer')->logout();$r->session()->forget('customer_version');return redirect()->route('platform.customer.login');
+   Auth::guard('customer')->logout();$r->session()->forget(['customer_version','customer_cart','customer_order_nonce']);return redirect()->route('platform.customer.login');
   }
   return $next($r);
  }

@@ -21,4 +21,6 @@
 <section class="card"><h2>Open infrastructure alerts</h2><p>Scheduled central and remote heartbeat checks. No public uptime probe or automatic remediation.</p>
 @forelse($alerts as $a)<p><strong>{{ $a->severity }} · {{ $a->scope }}</strong> — {{ $a->message }} · Last seen {{ $a->last_seen_at }}</p>@empty<p>No open recorded alerts. This is not an uptime guarantee.</p>@endforelse
 {{ $alerts->links() }}</section>
+<section class="card"><h2>Payment reconciliation</h2><p>Verify existing Stripe attempts; never blindly create a second charge.</p>
+@foreach($attempts as $a)<details><summary>#{{ $a->id }} · {{ $a->kind }} statement {{ $a->invoice_id }} · {{ $a->test_mode?'Test':'Live' }} · {{ $a->state }}</summary><p>Reference {{ $a->reference }} · £{{ number_format($a->amount_pence/100,2) }}</p><form method="post" action="{{ route('platform.hosting.payment.reconcile',$a->id) }}">@csrf<label>Exact Checkout session ID (required when unknown) <input name="session" maxlength="255" value="{{ $a->stripe_session }}"></label><label><input type="checkbox" name="confirmed" value="1" required> Verify session against Stripe</label><button>Reconcile</button></form></details>@endforeach {{ $attempts->links() }}</section>
 @endsection
