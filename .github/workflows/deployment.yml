@@ -74,6 +74,10 @@ jobs:
           name: concurrent-reader-results
           path: ${{ runner.temp }}/concurrent-readers.json
           if-no-files-found: ignore
+      - name: Populated disaster recovery acceptance
+        env:
+          RECOVERY_ACCEPTANCE_DISPOSABLE: "true"
+        run: bash tests/Deployment/disaster-recovery.sh
       - name: Dedicated remote publisher acceptance (disposable containers)
         env:
           REMOTE_ACCEPTANCE_DISPOSABLE: "true"
