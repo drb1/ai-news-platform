@@ -44,6 +44,21 @@ final class CustomerPortalController{
   try{return redirect()->away($payments->checkout($kind,$invoice,route('platform.customer.index')));}
   catch(\RuntimeException $e){return back()->withErrors(['payment'=>$e->getMessage()]);}
  }
+ public function autopay(\App\Hosting\HostingAutopay $service){
+  return view('customer.autopay',['mode'=>$service->mode(),'shared'=>$service->services($this->id(),'shared')->get(),'vps'=>$service->services($this->id(),'vps')->get(),'mandates'=>DB::table('hosting_autopay_mandates')->where('customer_account_id',$this->id())->latest('id')->paginate(20)]);
+ }
+ public function autopaySetup(Request $r,\App\Hosting\HostingAutopay $service){
+  $d=$r->validate(['kind'=>'required|in:shared,vps','service'=>'required|integer|min:1','amount'=>'required|integer|min:30','interval'=>'required|in:monthly,annual','consent'=>'accepted']);
+  try{return redirect()->away($service->setup($this->id(),$d['kind'],(int)$d['service'],(int)$d['amount'],$d['interval'],route('platform.customer.autopay')));}
+  catch(\Throwable){return back()->withErrors(['autopay'=>'Setup could not be confirmed. Check billing terms or contact support. No automatic collection is active from an incomplete setup.']);}
+ }
+ public function autopayFinish(int $mandate,\App\Hosting\HostingAutopay $service){
+  try{$service->finish($this->id(),$mandate);return back()->with('notice','Automatic collection authorised for the agreed fixed-price future billing periods.');}
+  catch(\Throwable){return back()->withErrors(['autopay'=>'Setup not verified. Complete Stripe setup or contact support.']);}
+ }
+ public function autopayRevoke(Request $r,int $mandate,\App\Hosting\HostingAutopay $service){
+  $r->validate(['confirmed'=>'accepted']);$service->revoke($this->id(),$mandate);return back()->with('notice','Future automatic collection disabled. An already submitted payment may still settle.');
+ }
  public function catalogue(Request $r){
   $products=DB::table('commercial_products')->where('active',true)->orderBy('kind')->orderBy('name')->paginate(50);
   return view('customer.catalogue',['products'=>$products,'cart'=>$r->session()->get('customer_cart',[])]);

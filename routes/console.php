@@ -330,3 +330,8 @@ Artisan::command('hosting:backup-retention-check {--archive=} {--sha256=}',funct
  if(config('remote.mode'))return 1;
  return DB::table('hosting_backup_runs')->where('archive',(string)$this->option('archive'))->where('sha256',(string)$this->option('sha256'))->where('offsite_verified',true)->whereNotNull('restore_verified_at')->exists()?0:1;
 })->purpose('Verify off-site and restore evidence before a local retention operation');
+
+Artisan::command('hosting:collect-authorised-payments {--limit=30}',function(){
+ $this->info('Submitted '.app(\App\Hosting\HostingAutopay::class)->collect((int)$this->option('limit')).' authorised payment attempts. Check settlement separately.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('hosting:collect-authorised-payments')->everyFifteenMinutes()->when(fn()=>app(\App\Hosting\HostingAutopay::class)->mode()!==null)->withoutOverlapping(15)->runInBackground();

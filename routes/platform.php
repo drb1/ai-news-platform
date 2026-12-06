@@ -21,6 +21,10 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::middleware(\App\Http\Middleware\RequireCustomer::class)->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->group(function(){
    Route::get('/',[\App\Http\Controllers\CustomerPortalController::class,'index'])->name('index');
    Route::post('/logout',[\App\Http\Controllers\CustomerPortalController::class,'logout'])->name('logout');
+   Route::get('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopay'])->name('autopay');
+   Route::post('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopaySetup'])->middleware('throttle:5,1')->name('autopay.setup');
+   Route::post('/autopay/{mandate}/finish',[\App\Http\Controllers\CustomerPortalController::class,'autopayFinish'])->whereNumber('mandate')->middleware('throttle:5,1')->name('autopay.finish');
+   Route::post('/autopay/{mandate}/revoke',[\App\Http\Controllers\CustomerPortalController::class,'autopayRevoke'])->whereNumber('mandate')->name('autopay.revoke');
    Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
    Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1')->name('cart');
    Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');

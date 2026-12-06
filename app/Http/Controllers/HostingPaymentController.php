@@ -11,7 +11,7 @@ final class HostingPaymentController{
  public function webhook(Request $r,HostingPayments $payments){$payments->webhook($r);return response()->json(['received'=>true]);}
  public function reconcile(Request $r,int $attempt,HostingPayments $payments){
   $r->validate(['session'=>'nullable|string|max:255','confirmed'=>'accepted']);
-  try{$state=$payments->reconcile($attempt,$r->input('session'));return back()->with('notice','Stripe reconciliation: '.$state);}
+  try{$method=\Illuminate\Support\Facades\DB::table('hosting_payment_attempts')->where('id',$attempt)->value('method');$state=$method==='autopay'?app(\App\Hosting\HostingAutopay::class)->reconcile($attempt,$r->input('session')):$payments->reconcile($attempt,$r->input('session'));return back()->with('notice','Stripe reconciliation: '.$state);}
   catch(\Throwable){return back()->withErrors(['payment'=>'Reconciliation failed. Verify the exact session and current Stripe mode. No retry was made.']);}
  }
  public function returned(){return response('Checkout returned. This does not confirm payment. Contact the hosting operator for your payment status.')->header('Cache-Control','private, no-store');}
