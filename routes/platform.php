@@ -13,13 +13,50 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::post('/hosting-payment/webhook',[\App\Http\Controllers\HostingPaymentController::class,'webhook'])->middleware('throttle:120,1')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('hosting.payment.webhook');
  Route::get('/hosting-payment/return',[\App\Http\Controllers\HostingPaymentController::class,'returned'])->name('hosting.payment.return');
  Route::post('/remote-heartbeat',[\App\Http\Controllers\RemoteServerController::class,'heartbeat'])->middleware('throttle:120,1,remote-heartbeat:')->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class,\App\Http\Middleware\EnforcePublisherAccount::class])->name('remote.heartbeat');
+ Route::prefix('customer')->name('customer.')->group(function(){
+  Route::get('/login',[\App\Http\Controllers\CustomerPortalController::class,'loginForm'])->name('login');
+  Route::post('/login',[\App\Http\Controllers\CustomerPortalController::class,'login'])->middleware('throttle:5,1,customer-login:')->name('authenticate');
+  Route::get('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setupForm'])->name('setup');
+  Route::post('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setup'])->middleware('throttle:5,1,customer-setup:')->name('setup.save');
+  Route::middleware(\App\Http\Middleware\RequireCustomer::class)->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->group(function(){
+   Route::get('/',[\App\Http\Controllers\CustomerPortalController::class,'index'])->name('index');
+   Route::post('/logout',[\App\Http\Controllers\CustomerPortalController::class,'logout'])->name('logout');
+   Route::get('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopay'])->name('autopay');
+   Route::post('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopaySetup'])->middleware('throttle:5,1')->name('autopay.setup');
+   Route::post('/autopay/{mandate}/finish',[\App\Http\Controllers\CustomerPortalController::class,'autopayFinish'])->whereNumber('mandate')->middleware('throttle:5,1')->name('autopay.finish');
+   Route::post('/autopay/{mandate}/revoke',[\App\Http\Controllers\CustomerPortalController::class,'autopayRevoke'])->whereNumber('mandate')->name('autopay.revoke');
+   Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
+   Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1')->name('cart');
+   Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');
+   Route::post('/orders',[\App\Http\Controllers\CustomerPortalController::class,'order'])->middleware('throttle:5,1')->name('order');
+   Route::get('/statements/{kind}/{invoice}',[\App\Http\Controllers\CustomerPortalController::class,'statement'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->name('statement');
+   Route::post('/statements/{kind}/{invoice}/checkout',[\App\Http\Controllers\CustomerPortalController::class,'checkout'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->middleware('throttle:5,1')->name('checkout');
+   Route::get('/tickets',[\App\Http\Controllers\CustomerPortalController::class,'tickets'])->name('tickets');
+   Route::post('/tickets',[\App\Http\Controllers\CustomerPortalController::class,'ticket'])->middleware('throttle:5,1')->name('ticket.create');
+   Route::get('/tickets/{ticket}',[\App\Http\Controllers\CustomerPortalController::class,'showTicket'])->whereNumber('ticket')->name('ticket');
+   Route::post('/tickets/{ticket}',[\App\Http\Controllers\CustomerPortalController::class,'reply'])->whereNumber('ticket')->middleware('throttle:10,1')->name('ticket.reply');
+  });
+ });
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
+  Route::get('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'index'])->name('commercial.index');
+  Route::post('/commercial/customers',[\App\Http\Controllers\CommercialAdminController::class,'account'])->middleware('throttle:10,1')->name('commercial.account');
+  Route::post('/commercial/customers/{account}/reset',[\App\Http\Controllers\CommercialAdminController::class,'reset'])->whereNumber('account')->middleware('throttle:10,1')->name('commercial.reset');
+  Route::post('/commercial/customers/{account}/status',[\App\Http\Controllers\CommercialAdminController::class,'status'])->whereNumber('account')->name('commercial.status');
+  Route::post('/commercial/customers/{account}/link',[\App\Http\Controllers\CommercialAdminController::class,'link'])->whereNumber('account')->name('commercial.link');
+  Route::post('/commercial/products',[\App\Http\Controllers\CommercialAdminController::class,'product'])->name('commercial.product');
+  Route::post('/commercial/products/{product}',[\App\Http\Controllers\CommercialAdminController::class,'productStatus'])->whereNumber('product')->name('commercial.product.status');
+  Route::get('/commercial/orders/{order}',[\App\Http\Controllers\CommercialAdminController::class,'showOrder'])->whereNumber('order')->name('commercial.order.show');
+  Route::post('/commercial/orders/{order}',[\App\Http\Controllers\CommercialAdminController::class,'order'])->whereNumber('order')->name('commercial.order');
+  Route::get('/commercial/tickets/{ticket}',[\App\Http\Controllers\CommercialAdminController::class,'showTicket'])->whereNumber('ticket')->name('commercial.ticket');
+  Route::post('/commercial/tickets/{ticket}',[\App\Http\Controllers\CommercialAdminController::class,'reply'])->whereNumber('ticket')->name('commercial.ticket.reply');
+
   Route::post('/session/activity',fn()=>response()->noContent(204,['Cache-Control'=>'private, no-store']))->middleware('throttle:6,1')->name('activity');
   Route::get('/',[PlatformController::class,'index'])->name('index');
   Route::post('/organisations/{organisation}/sites/{website}/relocate',[\App\Http\Controllers\RemoteOperationsController::class,'relocate'])->whereNumber('website')->middleware('throttle:5,1,remote-relocate:')->name('remote.relocate');
   Route::post('/remote-releases',[\App\Http\Controllers\RemoteOperationsController::class,'release'])->name('remote.release');
   Route::post('/remote-servers/{server}/release',[\App\Http\Controllers\RemoteOperationsController::class,'assign'])->name('remote.assignRelease');
   Route::post('/remote-servers/{server}/configuration',[\App\Http\Controllers\RemoteOperationsController::class,'configure'])->name('remote.configure');
+  Route::post('/hosting-payment/attempts/{attempt}/reconcile',[\App\Http\Controllers\HostingPaymentController::class,'reconcile'])->whereNumber('attempt')->middleware('throttle:10,1')->name('hosting.payment.reconcile');
   Route::post('/hosting-payment/{kind}/{invoice}',[\App\Http\Controllers\HostingPaymentController::class,'checkout'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->middleware('throttle:10,1')->name('hosting.payment.checkout');
   Route::get('/hosting/operations',[\App\Http\Controllers\HostingOperationsController::class,'index'])->name('hosting.operations');
   Route::post('/hosting/vps/{allocation}/schedule',[\App\Http\Controllers\HostingOperationsController::class,'schedule'])->whereNumber('allocation')->middleware('throttle:20,1')->name('hosting.vps.schedule');

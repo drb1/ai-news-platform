@@ -7,3 +7,9 @@
 
 # NEWS_BACKUP_DESTINATION=auto uses S3 when configured, otherwise local.
 # BACKUP_KEEP_LOCAL=false (host wrapper only) removes this run's local archive after verified upload.
+
+# Opt-in central evidence: RECORD_HOST_BACKUPS=true and BACKUP_KEEP_LOCAL=true.
+# Only on an adequately sized backup host with an approved maintenance window and protected AGE_IDENTITY:
+# 15 3 * * * /usr/local/sbin/news-platform-backup-and-verify
+# Review retention candidates first with backup-retention.sh; --execute requires off-site and restore evidence.
+# Run external-health-check.sh DOMAIN every five minutes from a different host/monitoring system.

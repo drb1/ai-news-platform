@@ -73,12 +73,19 @@ docker exec "$APP_CONTAINER" supervisorctl start web news-ai scheduler
 paused=0
 docker exec -u www-data "$APP_CONTAINER" php artisan up
 maintenance=0
+bytes=$(stat -c '%s' "$archive")
+sha=$(sha256sum "$archive" | awk '{print $1}')
+# Record local archive before attempting remote upload. On remote-only installations omit the central ledger.
+if [ "${RECORD_HOST_BACKUPS:-false}" = true ]; then
+ docker exec -u www-data "$APP_CONTAINER" php artisan hosting:record-backup --archive="$(basename "$archive")" --sha256="$sha" --bytes="$bytes"
+fi
 if [ "$destination" = s3 ]; then
- bytes=$(stat -c '%s' "$archive")
- sha=$(sha256sum "$archive" | awk '{print $1}')
  docker exec -i -u www-data "$APP_CONTAINER" php artisan news:backup-upload \
    --no-ansi --name="$(basename "$archive")" --bytes="$bytes" --sha256="$sha" <"$archive"
  echo 'Remote encrypted backup verified.'
+ if [ "${RECORD_HOST_BACKUPS:-false}" = true ]; then
+  docker exec -u www-data "$APP_CONTAINER" php artisan hosting:record-backup --archive="$(basename "$archive")" --sha256="$sha" --bytes="$bytes" --offsite-verified
+ fi
  # Remove this run's local archive ONLY after verified remote upload and explicit opt-in.
  if [ "${BACKUP_KEEP_LOCAL:-true}" = false ]; then rm -- "$archive"; fi
 else

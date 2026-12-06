@@ -10,7 +10,7 @@ final class HostingPayments{
   if(config('remote.mode'))return null;
   $key=(string)config('hosting.stripe_secret');$hook=(string)config('hosting.stripe_webhook_secret');
   if(!str_starts_with($hook,'whsec_'))return null;
-  if(config('hosting.stripe_test_enabled')&&app()->environment('local','testing')&&str_starts_with($key,'sk_test_'))return 'test';
+  if(!config('hosting.stripe_live_enabled')&&config('hosting.stripe_test_enabled')&&(app()->environment('local','testing')||config('lnn.deployment_role')==='staging')&&str_starts_with($key,'sk_test_'))return 'test';
   if(config('hosting.stripe_live_enabled')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&str_starts_with($key,'sk_live_'))return 'live';
   return null;
  }
@@ -24,7 +24,7 @@ final class HostingPayments{
   $attempt=DB::transaction(function()use($kind,$id,$test,$table){
    $invoice=DB::table($table)->where('id',$id)->lockForUpdate()->first();
    if(!$invoice||$invoice->state!=='open'||$invoice->amount_pence<30)throw new RuntimeException('Require an open statement of at least £0.30.');
-   if(DB::table('hosting_payment_attempts')->where('kind',$kind)->where('invoice_id',$id)->where('test_mode',$test)->exists())throw new RuntimeException('Checkout already attempted; reconcile with Stripe before making another payment link.');
+   if(DB::table('hosting_payment_attempts')->where('kind',$kind)->where('invoice_id',$id)->where('test_mode',$test)->whereNotIn('state',['expired','cancelled'])->exists())throw new RuntimeException('Checkout already attempted; reconcile with Stripe before making another payment link.');
    $reference=(string)Str::uuid();$key=DB::table('hosting_payment_attempts')->insertGetId(['reference'=>$reference,'kind'=>$kind,'invoice_id'=>$id,'amount_pence'=>$invoice->amount_pence,'test_mode'=>$test,'state'=>'submitted','created_at'=>now(),'updated_at'=>now()]);
    return DB::table('hosting_payment_attempts')->where('id',$key)->first();
   });
@@ -47,12 +47,36 @@ final class HostingPayments{
   if(!in_array($event['type']??null,['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'],true))return;
   $s=$event['data']['object']??[];$ref=$s['metadata']['hosting_reference']??null;
   if(!is_string($ref)||!Str::isUuid($ref)||($s['client_reference_id']??null)!==$ref)return;
+  $this->settle($s,$test,(string)$event['type']);
+ }
+ /** Fetch the exact checkout session directly from the authenticated Stripe API.
+  * Can recover a submitted attempt when a verified session ID is supplied by the operator.
+  */
+ public function reconcile(int $attemptId,?string $sessionId=null):string{
+  $mode=$this->mode();if(!$mode)throw new RuntimeException('Hosting checkout is disabled.');
+  $test=$mode==='test';$a=DB::table('hosting_payment_attempts')->where('id',$attemptId)->where('test_mode',$test)->first();
+  if(!$a)throw new RuntimeException('Payment attempt not found in the current mode.');
+  $sid=$a->stripe_session??$sessionId;
+  if(!is_string($sid)||!preg_match($test?'/^cs_test_[A-Za-z0-9_]+$/D':'/^cs_live_[A-Za-z0-9_]+$/D',$sid)||strlen($sid)>255||($sessionId&&$sessionId!==$sid))throw new RuntimeException('Require the exact Stripe Checkout session ID.');
+  $s=Http::withToken(config('hosting.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sid)->throw()->json();
+  if(!is_array($s)||($s['id']??null)!==$sid||($s['livemode']??null)!==!$test||($s['mode']??null)!=='payment'||($s['client_reference_id']??null)!==$a->reference||($s['metadata']['hosting_reference']??null)!==$a->reference||($s['amount_total']??null)!==(int)$a->amount_pence||($s['currency']??null)!=='gbp')throw new RuntimeException('Stripe session does not match the recorded attempt.');
+  DB::transaction(function()use($a,$sid){
+   $table=self::table($a->kind);DB::table($table)->where('id',$a->invoice_id)->lockForUpdate()->first();
+   $locked=DB::table('hosting_payment_attempts')->where('id',$a->id)->lockForUpdate()->first();
+   if($locked->stripe_session&&$locked->stripe_session!==$sid)throw new RuntimeException('Session changed.');
+   if($locked->state==='submitted')DB::table('hosting_payment_attempts')->where('id',$a->id)->update(['stripe_session'=>$sid,'state'=>'pending','updated_at'=>now()]);
+  });
+  $this->settle($s,$test,($s['status']??null)==='expired'?'checkout.session.expired':'checkout.session.completed');
+  return (string)DB::table('hosting_payment_attempts')->where('id',$attemptId)->value('state');
+ }
+ private function settle(array $s,bool $test,string $eventType):void{
+  $ref=$s['metadata']['hosting_reference']??null;if(!is_string($ref)||!Str::isUuid($ref)||($s['client_reference_id']??null)!==$ref)return;
   $a=DB::table('hosting_payment_attempts')->where('reference',$ref)->first();if(!$a)return;
-  DB::transaction(function()use($a,$s,$test,$event){
+  DB::transaction(function()use($a,$s,$test,$eventType){
    $table=self::table($a->kind);$invoice=DB::table($table)->where('id',$a->invoice_id)->lockForUpdate()->first();$attempt=DB::table('hosting_payment_attempts')->where('id',$a->id)->lockForUpdate()->first();
    abort_unless($invoice&&$attempt&&(bool)$attempt->test_mode===$test&&$attempt->stripe_session&&$attempt->stripe_session===($s['id']??null),409);
    if(in_array($attempt->state,['paid','test_paid','review'],true))return;
-   if($event['type']==='checkout.session.expired'){if($attempt->state==='pending')DB::table('hosting_payment_attempts')->where('id',$a->id)->update(['state'=>'expired','updated_at'=>now()]);return;}
+   if($eventType==='checkout.session.expired'){if($attempt->state==='pending')DB::table('hosting_payment_attempts')->where('id',$a->id)->update(['state'=>'expired','updated_at'=>now()]);return;}
    if(($s['payment_status']??null)!=='paid')return;
    abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===!$test&&($s['amount_total']??null)===(int)$attempt->amount_pence&&($s['currency']??null)==='gbp'&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400);
    $state=$test?'test_paid':'paid';

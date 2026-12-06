@@ -1,0 +1,62 @@
+<?php
+namespace App\Http\Controllers;
+use App\Models\{CustomerAccount,PlatformAudit};
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\{Auth,DB};
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+final class CommercialAdminController{
+ private function central():void{abort_if(config('remote.mode'),404);}
+ private function audit(string $action,int $id,array $details=[]):void{PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>'Commercial','subject_id'=>$id,'details'=>$details]);}
+ public function index(){
+  $this->central();return view('platform.commercial-customers',['accounts'=>CustomerAccount::orderBy('name')->paginate(25,['*'],'accounts'),'products'=>DB::table('commercial_products')->orderBy('name')->paginate(25,['*'],'products'),'orders'=>DB::table('commercial_orders')->join('customer_accounts','customer_accounts.id','=','commercial_orders.customer_account_id')->select('commercial_orders.*','customer_accounts.name')->latest('commercial_orders.id')->paginate(25,['*'],'orders'),'tickets'=>DB::table('customer_tickets')->join('customer_accounts','customer_accounts.id','=','customer_tickets.customer_account_id')->select('customer_tickets.*','customer_accounts.name')->latest('customer_tickets.id')->paginate(25,['*'],'tickets')]);
+ }
+ public function account(Request $r){
+  $this->central();$r->merge(['email'=>strtolower((string)$r->input('email'))]);$d=$r->validate(['name'=>'required|string|max:150','email'=>'required|email|max:254|unique:customer_accounts,email']);
+  $code=bin2hex(random_bytes(32));DB::transaction(function()use($d,$code){$a=CustomerAccount::create($d+['password'=>Str::random(64),'setup_hash'=>hash('sha256',$code),'setup_until'=>now()->addHours(24)]);$this->audit('customer.created',$a->id);});
+  return back()->with('customer_setup_code',$code);
+ }
+ public function reset(Request $r,int $account){
+  $this->central();$r->validate(['confirmed'=>'accepted']);$code=bin2hex(random_bytes(32));
+  DB::transaction(function()use($account,$code){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['setup_hash'=>hash('sha256',$code),'setup_until'=>now()->addHours(24),'session_version'=>$a->session_version+1]);$this->audit('customer.setup_rotated',$account);});
+  return back()->with('customer_setup_code',$code);
+ }
+ public function status(Request $r,int $account){
+  $this->central();$d=$r->validate(['active'=>'required|boolean','confirmed'=>'accepted']);
+  DB::transaction(function()use($account,$d){$a=CustomerAccount::lockForUpdate()->findOrFail($account);$a->update(['active'=>(bool)$d['active'],'session_version'=>$a->session_version+1]);$this->audit('customer.status',$account,['active'=>(bool)$d['active']]);});return back();
+ }
+ public function link(Request $r,int $account){
+  $this->central();$d=$r->validate(['kind'=>'required|in:organisation,allocation','target'=>'required|integer|min:1','confirmed'=>'accepted']);
+  DB::transaction(function()use($account,$d){
+   CustomerAccount::lockForUpdate()->findOrFail($account);
+   [$table,$field,$source]=$d['kind']==='organisation'?['customer_organisations','organisation_id','organisations']:['customer_allocations','hosting_allocation_id','hosting_allocations'];
+   $q=DB::table($source)->where('id',$d['target']);if($source==='hosting_allocations')$q->where('kind','resale')->where('state','confirmed');abort_unless($q->lockForUpdate()->first(),404);
+   $old=DB::table($table)->where($field,$d['target'])->first();if($old){abort_unless((int)$old->customer_account_id===$account,409,'Already assigned to another customer.');return;}
+   DB::table($table)->insert(['customer_account_id'=>$account,$field=>$d['target']]);$this->audit('customer.service_linked',$account,$d);
+  });return back()->with('notice','Verified service linked to the customer.');
+ }
+ public function product(Request $r){
+  $this->central();$d=$r->validate(['name'=>'required|string|max:120|unique:commercial_products,name','kind'=>'required|in:cms,vps,managed,ai','description'=>'required|string|max:2000','amount_pence'=>'required|integer|min:0|max:100000000','interval'=>'required|in:monthly,annual,once']);
+  DB::transaction(function()use($d){$id=DB::table('commercial_products')->insertGetId($d+['active'=>true,'created_at'=>now(),'updated_at'=>now()]);$this->audit('customer.product_created',$id);});return back();
+ }
+ public function productStatus(Request $r,int $product){
+  $this->central();$d=$r->validate(['active'=>'required|boolean']);
+  DB::transaction(function()use($product,$d){abort_unless(DB::table('commercial_products')->where('id',$product)->lockForUpdate()->first(),404);DB::table('commercial_products')->where('id',$product)->update(['active'=>(bool)$d['active'],'updated_at'=>now()]);$this->audit('customer.product_status',$product,$d);});return back();
+ }
+ public function order(Request $r,int $order){
+  $this->central();$d=$r->validate(['status'=>'required|in:approved,declined,fulfilled,cancelled','note'=>'required|string|max:2000','confirmed'=>'accepted']);
+  DB::transaction(function()use($d,$order){$o=DB::table('commercial_orders')->where('id',$order)->lockForUpdate()->first();abort_unless($o,404);
+   $allowed=match($o->status){'requested'=>['approved','declined','cancelled'],'approved'=>['fulfilled','cancelled'],default=>[]};
+   abort_unless(in_array($d['status'],$allowed,true),409,'Invalid order transition.');
+   DB::table('commercial_orders')->where('id',$order)->update(['status'=>$d['status'],'operator_note'=>$d['note'],'updated_at'=>now()]);$this->audit('customer.order_status',$order,['status'=>$d['status']]);
+  });return back()->with('notice','Order state recorded. No external action was executed.');
+ }
+ public function showOrder(int $order){$this->central();$o=DB::table('commercial_orders')->where('id',$order)->first();abort_unless($o,404);return view('platform.commercial-order',['order'=>$o,'items'=>DB::table('commercial_order_items')->where('commercial_order_id',$order)->get()]);}
+ public function showTicket(int $ticket){$this->central();$t=DB::table('customer_tickets')->where('id',$ticket)->first();abort_unless($t,404);return view('platform.commercial-ticket',['ticket'=>$t,'messages'=>DB::table('customer_ticket_messages')->where('customer_ticket_id',$ticket)->orderBy('id')->paginate(50)]);}
+ public function reply(Request $r,int $ticket){
+  $this->central();$d=$r->validate(['body'=>'required|string|max:5000','status'=>'required|in:open,answered,closed']);
+  DB::transaction(function()use($ticket,$d){$t=DB::table('customer_tickets')->where('id',$ticket)->lockForUpdate()->first();abort_unless($t,404);
+   DB::table('customer_ticket_messages')->insert(['customer_ticket_id'=>$ticket,'author'=>'operator','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);DB::table('customer_tickets')->where('id',$ticket)->update(['status'=>$d['status'],'updated_at'=>now()]);$this->audit('customer.ticket_response',$ticket,['status'=>$d['status']]);
+  });return back();
+ }
+}

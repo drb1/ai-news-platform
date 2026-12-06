@@ -10,7 +10,9 @@ use Tests\TestCase;
 
 final class TenantReturnIntegrationTest extends TestCase{
  use RefreshDatabase;
- public function test_remote_return_preserves_central_tenant_and_licence():void{
+ public function test_remote_return_preserves_central_tenant_and_licence():void{$this->runReturn(false);}
+ public function test_return_can_reconcile_verified_central_owner_and_branding():void{$this->runReturn(true);}
+ private function runReturn(bool $reconcile):void{
   $this->seed();Storage::fake('local');
   config(['remote.mode'=>false,'filesystems.news_media'=>'local','filesystems.disks.news_objects.bucket'=>null]);
   $central=DB::getDefaultConnection();$centralDisk=Storage::disk('local');
@@ -24,6 +26,15 @@ final class TenantReturnIntegrationTest extends TestCase{
   $target=Website::create(['organisation_id'=>$org->id,'name'=>'Placeholder','domain'=>'return.example.test','active'=>false,'remote_server_id'=>$server->id]);
   $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>'lifetime','status'=>'active','starts_at'=>now(),'ai_mode'=>'disabled']);
   app(CurrentSite::class)->run($target,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));
+  $centralOwner=null;$centralLogo=null;
+  if($reconcile){
+   $centralOwner=User::create(['name'=>'Central owner','email'=>'remote-return-owner@example.test','password'=>'central-password-123456']);$target->members()->attach($centralOwner->id,['role'=>'owner']);
+   $centralLogo=app(CurrentSite::class)->run($target,function()use($centralOwner,$target,$centralDisk){
+    $path='sites/'.$target->id.'/library/logo.jpg';$centralDisk->put($path,'central logo');
+    $logo=\App\Models\MediaAsset::create(['user_id'=>$centralOwner->id,'name'=>'Logo','path'=>$path]);
+    \App\Models\WebsiteDesign::create(['draft'=>['logo_id'=>$logo->id,'accent'=>'#123456'],'published'=>['logo_id'=>$logo->id,'accent'=>'#123456'],'revision'=>1]);return $logo;
+   });
+  }
   $dir=sys_get_temp_dir().'/return-'.bin2hex(random_bytes(8));mkdir($dir,0700);mkdir($dir.'/source',0700);mkdir($dir.'/snapshot',0700);
   try{
    config(['database.connections.return_source'=>['driver'=>'sqlite','database'=>':memory:','prefix'=>'','foreign_key_constraints'=>true]]);
@@ -39,16 +50,22 @@ final class TenantReturnIntegrationTest extends TestCase{
     $cat=Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']);
     Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'title'=>'Returned article','slug'=>'return-article','body'=>'Original','status'=>'published','published_at'=>now()->subDay(),'image_path'=>$path]);
    });
+   if($reconcile)app(CurrentSite::class)->run($source,fn()=>\App\Models\WebsiteDesign::create(['draft'=>['accent'=>'#abcdef'],'published'=>['accent'=>'#abcdef'],'revision'=>1]));
    $service=app(TenantRelocation::class);$export=$service->export($source->domain,$dir.'/snapshot');
    DB::setDefaultConnection($central);Storage::set('local',$centralDisk);
-   $pre=$service->returnToCentral($target->domain,$dir.'/snapshot',$export['manifest_sha256'],false);
+   $pre=$service->returnToCentral($target->domain,$dir.'/snapshot',$export['manifest_sha256'],false,$reconcile);
    $this->assertTrue($pre['import_supported']);$this->assertFalse($pre['executed']);
    $this->assertSame(0,DB::table('articles')->where('website_id',$target->id)->count());
-   $result=$service->returnToCentral($target->domain,$dir.'/snapshot',$export['manifest_sha256'],true);
+   $result=$service->returnToCentral($target->domain,$dir.'/snapshot',$export['manifest_sha256'],true,$reconcile);
    $this->assertTrue($result['executed']);
    $returned=DB::table('articles')->where('website_id',$target->id)->sole();
    $this->assertSame('Returned article',$returned->title);$this->assertNotEquals($existingArticle->id,$returned->id);
    $this->assertSame('cover',$centralDisk->get($returned->image_path));
+   if($reconcile){
+    $this->assertEquals($centralOwner->id,$returned->user_id);$this->assertSame('Central owner',$centralOwner->fresh()->name);
+    $d=app(CurrentSite::class)->run($target,fn()=>\App\Models\WebsiteDesign::firstOrFail());
+    $this->assertEquals($centralLogo->id,$d->published['logo_id']);$this->assertSame('#123456',$d->published['accent']);
+   }
    $this->assertSame('Existing central article',DB::table('articles')->where('id',$existingArticle->id)->value('title'));
    $this->assertSame('lifetime',$lic->fresh()->kind);
    $this->assertNull($target->fresh()->remote_server_id);$this->assertFalse($target->fresh()->active);$this->assertFalse($server->fresh()->enabled);

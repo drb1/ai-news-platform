@@ -74,6 +74,7 @@
 </form>
 <form method="post" action="{{ route('platform.hosting.quota',$site->id) }}">@csrf
 <label>Hard original-media quota (GiB; blank disables) <input type="number" name="storage_hard_gib" min="1" value="{{ $site->publisher_profile['storage_hard_gib'] ?? '' }}"></label>
+<label><input type="checkbox" name="managed_ledger" value="1" @checked($site->publisher_profile['storage_managed_ledger']??false)> Fast local-only managed-write accounting (exclusive managed writes, no direct filesystem uploads; strict scan otherwise)</label>
 <label><input type="checkbox" name="quiesced" value="1" required> Publisher inactive and media writers stopped; shared storage lock available.</label>
 <button @disabled($site->active)>Save hard media quota</button>
 </form>
