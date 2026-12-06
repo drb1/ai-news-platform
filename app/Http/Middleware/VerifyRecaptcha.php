@@ -9,7 +9,7 @@ final class VerifyRecaptcha{
   // Only routes that enforce staff authorization qualify. Expired or unauthorized
   // sessions must reach their normal auth/role checks, not a misleading CAPTCHA 503.
   $middleware=$r->route()?->gatherMiddleware()??[];
-  return in_array(RequirePlatformAdmin::class,$middleware,true)
+  return in_array(RequirePlatformAdmin::class,$middleware,true)||in_array(RequireCustomer::class,$middleware,true)
    || (in_array('auth',$middleware,true)&&(in_array('editor',$middleware,true)||in_array(RequirePublisherOwner::class,$middleware,true)));
  }
  public function handle(Request $r,Closure $next){

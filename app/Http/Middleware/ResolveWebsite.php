@@ -12,6 +12,11 @@ class ResolveWebsite {
    abort_unless($host===$platform,404);
    $response=$next($request);
    $response->headers->set('Cache-Control','private, no-store');
+   $response->headers->set('Referrer-Policy','no-referrer');
+   $response->headers->set('X-Content-Type-Options','nosniff');
+   $response->headers->set('X-Frame-Options','DENY');
+   $response->headers->set('Content-Security-Policy',"frame-ancestors 'none'; base-uri 'self'; object-src 'none'");
+   $response->headers->set('X-Robots-Tag','noindex, nofollow');
    return $response;
   }
   if($host===$platform && $request->isMethod('GET') && $request->path()==='/')return redirect('/platform-admin');
