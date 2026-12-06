@@ -12,3 +12,6 @@ White label: operator creates reseller with customer owner, brand, accent and su
 Finance: hosting ledger recorded cash, period-issued amounts, outstanding balances and scheduled monthly equivalent less hosting pool cost; not actual net profit. Excludes software/AI income and other costs.
 Performance: indexes for billing scans, financial reports, notifications and catalogue; bounded public catalogue, paginated private views. No live load benchmark. Test against realistic data and review PostgreSQL query plans.
 Public site includes service catalogue, onboarding, pricing, FAQ and responsive layout; staging noindex. No invented prices or promises. No actual payment, VPS purchase or live server changes.
+
+## Issued invoices
+COMMERCIAL_NON_VAT_INVOICES_ENABLED=false by default. Operator can issue one immutable non-VAT invoice per existing owned hosting statement only after configuring supplier name/address/email and attesting non-VAT treatment and customer billing details. Number HOST-ID, fixed period and amount; private PDF. No VAT calculation, credit notes, cancellation or automated accounting integration. Do not enable if VAT invoices are required. Confirm legal requirements with a qualified adviser.
