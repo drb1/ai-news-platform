@@ -38,8 +38,9 @@ final class StorageInventory{
     foreach(app(\App\Hosting\PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $entry){
      if(microtime(true)>$deadline||$remote['files']>=$maxFiles){$remote['status']='partial';break 2;}
      if(!$entry instanceof FileAttributes)continue;
+     if(!str_starts_with($entry->path(),rtrim($source['prefix'],'/').'/')){$remote['status']='partial';continue;}
      if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$entry->path()))continue;
-     if(!str_starts_with($entry->path(),'sites/'.$id.'/objects/')||$entry->fileSize()===null){$remote['status']='partial';continue;}
+     if(!\App\Hosting\PublisherStorage::ownsObject($source,$entry->path())||$entry->fileSize()===null){$remote['status']='partial';continue;}
      $remote['bytes']+=$entry->fileSize();$remote['files']++;
     }
    }catch(\Throwable $e){$remote['status']='unavailable';Log::warning('Object storage inventory unavailable',['website_id'=>$id,'exception'=>get_class($e)]);}

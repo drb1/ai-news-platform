@@ -16,7 +16,7 @@ final class PublisherInfrastructureTest extends TestCase{
   $this->seed();$a=Website::firstOrFail();$org=Organisation::create(['name'=>'Other','slug'=>'other-storage-test']);$b=Website::create(['organisation_id'=>$org->id,'name'=>'Other','domain'=>'other-storage.example.test','active'=>false]);
   $disks=['alpha-media'=>Storage::fake('alpha-media'),'beta-media'=>Storage::fake('beta-media'),'alpha-backup'=>Storage::fake('alpha-backup')];
   Storage::extend('s3',fn($app,$config)=>$disks[$config['bucket']]);
-  $create=fn($site,$bucket,$purpose)=>PublisherStorageProfile::create(['website_id'=>$site->id,'uuid'=>(string)Str::uuid(),'purpose'=>$purpose,'provider'=>'spaces','bucket'=>$bucket,'region'=>'lon1','credentials'=>['key'=>'private-key-'.$bucket,'secret'=>'secret-'.$bucket]]);
+  $create=fn($site,$bucket,$purpose)=>PublisherStorageProfile::create(['website_id'=>$site->id,'uuid'=>(string)Str::uuid(),'purpose'=>$purpose,'provider'=>'contabo','bucket'=>$bucket,'region'=>'eu2','credentials'=>['key'=>'private-key-'.$bucket,'secret'=>'secret-'.$bucket]]);
   $p=$create($a,'alpha-media','media');$q=$create($b,'beta-media','media');$backup=$create($a,'alpha-backup','backup');
   $this->assertStringNotContainsString('secret-alpha-media',DB::table('publisher_storage_profiles')->where('id',$p->id)->value('credentials'));
   $this->assertArrayNotHasKey('credentials',$p->toArray());
@@ -35,6 +35,29 @@ final class PublisherInfrastructureTest extends TestCase{
   $this->assertDatabaseHas('publisher_backup_records',['website_id'=>$a->id,'sha256'=>hash('sha256',$bytes)]);
   $this->expectException(\Illuminate\Database\Eloquent\ModelNotFoundException::class);
   app(PublisherStorage::class)->profile($b,'media',$p->uuid);
+ }
+ public function test_contabo_configuration_and_exact_storage_namespace():void{
+  $storage=app(PublisherStorage::class);
+  $this->assertStringContainsString('contabo',PublisherStorage::rules()['provider']);
+  $p=new PublisherStorageProfile(['provider'=>'contabo','bucket'=>'private-test','credentials'=>['key'=>'test-key','secret'=>'test-secret']]);
+  foreach(['eu2','usc1','sin1'] as $location){
+   $p->region=$location;$config=$storage->config($p);
+   $this->assertSame('https://'.$location.'.contabostorage.com',$config['endpoint']);
+   $this->assertSame('default',$config['region']);
+   $this->assertTrue($config['use_path_style_endpoint']);
+   $this->assertSame('private',$config['visibility']);
+   $this->assertFalse($config['http']['allow_redirects']);
+  }
+  $a=(string)Str::uuid();$b=(string)Str::uuid();
+  $source=['prefix'=>'sites/1/objects/b-'.$a,'uuid'=>$a];
+  $this->assertTrue(PublisherStorage::ownsObject($source,$source['prefix'].'/articles/a.jpg'));
+  $this->assertFalse(PublisherStorage::ownsObject($source,'sites/1/objects/b-'.$b.'/articles/a.jpg'));
+  $this->assertFalse(PublisherStorage::ownsObject($source,'sites/10/objects/b-'.$a.'/articles/a.jpg'));
+  $shared=['prefix'=>'sites/1/objects','uuid'=>null];
+  $this->assertTrue(PublisherStorage::ownsObject($shared,'sites/1/objects/articles/a.jpg'));
+  $this->assertFalse(PublisherStorage::ownsObject($shared,$source['prefix'].'/articles/a.jpg'));
+  $p->region='https://127.0.0.1';
+  $this->expectException(\RuntimeException::class);$storage->config($p);
  }
  public function test_gateway_enforces_installation_domain_entitlement_and_reserved_allowance():void{
   $this->seed();$site=Website::firstOrFail();$org=$site->organisation;$lic=$org->licence;

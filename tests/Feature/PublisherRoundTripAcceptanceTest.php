@@ -2,6 +2,7 @@
 namespace Tests\Feature;
 
 use App\Hosting\TenantRelocation;
+use App\Models\PublisherStorageProfile;
 use App\Models\{Article,ArticleRevision,Category,Licence,MediaAsset,Organisation,Plan,ReaderAccount,ReaderComment,ReaderCommentReaction,RemoteServer,User,Website,WebsiteDesign};
 use App\Tenancy\CurrentSite;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,13 +49,30 @@ final class PublisherRoundTripAcceptanceTest extends TestCase{
    $sourceDisk=Storage::build(['driver'=>'local','root'=>$dir.'/source-media','throw'=>true]);Storage::set('local',$sourceDisk);
    $sourcePlan=Plan::create(['code'=>'roundtrip-origin','name'=>'Origin plan','features'=>['cms'],'website_limit'=>1,'editor_limit'=>3,'active'=>true]);
    $source=$this->tenant($domain,'roundtrip-origin',$sourcePlan,true);
+   $shared=Storage::fake('news_objects');$dedicated=Storage::fake('roundtrip-dedicated');
+   Storage::extend('s3',fn($app,$config)=>$dedicated);
+   config(['filesystems.disks.news_objects.bucket'=>'shared-test']);
+   $profile=PublisherStorageProfile::create(['website_id'=>$source->id,'uuid'=>(string)Str::uuid(),'purpose'=>'media','provider'=>'contabo','bucket'=>'roundtrip-dedicated','region'=>'eu2','credentials'=>['key'=>'source-only-key','secret'=>'source-only-secret']]);
+   $otherSource=$this->tenant('other-source.example.test','other-source',$sourcePlan,true);
+   $otherPrefix='sites/'.$otherSource->id.'/';
+   $sourceDisk->put($otherPrefix.'library/cover.jpg','unrelated local');
+   $shared->put($otherPrefix.'objects/articles/cover.jpg','unrelated shared');
+   $dedicated->put($otherPrefix.'objects/b-'.$profile->uuid.'/articles/cover.jpg','unrelated dedicated');
+   $sharedPath='sites/'.$source->id.'/objects/library/shared.jpg';
+   $dedicatedPath='sites/'.$source->id.'/objects/b-'.$profile->uuid.'/library/dedicated.jpg';
+   $shared->put($sharedPath,'shared original');
+   $dedicated->put($dedicatedPath,'historical dedicated original');
+   // Same dedicated prefix present in the shared bucket must not shadow the real original.
+   $shared->put($dedicatedPath,'wrong bucket bytes');
    $source->update(['integration_secrets'=>['google_client_id'=>'must-not-transfer'],'publisher_profile'=>['contact_email'=>'publisher@example.test'],'auto_translation'=>true]);
    $owner=User::create(['name'=>'Publisher owner','email'=>'roundtrip-owner@example.test','password'=>'original-password-123']);
    $source->members()->attach($owner->id,['role'=>'owner']);
    $path='sites/'.$source->id.'/library/cover.jpg';$sourceDisk->put($path,'original-cover-bytes');
-   [$article,$asset]=$ctx->run($source,function()use($owner,$path){
+   [$article,$asset]=$ctx->run($source,function()use($owner,$path,$sharedPath,$dedicatedPath){
     $cat=Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']);
     $asset=MediaAsset::create(['user_id'=>$owner->id,'name'=>'Original cover','path'=>$path]);
+    MediaAsset::create(['user_id'=>$owner->id,'name'=>'Shared original','path'=>$sharedPath]);
+    MediaAsset::create(['user_id'=>$owner->id,'name'=>'Dedicated original','path'=>$dedicatedPath]);
     $a=Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'title'=>'Original published story','slug'=>'original','body'=>'Original body','source_language'=>'ne','status'=>'published','published_at'=>now()->subDay(),'image_path'=>$path,'inline_media'=>[['asset_id'=>$asset->id,'after'=>1,'caption'=>'Cover']]]);
     ArticleRevision::create(['article_id'=>$a->id,'user_id'=>$owner->id,'revision'=>1,'snapshot'=>['category_id'=>$cat->id,'title'=>$a->title,'image_path'=>$path,'inline_media'=>$a->inline_media]]);
     $a->outputs()->create(['kind'=>'translation','source_hash'=>$a->sourceHash(),'payload'=>['title'=>'Translated story','body'=>'Translated body','language'=>'en'],'approved_at'=>now()]);
@@ -68,17 +86,30 @@ final class PublisherRoundTripAcceptanceTest extends TestCase{
    $this->refused(fn()=>$service->export($domain,$dir.'/outbound'),'Deactivate the local source');
    $source->update(['active'=>false]);
    $out=$service->export($domain,$dir.'/outbound');
-   $this->assertSame(1,$out['files']);$this->assertSame(1,DB::table('articles')->count());
+   $this->assertSame(3,$out['files']);$this->assertSame(1,DB::table('articles')->count());
+   $manifest=json_decode(file_get_contents($dir.'/outbound/manifest.json'),true,512,JSON_THROW_ON_ERROR);
+   $this->assertEqualsCanonicalizing([$path,$sharedPath,$dedicatedPath],array_keys($manifest['files']));
+   $this->assertSame(hash('sha256','historical dedicated original'),$manifest['files'][$dedicatedPath]['sha256']);
+   $this->assertDirectoryDoesNotExist($dir.'/outbound/media/'.rtrim($otherPrefix,'/'));
+   $this->assertStringNotContainsString('source-only-secret',file_get_contents($dir.'/outbound/rows/websites.jsonl'));
+   $this->assertFileDoesNotExist($dir.'/outbound/rows/publisher_storage_profiles.jsonl');
+   config(['filesystems.disks.news_objects.bucket'=>null]);
    // Restore only into an empty remote installation, with the exact checksum.
    DB::setDefaultConnection('roundtrip_remote');config(['remote.mode'=>true,'remote.domain'=>$domain]);
    $remoteDisk=Storage::build(['driver'=>'local','root'=>$dir.'/remote-media','throw'=>true]);Storage::set('local',$remoteDisk);
    $this->refused(fn()=>$service->restore($domain,$dir.'/outbound',str_repeat('0',64),false),'Manifest digest mismatch');
-   $preview=$service->restore($domain,$dir.'/outbound',$out['manifest_sha256'],false);
+   $preview=$service->restore($domain,$dir.'/outbound',$out['manifest_sha256'],false,true);
    $this->assertFalse($preview['executed']);$this->assertSame(0,Website::count());
-   $this->assertTrue($service->restore($domain,$dir.'/outbound',$out['manifest_sha256'],true)['executed']);
+   $this->assertTrue($service->restore($domain,$dir.'/outbound',$out['manifest_sha256'],true,true)['executed']);
    $remote=Website::sole();$this->assertSame($source->id,$remote->id);$this->assertFalse($remote->active);$this->assertNull($remote->integration_secrets);$this->assertFalse($remote->auto_translation);
    $remoteOwner=User::sole();$this->assertTrue($remoteOwner->password_setup_pending);$this->assertFalse(Hash::check('original-password-123',$remoteOwner->password));
    $this->assertSame('original-cover-bytes',$remoteDisk->get($path));
+   $this->assertSame(2,$preview['localized_objects']);
+   foreach([['Shared original','shared original'],['Dedicated original','historical dedicated original']] as [$name,$bytes]){
+    $asset=$ctx->run($remote,fn()=>MediaAsset::where('name',$name)->sole());
+    $this->assertStringStartsWith('sites/'.$remote->id.'/restored-objects/',$asset->path);
+    $this->assertSame($bytes,$remoteDisk->get($asset->path));
+   }
    $this->refused(fn()=>$service->restore($domain,$dir.'/outbound',$out['manifest_sha256'],true),'Target is not empty');
    // Represent editorial activity on the independent installation before returning.
    $remote->update(['active'=>true,'tagline'=>'Updated while independent']);
@@ -91,7 +122,7 @@ final class PublisherRoundTripAcceptanceTest extends TestCase{
     Article::create(['category_id'=>$cat->id,'user_id'=>$remoteOwner->id,'title'=>'Independent publication','slug'=>'remote-new','body'=>'New remote article','status'=>'published','published_at'=>now()->subMinute(),'image_path'=>$remotePath,'inline_media'=>[['asset_id'=>$asset->id,'after'=>1]]]);
    });
    $remote->update(['active'=>false]);$back=$service->export($domain,$dir.'/inbound');
-   $this->assertSame(2,$back['files']);
+   $this->assertSame(4,$back['files']);
    DB::setDefaultConnection($central);config(['remote.mode'=>false,'remote.domain'=>null]);Storage::set('local',$centralDisk);
    $pre=$service->returnToCentral($domain,$dir.'/inbound',$back['manifest_sha256'],false);
    $this->assertTrue($pre['import_supported']);$this->assertFalse($pre['executed']);
@@ -117,6 +148,10 @@ final class PublisherRoundTripAcceptanceTest extends TestCase{
      $this->assertStringStartsWith('sites/'.$target->id.'/returned-',$a->image_path);
      $this->assertSame($bytes,$centralDisk->get($a->image_path));
      $this->assertSame($a->image_path,MediaAsset::findOrFail($a->inline_media[0]['asset_id'])->path);
+    }
+    foreach([['Shared original','shared original'],['Dedicated original','historical dedicated original']] as [$name,$bytes]){
+     $asset=MediaAsset::where('name',$name)->sole();$this->assertStringStartsWith('sites/'.$target->id.'/returned-',$asset->path);
+     $this->assertSame($bytes,$centralDisk->get($asset->path));
     }
     $revision=ArticleRevision::sole();$this->assertEquals($original->id,$revision->article_id);$this->assertEquals($original->category_id,$revision->snapshot['category_id']);
     $this->assertSame($original->image_path,$revision->snapshot['image_path']);
