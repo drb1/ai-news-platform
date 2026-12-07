@@ -9,8 +9,7 @@ Artisan::command('lnn:create-editor {email} {--name=News Editor} {--domain=}',fu
  DB::transaction(function()use($site,$email,$password){$licence=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();if(!$licence->isActive())throw new RuntimeException('Licence is inactive.');$count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();if($count >= $licence->plan->editor_limit)throw new RuntimeException('Editor seat limit reached.');$user=User::create(['email'=>$email,'name'=>$this->option('name'),'password'=>$password]);$site->members()->attach($user->id,['role'=>'owner']);});$this->info('Editor created.');return 0;
 });
 Artisan::command('platform:initialize',function(){
- $public=\App\Tenancy\PlatformDomains::publicHost();$admin=strtolower((string)config('lnn.platform_host'));$base=\App\Tenancy\PlatformDomains::baseDomain();
- if($public===''||$public===$admin||$public===$base||$admin===$base||!\App\Tenancy\PlatformDomains::validHost($public)||!\App\Tenancy\PlatformDomains::validHost($admin)||($base!==''&&!\App\Tenancy\PlatformDomains::validHost($base))){$this->error('Configure distinct valid PLATFORM_PUBLIC_HOST, PLATFORM_ADMIN_HOST and optional PUBLISHER_BASE_DOMAIN.');return 1;}
+ if(!\App\Tenancy\PlatformDomains::validConfiguration()){$this->error('Configure distinct valid PLATFORM_PUBLIC_HOST and PLATFORM_ADMIN_HOST; PUBLISHER_BASE_DOMAIN may equal PLATFORM_PUBLIC_HOST but not PLATFORM_ADMIN_HOST.');return 1;}
  if(Website::whereIn('domain',\App\Tenancy\PlatformDomains::reservedHosts())->exists()){$this->error('A reserved platform hostname is already assigned to a publisher.');return 1;}
  app(\Database\Seeders\PlatformSeeder::class)->run();$this->info('Platform catalogue initialized. No publisher or licence created.');return 0;
 });
