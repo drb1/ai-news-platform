@@ -14,8 +14,8 @@ final class DeploymentReadiness{
   $require(config('lnn.deployment_role')===($launch?'production':'staging'),'Set DEPLOYMENT_ROLE to the selected staging or launch mode.');
   $key=(string)config('app.key');$decoded=str_starts_with($key,'base64:')?base64_decode(substr($key,7),true):false;
   $require(is_string($decoded)&&strlen($decoded)===32&&$decoded!==str_repeat("\0",32),'Set a persistent non-fixture 32-byte APP_KEY. Preserve existing data keys.');
-  $public=PlatformDomains::publicHost();$admin=strtolower((string)config('lnn.platform_host'));$base=PlatformDomains::baseDomain();
-  $require(PlatformDomains::validHost($public)&&PlatformDomains::validHost($admin)&&$public!==$admin&&($base===''||(PlatformDomains::validHost($base)&&$base!==$public&&$base!==$admin)),'Configure distinct valid platform public/admin hosts and optional publisher base domain.');
+  $public=PlatformDomains::publicHost();
+  $require(PlatformDomains::validConfiguration(),'Configure distinct valid platform public/admin hosts and an optional publisher base domain that is not the admin host.');
   $url=parse_url((string)config('app.url'));
   $require(is_array($url)&&($url['scheme']??null)==='https'&&($url['host']??null)===$public&&!isset($url['user'])&&!isset($url['pass'])&&!isset($url['query'])&&!isset($url['fragment'])&&in_array($url['path']??'',['','/'],true),'Set APP_URL to the HTTPS public platform origin.');
   $require(config('lnn.force_https')===true,'Set FORCE_HTTPS=true behind the HTTPS reverse proxy.');

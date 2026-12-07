@@ -22,6 +22,15 @@ final class DeploymentReadinessTest extends TestCase{
   $this->artisan('platform:deployment-check',['--launch'=>true])->assertSuccessful();
   Http::assertNothingSent();
  }
+ public function test_public_host_can_be_the_publisher_base_but_admin_cannot():void{
+  $this->configureSafeStaging();
+  config(['lnn.platform_host'=>'admin.platform.example.test','lnn.publisher_base_domain'=>'platform.example.test']);
+  $this->artisan('platform:deployment-check')->assertSuccessful();
+  config(['lnn.publisher_base_domain'=>'admin.platform.example.test']);
+  $this->artisan('platform:deployment-check')->assertExitCode(1);
+  config(['lnn.publisher_base_domain'=>'platform.example.test','lnn.platform_host'=>'platform.example.test']);
+  $this->artisan('platform:deployment-check')->assertExitCode(1);
+ }
  public function test_unsafe_configuration_fails_without_leaking_values():void{
   $this->configureSafeStaging();
   config(['app.debug'=>true,'lnn.trusted_proxies'=>['0.0.0.0/0','*'],'session.domain'=>'.example.test','hosting.stripe_live_enabled'=>true,'hosting.stripe_secret'=>'sk_live_DO_NOT_PRINT','hosting.allow_provision'=>true,'remote.secret_key'=>'DO_NOT_PRINT_SIGNING','remote.mode'=>true]);

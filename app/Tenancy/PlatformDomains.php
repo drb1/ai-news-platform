@@ -9,6 +9,11 @@ final class PlatformDomains {
  public static function baseDomain():string{return strtolower(trim((string)config('lnn.publisher_base_domain','')));}
  public static function reservedHosts():array{return array_values(array_unique(array_filter([self::publicHost(),self::baseDomain(),strtolower((string)config('lnn.platform_host','localhost'))])));}
  public static function validHost(string $host):bool{return strlen($host)<=253 && (bool)preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$host);}
+ /** The public apex may also be the managed publisher suffix; admin must remain separate. */
+ public static function validConfiguration():bool{
+  $public=self::publicHost();$admin=strtolower((string)config('lnn.platform_host','localhost'));$base=self::baseDomain();
+  return self::validHost($public)&&self::validHost($admin)&&$public!==$admin&&($base===''||(self::validHost($base)&&$base!==$admin));
+ }
  public static function managed(string $host):bool{
   $base=self::baseDomain();
   if($base===''||!self::validHost($base)||!str_ends_with($host,'.'.$base)||in_array($host,self::reservedHosts(),true))return false;
