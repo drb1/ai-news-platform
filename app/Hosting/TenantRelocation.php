@@ -113,9 +113,13 @@ final class TenantRelocation{
   }
   {
    foreach(app(PublisherStorage::class)->objectSources($site) as $source)foreach($source['disk']->getDriver()->listContents($source['prefix'],true) as $entry){
-    if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$entry->path()))continue;
-    if(!$entry->isFile())continue;$path=$entry->path();if(!str_starts_with($path,$prefix)||!MediaObjects::remote($path))throw new \RuntimeException('Unexpected remote object path.');
-    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,$source['disk']->readStream($path),(int)$entry->fileSize());
+    if(!$entry->isFile())continue;$path=$entry->path();
+    if(!str_starts_with($path,rtrim($source['prefix'],'/').'/'))throw new \RuntimeException('Unexpected remote object path.');
+    // A shared bucket may also contain dedicated-profile namespaces. Read those
+    // only through the exact registered historical profile, never the shared disk.
+    if(!$source['uuid']&&preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$path))continue;
+    if(!PublisherStorage::ownsObject($source,$path)||$entry->fileSize()===null||isset($manifest['files'][$path]))throw new \RuntimeException('Unexpected or duplicate remote object path.');
+    $manifest['files'][$path]=$this->copyStream($root,'media/'.$path,$source['disk']->readStream($path),$entry->fileSize());
    }
   }
   // Preserve consumed staging capacity without exporting unrelated article IDs.
@@ -348,6 +352,7 @@ final class TenantRelocation{
    elseif(preg_match('~^sites/[0-9]+/objects/b-[a-f0-9-]{36}/~',$path))throw new \RuntimeException('Use --localize-objects to restore dedicated-bucket originals into private local storage without source credentials.');
    elseif(MediaObjects::remote($path)&&!config('filesystems.disks.news_objects.bucket'))throw new \RuntimeException('Configure a destination object bucket or use --localize-objects.');
   }
+  if(count(array_unique($mapping))!==count($mapping)||array_intersect(array_values($mapping),array_keys($m['files'])))throw new \RuntimeException('Localized media path collision.');
   $budget=$m['staging_budget']??null;if($budget!==null&&(!is_array($budget)||count($budget)>80||count(array_unique($budget))!==count($budget)||count(array_filter($budget,'is_int'))!==count($budget)))throw new \RuntimeException('Invalid staging budget.');
   $result=['domain'=>$domain,'manifest_sha256'=>$sha,'rows'=>array_sum(array_column($m['tables'],'count')),'files'=>count($m['files']),'executed'=>$execute,'localized_objects'=>count($mapping)];
   if($centralPreflight)return $result+['target_website_id'=>$target->id,'target_existing_tenant_rows'=>$targetRows,'primary_key_collisions'=>$collisions,'import_supported'=>false,'blocker'=>'Schema-specific ID, identity and media reconciliation is required; no data was written.'];
