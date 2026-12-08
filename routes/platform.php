@@ -136,6 +136,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
  Route::post('/organisations/{organisation}/licence',[PlatformController::class,'licence'])->name('licence.update');
   Route::get('/plans',[PlatformController::class,'plans'])->name('plans');
   Route::post('/plans',[PlatformController::class,'createPlan'])->name('plans.create');
+  Route::post('/plans/{plan}/edit',[PlatformController::class,'editPlan'])->whereNumber('plan')->middleware('throttle:10,1,platform-plan-edit:')->name('plans.edit');
   Route::post('/plans/{plan}/status',[PlatformController::class,'planStatus'])->name('plans.status');
   Route::post('/plans/{plan}/prices',[PlatformController::class,'price'])->name('prices.save');
   Route::get('/orders',[\App\Http\Controllers\PlatformBillingController::class,'index'])->name('orders');

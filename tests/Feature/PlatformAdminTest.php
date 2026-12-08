@@ -40,4 +40,28 @@ class PlatformAdminTest extends TestCase {
   $this->post($this->url('/organisations/'.$org->id.'/sites/'.$site->id.'/status'),['active'=>1,'verified'=>1])->assertNotFound();
   $this->assertFalse($site->fresh()->active);
  }
+
+ public function test_plan_edit_preserves_purchased_entitlements_and_copies_catalogue_prices():void{
+  $this->actingAs($this->admin(),'platform');
+  $this->post($this->url('/plans'),['name'=>'Original','code'=>'editable-plan','features'=>['cms','ai.summary'],'website_limit'=>1,'editor_limit'=>2])->assertRedirect();
+  $p=Plan::where('code','editable-plan')->sole();
+  $this->get($this->url('/plans'))->assertOk()->assertSee('Edit plan');
+  $this->post($this->url('/plans/'.$p->id.'/edit'),['name'=>'Standard','features'=>['cms','ai.summary'],'website_limit'=>1,'editor_limit'=>4])->assertRedirect($this->url('/plans'));
+  $this->assertSame('Standard',$p->fresh()->name);
+  $this->assertDatabaseHas('plans',['id'=>$p->id,'editor_limit'=>4]);
+  $this->post($this->url('/plans/'.$p->id.'/prices'),['currency'=>'GBP','period'=>'monthly','amount_major'=>'19.99'])->assertRedirect();
+  $this->assertDatabaseHas('plan_prices',['plan_id'=>$p->id,'amount_minor'=>1999]);
+  $this->post($this->url('/organisations'),['name'=>'Plan customer','slug'=>'plan-customer','domain'=>'plan-customer.example.test','plan_id'=>$p->id,'kind'=>'lifetime'])->assertRedirect();
+  $lic=Organisation::where('slug','plan-customer')->sole()->licence;
+  $this->post($this->url('/plans/'.$p->id.'/edit'),['name'=>'Standard Plus','features'=>['cms','ai.translation'],'website_limit'=>2,'editor_limit'=>10])->assertRedirect($this->url('/plans'));
+  $next=Plan::where('name','Standard Plus')->sole();
+  $this->assertTrue($next->active);
+  $this->assertFalse($p->fresh()->active);
+  $this->assertSame($p->id,$lic->fresh()->plan_id);
+  $this->assertSame(['cms','ai.summary'],$lic->fresh()->plan->features);
+  $this->assertDatabaseHas('plans',['id'=>$p->id,'editor_limit'=>4]);
+  $this->assertDatabaseHas('plan_prices',['plan_id'=>$next->id,'amount_minor'=>1999]);
+  $this->assertDatabaseHas('platform_audits',['action'=>'plan.revised','subject_id'=>$next->id]);
+  $this->post($this->url('/plans/'.$next->id.'/edit'),['name'=>'Invalid','features'=>['ai.summary'],'website_limit'=>1,'editor_limit'=>1])->assertSessionHasErrors('features');
+ }
 }

@@ -154,7 +154,7 @@ class PlatformController {
   return redirect()->route('platform.organisation',$organisation)->with('notice','Licence updated. Hosting and update dates are recorded only; separate enforcement is pending.');
  }
  public function plans(){
-  return view('platform.plans',['plans'=>Plan::orderBy('name')->paginate(20),'prices'=>PlanPrice::with('plan')->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
+  return view('platform.plans',['plans'=>Plan::withCount(['licences','billingOrders'])->orderByDesc('active')->orderBy('name')->orderByDesc('id')->paginate(20),'prices'=>PlanPrice::with('plan')->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
  }
  public function createPlan(Request $r){
   $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
@@ -162,12 +162,38 @@ class PlatformController {
   DB::transaction(function()use($d){$plan=Plan::create($d);$this->audit('plan.created',$plan,$d);});
   return back()->with('notice','Plan created. Existing licence terms were not changed.');
  }
+ public function editPlan(Request $r,Plan $plan){
+  abort_if(config('remote.mode'),403);
+  $d=$r->validate(['name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
+  if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
+  $revised=DB::transaction(function()use($plan,$d){
+   $p=Plan::lockForUpdate()->findOrFail($plan->id);
+   if(!$p->licences()->exists()&&!$p->billingOrders()->exists()){
+    $before=$p->only(array_keys($d));$p->update($d);
+    $this->audit('plan.updated',$p,['before'=>$before,'after'=>$d]);
+    return false;
+   }
+   // Existing licences and order records reference immutable plan entitlements.
+   $code=substr($p->code,0,59).'-'.Str::lower(Str::random(12));
+   $next=Plan::create($d+['code'=>$code,'active'=>$p->active]);
+   foreach(PlanPrice::where('plan_id',$p->id)->get() as $price)PlanPrice::create(['plan_id'=>$next->id,'currency'=>$price->currency,'period'=>$price->period,'amount_minor'=>$price->amount_minor]);
+   $p->update(['active'=>false]);
+   $this->audit('plan.revised',$next,['previous_plan_id'=>$p->id,'previous_code'=>$p->code,'previous_plan_retired'=>true,'features'=>$next->features,'website_limit'=>$next->website_limit,'editor_limit'=>$next->editor_limit]);
+   return true;
+  },3);
+  return redirect()->route('platform.plans')->with('notice',$revised?'New plan version saved for future customers. Existing licences and orders keep their original plan.':'Plan updated.');
+ }
  public function planStatus(Request $r,Plan $plan){
   $d=$r->validate(['active'=>'required|boolean']);
   DB::transaction(function()use($plan,$d){$p=Plan::lockForUpdate()->findOrFail($plan->id);$p->update(['active'=>(bool)$d['active']]);$this->audit('plan.status',$p,['active'=>$p->active]);});
   return back()->with('notice','Plan availability updated; existing licences retain their entitlements.');
  }
  public function price(Request $r,Plan $plan){
+  if($r->exists('amount_major')){
+   $r->validate(['amount_major'=>'required|string|regex:/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/D']);
+   [$whole,$fraction]=array_pad(explode('.',$r->input('amount_major'),2),2,'');
+   $r->merge(['amount_minor'=>(int)$whole*100+(int)str_pad($fraction,2,'0')]);
+  }
   $d=$r->validate(['currency'=>['required',Rule::in(['GBP','NPR','USD','AUD','EUR'])],'period'=>'required|in:monthly,annual,lifetime','amount_minor'=>'required|integer|min:0|max:1000000000']);
   DB::transaction(function()use($plan,$d){
    Plan::lockForUpdate()->findOrFail($plan->id);
