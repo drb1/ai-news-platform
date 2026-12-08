@@ -41,4 +41,18 @@ final class HostingCommercialTest extends TestCase{
   $this->assertDatabaseCount('hosting_invoices',0);
   $this->get($url)->assertOk()->assertSee($s->domain)->assertSee('£19.99/month')->assertSee('not scheduled');
  }
+
+ public function test_focused_publisher_billing_and_pound_prices():void{
+  $this->seed();$s=Website::firstOrFail();$s->update(['remote_server_id'=>null]);
+  $other=Website::create(['organisation_id'=>$s->organisation_id,'name'=>'Unrelated billing website','domain'=>'unrelated-billing.example.test','active'=>false]);
+  $admin=User::create(['name'=>'Operator','email'=>'workspace-billing@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
+  $url='http://localhost/platform-admin/hosting/commercial?website='.$s->id;
+  $this->actingAs($admin,'platform')->get($url)->assertOk()->assertSee($s->domain)->assertDontSee($other->domain)->assertSee('Monthly price (£)');
+  $this->from($url)->post('http://localhost/platform-admin/hosting/packages',['name'=>'Friendly price','price_gbp'=>'19.99'])->assertRedirect($url);
+  $this->assertDatabaseHas('hosting_packages',['name'=>'Friendly price','price_pence'=>1999]);
+  $this->from($url)->post('http://localhost/platform-admin/hosting/schedule/'.$s->id,['price_gbp'=>'12.05','billing_interval'=>'monthly'])->assertRedirect($url);
+  $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$s->id,'monthly_price_pence'=>1205,'next_bill_on'=>null]);
+  $this->from($url)->post('http://localhost/platform-admin/hosting/schedule/'.$s->id,['price_gbp'=>'12.005','billing_interval'=>'monthly'])->assertSessionHasErrors('price_gbp');
+  $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$s->id,'monthly_price_pence'=>1205]);
+ }
 }

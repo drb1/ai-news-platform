@@ -48,8 +48,9 @@
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
             $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
             $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
-            $groups['Administration'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
-            if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Administration'][]=['billing.index','Billing & AI','billing.*','◈'];
+            $groups['Advanced'][]=['publisher.monitoring','Monitoring','publisher.monitoring','≋'];
+            $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
+            if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
         }
     @endphp
     <div class="newsroom-shell">
