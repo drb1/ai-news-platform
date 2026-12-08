@@ -68,12 +68,12 @@ class PlatformController {
  public function renameOrganisation(Request $r,Organisation $organisation){
   $d=$r->validate(['name'=>'required|string|max:255']);
   DB::transaction(function()use($organisation,$d){$org=Organisation::lockForUpdate()->findOrFail($organisation->id);$old=$org->name;$org->update($d);$this->audit('organisation.renamed',$org,['from'=>$old,'to'=>$org->name]);});
-  return back()->with('notice','Organisation updated.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Organisation updated.');
  }
  public function editSite(Request $r,Organisation $organisation,int $website){
   $d=$r->validate(['name'=>'required|string|max:150','tagline'=>'nullable|string|max:255','legal_name'=>'nullable|string|max:255','registration_number'=>'nullable|string|max:100','contact_email'=>'nullable|email|max:254','contact_phone'=>'nullable|string|max:60','contact_address'=>'nullable|string|max:1000']);
   DB::transaction(function()use($organisation,$website,$d){$site=$organisation->websites()->lockForUpdate()->findOrFail($website);$before=$site->only(['name','tagline']);$profile=collect($d)->except(['name','tagline'])->all();$site->update(collect($d)->only(['name','tagline'])->all()+['publisher_profile'=>array_replace($site->publisher_profile??[],$profile)]);$this->audit('website.profile_updated',$site,['before'=>$before,'after'=>$site->only(['name','tagline']),'profile_fields'=>array_keys($profile)]);});
-  return back()->with('notice','Website information updated. Published branding remains controlled by the website design.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Website information updated. Published branding remains controlled by the website design.');
  }
  public function changeDomain(Request $r,Organisation $organisation,int $website){
   $site=$organisation->websites()->findOrFail($website);
@@ -89,7 +89,7 @@ class PlatformController {
    $site->update(['domain'=>$d['domain'],'active'=>false,'domain_token'=>bin2hex(random_bytes(24)),'domain_verified_at'=>PlatformDomains::managed($d['domain'])?now():null]);
    $this->audit('website.domain_changed',$site,['from'=>$old,'to'=>$site->domain]);
   });
-  return back()->with('notice','Domain saved. Verify DNS and configure TLS before reactivating. Update OAuth callbacks and any external integrations.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Domain saved. Verify DNS and configure TLS before reactivating. Update OAuth callbacks and any external integrations.');
  }
  public function addSite(Request $r,Organisation $organisation){
   if(config('remote.mode')||$organisation->websites()->whereNotNull('remote_server_id')->exists())throw ValidationException::withMessages(['domain'=>'A dedicated remote installation supports one publisher website.']);
@@ -101,7 +101,7 @@ class PlatformController {
    if(!$lic->isActive()||$org->websites()->count()>=$lic->plan->website_limit)throw ValidationException::withMessages(['domain'=>'Licence inactive or website limit reached.']);
    $site=$this->newSite($org,$d['name'],$d['domain']);$brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);$this->audit('website.created',$site,['organisation_id'=>$org->id,'domain'=>$site->domain]);
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
-  return back()->with('notice','Website created inactive. Verify the domain before activation.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Website created inactive. Verify the domain before activation.');
  }
  public function updateBranding(Request $r,Organisation $organisation,int $website){
   $site=$organisation->websites()->findOrFail($website);
@@ -114,7 +114,7 @@ class PlatformController {
    $brand->apply($site,$data,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
    $this->audit('website.branding_updated',$site,['primary_color'=>$data['primary_color']??null,'secondary_color'=>$data['secondary_color']??null,'logo_replaced'=>$r->hasFile('logo_upload'),'logo_removed'=>$r->boolean('remove_logo')]);
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
-  return back()->with('notice','Branding published to the website and newsroom.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Branding published to the website and newsroom.');
  }
  public function brandingLogo(Organisation $organisation,int $website){
   $site=$organisation->websites()->findOrFail($website);
@@ -124,7 +124,7 @@ class PlatformController {
    return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
   });
  }
- public function verifySite(Organisation $organisation,int $website){$site=$organisation->websites()->findOrFail($website);$verified=app(\App\Editorial\DomainVerification::class)->verify($site);$this->audit('website.dns_verification',$site,['verified'=>$verified]);return back()->with('notice',$verified?'DNS ownership verified. Configure TLS before activation.':'TXT record not found or not propagated yet.');}
+ public function verifySite(Organisation $organisation,int $website){$site=$organisation->websites()->findOrFail($website);$verified=app(\App\Editorial\DomainVerification::class)->verify($site);$this->audit('website.dns_verification',$site,['verified'=>$verified]);return redirect()->route('platform.organisation',$organisation)->with('notice',$verified?'DNS ownership verified. Configure TLS before activation.':'TXT record not found or not propagated yet.');}
  public function siteStatus(Request $r,Organisation $organisation,int $website){
   $d=$r->validate(['active'=>'required|boolean','verified'=>'required_if:active,1|accepted_if:active,1']);
   DB::transaction(function()use($organisation,$website,$d){
@@ -136,7 +136,7 @@ class PlatformController {
   });
   $notice='Website status updated.';
   if($d['active']){$site=$organisation->websites()->findOrFail($website);foreach($site->members()->wherePivot('role','owner')->where('password_setup_pending',true)->get() as $owner){$accounts=app(OwnerAccounts::class);$sent=$accounts->sendSetup($site,$owner);$accounts->audit($sent?'owner.setup_email_sent':'owner.setup_email_unavailable',$site,$owner);$notice.=$sent?' Owner setup email sent.':' Owner setup email pending; configure SMTP and resend from owner management.';}}
-  return back()->with('notice',$notice);
+  return redirect()->route('platform.organisation',$organisation)->with('notice',$notice);
  }
  public function licence(Request $r,Organisation $organisation){
   $lic=$organisation->licence()->firstOrFail();
@@ -151,7 +151,7 @@ class PlatformController {
    $lic->update($changes);
    $this->audit('licence.updated',$lic,['before'=>$old,'after'=>$lic->only(array_keys($old)),'reason'=>$d['reason']]);
   });
-  return back()->with('notice','Licence updated. Hosting and update dates are recorded only; separate enforcement is pending.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Licence updated. Hosting and update dates are recorded only; separate enforcement is pending.');
  }
  public function plans(){
   return view('platform.plans',['plans'=>Plan::orderBy('name')->paginate(20),'prices'=>PlanPrice::with('plan')->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);

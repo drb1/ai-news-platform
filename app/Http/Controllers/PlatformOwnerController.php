@@ -22,7 +22,7 @@ final class PlatformOwnerController {
   });
   $notice='Owner created.';
   if($owner->password_setup_pending){$sent=$accounts->sendSetup($site,$owner);$notice.=$sent?' Setup email sent.':' Setup email pending: activate the website and configure SMTP, then resend.';}
-  return back()->with('notice',$notice);
+  return redirect()->route('platform.organisation',$organisation)->with('notice',$notice);
  }
  public function editProfile(Request $r,Organisation $organisation,int $website,int $owner,OwnerAccounts $accounts){
   $site=$organisation->websites()->findOrFail($website);
@@ -46,10 +46,10 @@ final class PlatformOwnerController {
    $accounts->audit($changed?'owner.email_changed':'owner.name_changed',$site,$user);
    return [$user,$changed];
   });
-  if(!$changed)return back()->with('notice','Owner information saved.');
+  if(!$changed)return redirect()->route('platform.organisation',$organisation)->with('notice','Owner information saved.');
   $sent=$accounts->sendSetup($site,$user);
   $accounts->audit($sent?'owner.setup_email_sent':'owner.setup_email_unavailable',$site,$user);
-  return back()->with('notice',$sent?'Owner email changed. Old sessions revoked and setup email sent to the new address.':'Owner email changed. Old sessions revoked; use Send setup email or Set temporary password to restore access.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice',$sent?'Owner email changed. Old sessions revoked and setup email sent to the new address.':'Owner email changed. Old sessions revoked; use Send setup email or Set temporary password to restore access.');
  }
  public function manage(Request $r,Organisation $organisation,int $website,int $owner,OwnerAccounts $accounts){
   $d=$r->validate(['action'=>'required|in:password,email,revoke,suspend,restore','password'=>'nullable|required_if:action,password|prohibited_unless:action,password|string|min:16|max:72|confirmed']);
@@ -70,8 +70,8 @@ final class PlatformOwnerController {
   if($d['action']==='email'){
    $sent=$accounts->sendSetup($site,$user);
    $accounts->audit($sent?'owner.setup_email_sent':'owner.setup_email_unavailable',$site,$user);
-   return back()->with('notice',$sent?'Password setup email sent.':'Email not sent. Verify website activation, SMTP, suspension status or reset-email cooldown.');
+   return redirect()->route('platform.organisation',$organisation)->with('notice',$sent?'Password setup email sent.':'Email not sent. Verify website activation, SMTP, suspension status or reset-email cooldown.');
   }
-  return back()->with('notice','Owner account updated. Previous sessions revoked.');
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Owner account updated. Previous sessions revoked.');
  }
 }

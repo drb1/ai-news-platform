@@ -28,7 +28,17 @@ final class PublisherBrandingTest extends TestCase{
   $url=$base.'/'.$org->id.'/sites/'.$site->id;
   $this->get($url.'/branding/logo')->assertOk();
   $this->get($base.'/'.$org->id)->assertOk()->assertSee('#176b87');
-  $site->update(['active'=>true,'domain_verified_at'=>now()]);
+  $site->update(['domain_verified_at'=>now()]);
+  // The embedded authenticated logo can be the last GET or explicit referrer.
+  $logoUrl=$url.'/branding/logo?v=1';$detail=$base.'/'.$org->id;
+  $this->get($logoUrl)->assertOk();
+  $this->from($logoUrl)->post($url.'/status',['active'=>1,'verified'=>1])->assertRedirect($detail)->assertSessionHas('notice');
+  $this->assertTrue($site->fresh()->active);
+  $this->from($logoUrl)->post($url.'/status',['active'=>0])->assertRedirect($detail);
+  $this->assertFalse($site->fresh()->active);
+  $this->from($logoUrl)->post($url.'/status',['active'=>1,'verified'=>1])->assertRedirect($detail);
+  $this->assertTrue($site->fresh()->active);
+  $this->from($logoUrl)->post($url.'/profile',['name'=>'Blue News','tagline'=>'News preview'])->assertRedirect($detail);
   $owner=User::create(['name'=>'Blue owner','email'=>'blue-owner@example.test','password'=>'long-test-password']);$site->members()->attach($owner->id,['role'=>'owner']);
   $host='http://'.$site->domain;
   $this->get($host.'/')->assertOk()->assertSee('--red:#176b87',false)->assertSee('--navy:#f4e4a2',false)->assertSee('src="/branding/logo"',false);
@@ -37,7 +47,7 @@ final class PublisherBrandingTest extends TestCase{
   app(CurrentSite::class)->run($site,function(){$row=WebsiteDesign::sole();$row->update(['draft'=>array_replace($row->draft,['template'=>'compact']),'revision'=>2]);});
   $this->actingAs($admin,'platform');
   $this->post($url.'/branding',['branding_revision'=>1,'primary_color'=>'#008899'])->assertStatus(409);
-  $this->post($url.'/branding',['branding_revision'=>2,'primary_color'=>'#008899','secondary_color'=>'#234567','logo_upload'=>UploadedFile::fake()->image('replacement.png',100,60)])->assertRedirect();
+  $this->from($logoUrl)->post($url.'/branding',['branding_revision'=>2,'primary_color'=>'#008899','secondary_color'=>'#234567','logo_upload'=>UploadedFile::fake()->image('replacement.png',100,60)])->assertRedirect($detail);
   $record=app(CurrentSite::class)->run($site,fn()=>WebsiteDesign::sole());
   $this->assertSame('#008899',$record->published['accent']);$this->assertSame('#234567',$record->published['header']);$this->assertSame('lead',$record->published['template']);$this->assertSame('compact',$record->draft['template']);$this->assertNotSame($asset->id,$record->published['logo_id']);
   Storage::disk('local')->assertExists($asset->path); // older media references must remain valid
