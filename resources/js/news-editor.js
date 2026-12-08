@@ -46,10 +46,10 @@ if(host&&raw&&format&&bar){
   event.preventDefault();
   if(!asset||!media){by('editor-help').textContent='Your account cannot upload inline images. Ask a publisher to add them.';return true}
   if(images.length>20||files.length>20){by('editor-help').textContent='Paste at most 20 images at a time.';return true}
-  if(images.some(img=>img.closest('li,blockquote,table,pre'))){by('editor-help').textContent='Images inside lists, quotes or tables cannot retain their exact position. Paste those images separately.';return true}
+  if(images.some(img=>img.closest('li,blockquote,table,pre')||(img.closest('figure')?.querySelectorAll('img').length??0)>1)){by('editor-help').textContent='Images inside lists, quotes or tables cannot retain their exact position. Paste those images separately.';return true}
   const selection=editor.state.selection;
   if(selection.$from.depth>1||selection.$to.depth>1){by('editor-help').textContent='Place the cursor in a normal article paragraph before pasting images.';return true}
-  pasting=true;editor.setEditable(false);form.dataset.editorBusy='true';by('editor-help').textContent='Importing pasted images into the publisher media library…';
+  pasting=true;editor.setEditable(false,false);form.dataset.editorBusy='true';by('editor-help').textContent='Importing pasted images into the publisher media library…';
   (async()=>{
    const makePhoto=(id,caption)=>{const figure=document.createElement('figure');figure.dataset.newsPhoto='1';figure.dataset.assetId=String(id);figure.dataset.caption=caption.slice(0,255);return figure};
    // Remove executable and embedded content, and never accept forged internal photo nodes.
@@ -59,7 +59,7 @@ if(host&&raw&&format&&bar){
      if(!root.contains(img))throw Error('An unsupported image container was copied.');
      const alt=img.getAttribute('alt')||'',parentFigure=img.closest('figure'),caption=parentFigure?.querySelector('figcaption')?.textContent||'';
      const src=img.getAttribute('src')||'';
-     const file=files.length===images.length?files[i]:await clipboardBlob(src);
+     const file=images.length===1&&files.length===1?files[0]:await clipboardBlob(src);
      const id=await uploadPasted(file,alt),photo=makePhoto(id,caption);
      // Split the enclosing block at the image, preserving preceding/following markup.
      const target=parentFigure||img;
@@ -83,7 +83,7 @@ if(host&&raw&&format&&bar){
    const holder=document.createElement('div');holder.append(root);
    editor.chain().setTextSelection({from:selection.from,to:selection.to}).insertContent(holder.innerHTML).run();
    sync();form.dispatchEvent(new Event('input',{bubbles:true}));by('editor-help').textContent='Pasted text and images imported. Review formatting and image credits before saving.';
-  })().catch(e=>{by('editor-help').textContent=e.message+' Uploaded files, if any, remain in the media library.'}).finally(()=>{pasting=false;delete form.dataset.editorBusy;editor.setEditable(true);editor.commands.focus()});
+  })().catch(e=>{by('editor-help').textContent=e.message+' Uploaded files, if any, remain in the media library.'}).finally(()=>{pasting=false;delete form.dataset.editorBusy;editor.setEditable(true,false);editor.commands.focus()});
   return true;
  }
  function restoreImages(){if(!media)return;let rows=[];try{rows=JSON.parse(media.value)||[]}catch{};const positions=[0];let pos=0;editor.state.doc.forEach(n=>{pos+=n.nodeSize;positions.push(pos)});for(const m of [...rows].reverse()){if(!lookup(m.asset_id))continue;const at=positions[Math.max(0,Math.min(positions.length-1,Number(m.after)||0))];editor.commands.insertContentAt(at,{type:'newsPhoto',attrs:attributes(m)},{updateSelection:false})}}

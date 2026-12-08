@@ -4,7 +4,7 @@
 @if(in_array($state,['queued','started'],true))
     <p role="status" data-ai-pending="{{ $job->id }}">{{ $state==='started'?'Generating…':'Queued — waiting for AI worker.' }}</p>
     @if($out)
-        <p class="muted">The earlier approved output remains available while the replacement is generated.</p>
+        <p class="muted">The earlier output remains available while the replacement is generated.</p>
     @endif
 @elseif($out)
 <details @if($kind==='editor') open @endif><summary>Review output</summary>@if($kind==='editor')<div class="ai-output"><b>Suggested headline</b><p>{{ $out->payload['headline'] }}</p><b>Edited article</b>@if(isset($out->payload['edited_body_html']))
@@ -33,6 +33,9 @@
         <button type="button" class="button" data-approve-editor="{{ $out->id }}">Approve &amp; apply to editor</button>
     @else
         <p class="muted">This older suggestion has no preserved formatting. Generate a formatted replacement before applying it.</p>
+        @if($state==='failed')
+            <p class="muted">Replacement failed: {{ $job->error_code??'generation_failed' }}. You can retry.</p>
+        @endif
         <form method="post" action="{{ route('admin.generate',[$article,$kind]) }}">
             @csrf
             <input type="hidden" name="replace_legacy" value="1">
