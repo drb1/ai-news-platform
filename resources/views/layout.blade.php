@@ -27,7 +27,7 @@
         <link rel="alternate" hreflang="en" href="{{ \App\Themes\Edition::switchUrl(true) }}">
     @endif
     @yield('meta')
-    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/publisher-presets.css?v=1"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
+    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/video-showcase.css?v=1"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/publisher-presets.css?v=1"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
 <script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=4"><link rel="stylesheet" href="/css/reader-community.css?v=8">@include('themes.captcha')
 @include('themes.session-activity')
@@ -131,6 +131,7 @@
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=2" defer></script>
     <script src="/js/shorts-player.js?v=3" defer></script>
+    <script src="/js/video-showcase.js?v=1" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
 <script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/media-quality.js?v=1" defer></script></body>
 </html>

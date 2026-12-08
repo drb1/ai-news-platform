@@ -62,7 +62,9 @@
 @if($article->retainedEdition($english))
     <p class="edition-notice" role="note">{{ $english?'You are reading an earlier approved English edition. The updated translation is awaiting editorial review.':'यो पहिले स्वीकृत नेपाली संस्करण हो। नयाँ अनुवाद सम्पादकीय समीक्षामा छ।' }}</p>
 @endif
-@if($editionImage)
+@if(is_string($article->youtube_id) && preg_match('/^[A-Za-z0-9_-]{11}$/D',$article->youtube_id))
+    @include('themes.article-video',['videoId'=>$article->youtube_id,'videoTitle'=>$headline])
+@elseif($editionImage)
     <figure>
         <img class="article-image" src="{{ $shareImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
         @if($editionCredit)
@@ -71,11 +73,7 @@
     </figure>
 @endif
 
-@if($article->youtube_id)
-    <div class="video-action">
-        <a class="button" href="https://www.youtube.com/watch?v={{ $article->youtube_id }}" target="_blank" rel="noopener noreferrer">▶ Watch video</a>
-    </div>
-@endif
+
 
 @if($audio)
     <div class="article-tools">

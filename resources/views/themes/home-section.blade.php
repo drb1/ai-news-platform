@@ -4,12 +4,24 @@
     $cat=$sectionCategories->get((int)$section['category_id']);
     $layout=$section['layout'];
     if($cat && in_array($cat->slug,['culture','demo-culture'],true) && $layout==='grid')$layout='rows';
-    $limit=match($layout){'rows'=>4,'shorts'=>4,'feature'=>4,'spotlight'=>6,'wide'=>5,'grid4'=>4,default=>6};
+    $limit=match($layout){'rows'=>4,'shorts'=>4,'feature'=>4,'spotlight'=>6,'wide'=>5,'grid4'=>4,'video_showcase'=>5,default=>6};
 @endphp
 @if($cat)
     @php
         $query=$cat->articles()->visible()->newsOnly()->forEdition(\App\Themes\Edition::english())->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))->with(['category','user'])->latest('published_at')->orderByDesc('id');
-        $stories=app(\App\Editorial\PublicFeed::class)->rows($query,'section:'.$cat->id.':'.$layout,$limit,\App\Themes\Edition::english());
+        if($layout==='video_showcase'){
+            $query->whereNotNull('youtube_id')->where('is_demo',false)->with('outputs');
+            $valid=static fn($a)=>is_string($a->youtube_id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$a->youtube_id);
+            $pinned=!empty($section['video_featured_id'])?(clone $query)->whereKey((int)$section['video_featured_id'])->first():null;
+            $stories=collect();
+            if($pinned&&$valid($pinned))$stories->push($pinned);
+            foreach((clone $query)->lazy(50) as $candidate){
+                if($valid($candidate)&&!$stories->contains('youtube_id',$candidate->youtube_id))$stories->push($candidate);
+                if($stories->count()>=5)break;
+            }
+        }else{
+            $stories=app(\App\Editorial\PublicFeed::class)->rows($query,'section:'.$cat->id.':'.$layout,$limit,\App\Themes\Edition::english());
+        }
     @endphp
     @if($stories->isNotEmpty())
         <section class="theme-section block-{{ $layout }}">
@@ -17,7 +29,9 @@
                 <h2>{{ \App\Themes\Edition::sectionTitle($section,$cat) }} <span class="heading-mark" aria-hidden="true"></span></h2>
                 <a class="small-link section-more" href="{{ \App\Themes\Edition::route('category',$cat->slug) }}" aria-label="All {{ $cat->name_en }} stories">{{ \App\Themes\Edition::say('सबै','View all') }} <span aria-hidden="true">→</span></a>
             </div>
-            @if($layout==='feature')
+            @if($layout==='video_showcase')
+                @include('themes.video-showcase',['videos'=>$stories,'autoplay'=>$section['video_autoplay']??true])
+            @elseif($layout==='feature')
                 <div class="feature-columns">
                     <div class="feature-main">
                         @include('themes.story',['item'=>$stories->first(),'lead'=>true,'excerpt'=>false])
