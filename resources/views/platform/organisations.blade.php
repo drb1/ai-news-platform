@@ -5,8 +5,116 @@
 <section class="panel"><form method="get" action="{{ route('platform.organisations') }}" class="inline"><label>Search publishers<input name="q" value="{{ $q }}"></label><button>Search</button></form>
 <div class="table-scroll"><table><thead><tr><th>Publisher</th><th>Licence</th><th>Plan</th><th>Websites</th></tr></thead><tbody>@forelse($organisations as $org)<tr><td><a href="{{ route('platform.organisation',$org) }}">{{ $org->name }}</a><small>{{ $org->slug }}</small></td><td>{{ $org->licence?->kind ?? 'None' }} / {{ $org->licence?->isActive() ? 'Active' : 'Inactive' }}</td><td>{{ $org->licence?->plan?->name ?? '—' }}</td><td>{{ $org->websites_count }}</td></tr>@empty<tr><td colspan="4">No matching publishers.</td></tr>@endforelse
 </tbody></table></div>{{ $organisations->links() }}</section>
-@unless(config('remote.mode'))<section class="panel" id="new-publisher"><h2>Add a publisher</h2><p class="muted">Manual licence grant, not a payment. New websites start inactive; AI is disabled unless explicitly selected. Set a temporary owner password manually or send a secure setup email after activation.</p>
-<form method="post" enctype="multipart/form-data" action="{{ route('platform.organisations.create') }}">@csrf<div class="fields"><label>Organisation name<input name="name" required></label><label>Unique slug<input name="slug" required></label><label>Website domain<input name="domain" value="{{ old('domain') }}" placeholder="{{ config('lnn.publisher_base_domain') ? 'Leave blank for slug.'.config('lnn.publisher_base_domain') : 'news.example.com' }}" @unless(config('lnn.publisher_base_domain')) required @endunless></label><label>Plan<select name="plan_id" required>@foreach($plans as $plan)<option value="{{ $plan->id }}">{{ $plan->name }}</option>@endforeach
-</select></label><label>Licence type<select name="kind"><option value="lifetime">Lifetime</option><option value="subscription">Fixed-term subscription</option><option value="complimentary">Complimentary</option></select></label><label>Subscription end date (leave blank for permanent licences)<input name="ends_at" type="date"></label></div><details @if($errors->any()) open @endif><summary>Hosting location (optional)</summary><fieldset><legend>Hosting location</legend><label>Assign hosting<select name="remote_server_id"><option value="">Main managed server</option>@foreach($remoteServers as $server)<option value="{{ $server->id }}" @selected((string)old('remote_server_id')===(string)$server->id)>{{ $server->name }} — remote installation</option>@endforeach
-</select></label><p class="muted">Register a remote server first in <a href="{{ route('platform.remote.index') }}">Remote servers</a>. For remote publishers, use email setup for the optional initial owner; no password is transferred. Logo and colours are sent through signed configuration. Create a local operator first if uploading a logo without an owner.</p></fieldset></details><details @if($errors->any()) open @endif><summary>Storage and AI (optional)</summary><fieldset><legend>Storage and AI</legend><label>Initial media location<select name="media_storage_mode"><option value="default">Deployment default</option><option value="local">Local private storage</option></select></label><p class="muted">Dedicated media and backup buckets are configured and verified after creation. Use Cloud storage management to provision a private Backblaze bucket directly from the panel. On remote installations, configure storage locally; central storage secrets are never transmitted.</p><label>AI service<select name="ai_service"><option value="disabled">Disabled</option><option value="byok">Publisher's own API keys</option><option value="gateway">Central global AI gateway</option></select></label><label>Daily gateway units<input type="number" name="daily_units" min="0" max="100000" value="0"></label><label>Monthly gateway units<input type="number" name="monthly_units" min="0" max="1000000" value="0"></label><p class="muted">Global AI requires provider configuration, licensed features and nonzero allowances.</p></fieldset></details>@include('platform.branding-fields',['brand'=>null])@include('platform.owner-fields',['optional'=>true])<button>Create publisher</button></form></section>@endunless
+
+@unless(config('remote.mode'))
+<section class="panel" id="new-publisher">
+    <h2>Create publisher</h2>
+    <p class="muted">Enter the publisher details, choose a software plan and decide whether we provide hosting.</p>
+    <form method="post" enctype="multipart/form-data" action="{{ route('platform.organisations.create') }}" data-publisher-setup>
+        @csrf
+        <fieldset>
+            <legend>1. Publisher details</legend>
+            <div class="fields">
+                <label>Publisher name<input name="name" value="{{ old('name') }}" required maxlength="255" placeholder="London Nepal News"></label>
+                <label>Website domain (optional for managed hosting)
+                    <input name="domain" value="{{ old('domain') }}" placeholder="news.example.com" data-publisher-domain>
+                    <small>{{ config('lnn.publisher_base_domain')?'Leave blank to use a temporary platform subdomain.':'Enter a custom domain.' }}</small>
+                </label>
+            </div>
+        </fieldset>
+        <fieldset>
+            <legend>2. Choose a plan</legend>
+            <label>Software plan
+                <select name="plan_id" required data-software-plan>
+                    <option value="">Select a software plan</option>
+                    @foreach($plans as $plan)
+                        <option value="{{ $plan->id }}" @selected((string)old('plan_id')===(string)$plan->id)>{{ $plan->name }} — {{ $plan->website_limit }} website(s), {{ $plan->editor_limit }} editor(s)</option>
+                    @endforeach
+                </select>
+                @if($plans->isEmpty())<small><a href="{{ route('platform.plans') }}">Create a software plan first.</a></small>@endif
+            </label>
+            <div class="workspace-grid">
+                <label class="workspace-tile"><input type="radio" name="offer_type" value="managed_hosting" @checked(old('offer_type','managed_hosting')==='managed_hosting') required><span><strong>Software + hosting</strong><small>We host and manage the website. Hosting is billed separately from the software.</small></span></label>
+                <label class="workspace-tile"><input type="radio" name="offer_type" value="software_only" @checked(old('offer_type')==='software_only') required><span><strong>Software only</strong><small>The publisher uses its own registered server. No hosting fee.</small></span></label>
+            </div>
+            <div class="fields">
+                <label>Software billing
+                    <select name="software_period" data-software-period>
+                        @foreach(['lifetime'=>'Lifetime — one-time payment','monthly'=>'Monthly licence','annual'=>'Annual licence','complimentary'=>'Complimentary licence'] as $period=>$label)
+                            <option value="{{ $period }}" @selected(old('software_period','lifetime')===$period)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
+                <label>Currency
+                    <select name="software_currency" data-software-currency>
+                        @foreach(['GBP','NPR','USD','AUD','EUR'] as $currency)
+                            <option value="{{ $currency }}" @selected(old('software_currency','GBP')===$currency)>{{ $currency }}</option>
+                        @endforeach
+                    </select>
+                    <small>Managed hosting is priced in GBP.</small>
+                </label>
+            </div>
+            <div data-hosting-fields>
+                <div class="fields">
+                    <label>Hosting package
+                        <select name="hosting_package_id" data-hosting-package>
+                            <option value="">Select hosting package</option>
+                            @foreach($hostingPackages as $package)
+                                <option value="{{ $package->id }}" data-price="{{ $package->price_pence }}" @selected((string)old('hosting_package_id')===(string)$package->id)>{{ $package->name }} — £{{ number_format($package->price_pence/100,2) }}/month</option>
+                            @endforeach
+                        </select>
+                        @if($hostingPackages->isEmpty())<small><a href="{{ route('platform.hosting.commercial') }}">Create a hosting package first.</a></small>@endif
+                    </label>
+                    <label>Hosting billing
+                        <select name="hosting_billing_interval" data-hosting-interval>
+                            <option value="monthly" @selected(old('hosting_billing_interval','monthly')==='monthly')>Monthly</option>
+                            <option value="annual" @selected(old('hosting_billing_interval')==='annual')>Annual</option>
+                        </select>
+                    </label>
+                    <label>Start hosting billing (optional)<input type="date" name="hosting_start_on" min="{{ now()->toDateString() }}" value="{{ old('hosting_start_on') }}"><small>Leave blank until you agree the start date with the publisher.</small></label>
+                </div>
+            </div>
+            <div data-remote-fields>
+                <label>Publisher's own server
+                    <select name="remote_server_id" data-remote-server>
+                        <option value="">Select registered server</option>
+                        @foreach($remoteServers as $server)
+                            <option value="{{ $server->id }}" @selected((string)old('remote_server_id')===(string)$server->id)>{{ $server->name }}</option>
+                        @endforeach
+                    </select>
+                    <small>Software-only installations require a registered, unassigned <a href="{{ route('platform.remote.index') }}">dedicated server</a>.</small>
+                </label>
+            </div>
+            <div class="workspace-tile" data-price-summary aria-live="polite">
+                <h3>Price summary</h3>
+                <ul class="workspace-checklist">
+                    <li>Software <strong data-price-software>Choose a plan</strong></li>
+                    <li data-price-hosting-row>Hosting <strong data-price-hosting>Choose hosting</strong></li>
+                    <li>First licence and hosting period <strong data-price-total>—</strong></li>
+                    <li>Ongoing charges <strong data-price-recurring>—</strong></li>
+                </ul>
+                <p class="muted">This is the catalogue price, not a payment request. Software licences are manually granted; only an agreed hosting start date schedules hosting statements.</p>
+                <p data-price-message role="status"></p>
+            </div>
+            @foreach($offerPrices as $price)
+                <span hidden data-catalogue-price data-plan="{{ $price->plan_id }}" data-currency="{{ $price->currency }}" data-period="{{ $price->period }}" data-amount="{{ $price->amount_minor }}"></span>
+            @endforeach
+        </fieldset>
+        <details @if($errors->any()) open @endif>
+            <summary>3. Owner account (optional)</summary>
+            @include('platform.owner-fields',['optional'=>true])
+        </details>
+        <details @if($errors->any()) open @endif>
+            <summary>Branding and advanced settings (optional)</summary>
+            <label>Custom publisher slug<input name="slug" value="{{ old('slug') }}" placeholder="Generated automatically from the name"><small>Used for the temporary website address. Use a unique DNS-compatible name.</small></label>
+            @include('platform.branding-fields',['brand'=>null])
+            <label>Initial media storage<select name="media_storage_mode"><option value="default" @selected(old('media_storage_mode','default')==='default')>Deployment default</option><option value="local" @selected(old('media_storage_mode')==='local')>Local private storage</option></select></label>
+            <label>AI service<select name="ai_service"><option value="disabled" @selected(old('ai_service','disabled')==='disabled')>Disabled until configured</option><option value="byok" @selected(old('ai_service')==='byok')>Publisher's own keys</option><option value="gateway" @selected(old('ai_service')==='gateway')>Central AI service</option></select></label>
+            <div class="fields"><label>Daily AI units<input type="number" name="daily_units" min="0" max="100000" value="{{ old('daily_units',0) }}"></label><label>Monthly AI units<input type="number" name="monthly_units" min="0" max="1000000" value="{{ old('monthly_units',0) }}"></label></div>
+        </details>
+        <div class="workspace-actions"><button type="submit">Create publisher</button><small>Website starts inactive. Activate after DNS and HTTPS setup.</small></div>
+    </form>
+</section>
+<script src="/js/publisher-setup.js?v=1" defer></script>
+@endunless
 @endsection

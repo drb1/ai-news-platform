@@ -5,9 +5,12 @@
  $featureNames=['cms'=>'News CMS','ai.editor'=>'AI writing assistant','ai.summary'=>'Article summaries','ai.translation'=>'Bilingual translation','ai.audio'=>'Audio news','ai.categorise'=>'Automatic categories','ai.seo'=>'SEO assistant','ai.duplicate'=>'Duplicate detection','ai.factcheck'=>'Fact-checking assistant','ai.social'=>'Social media assistant','ai.embedding'=>'Semantic search & recommendations','ai.moderation'=>'Comment moderation'];
 @endphp
 <h1>Plans &amp; pricing</h1>
-<p class="muted">Manage software packages, included features and catalogue prices. Existing customer agreements are protected.</p>
+<p class="muted">Manage software packages and catalogue prices. Each software plan is available as software only or software + managed hosting; the publisher setup automatically adds the selected hosting package price. Existing customer agreements are protected.</p>
 <div class="workspace-actions">
     <a class="workspace-button" href="#new-plan">Create plan</a>
+    @unless(config('remote.mode'))
+        <a class="workspace-button secondary" href="{{ route('platform.hosting.commercial') }}">Manage hosting prices</a>
+    @endunless
 </div>
 <section class="panel">
     <h2>Available plans</h2>

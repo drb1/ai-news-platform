@@ -5,6 +5,21 @@
 <section class="panel"><h2>Setup checklist</h2><p class="muted">Review the recorded configuration. This is not a live connectivity or launch-readiness test.</p>
 @foreach($organisation->websites as $site)
 <div class="workspace-tile"><h3>{{ $site->name }}</h3><p class="muted">{{ $site->domain }}</p>
+@php
+    $offer = $site->publisher_profile['onboarding_offer'] ?? null;
+@endphp
+@if($offer)
+    <details>
+        <summary>Original agreed package and catalogue price</summary>
+        <p>{{ $offer['type']==='managed_hosting'?'Software + hosting':'Software only' }} · {{ $offer['plan_name'] }}</p>
+        <p>Software: {{ $offer['currency'] }} {{ number_format($offer['software_amount_minor']/100,2) }} · {{ ucfirst($offer['software_period']) }}</p>
+        @if($offer['type']==='managed_hosting')
+            <p>Hosting: {{ $offer['hosting_package_name'] }} · £{{ number_format($offer['hosting_first_period_pence']/100,2) }} per {{ $offer['hosting_interval']==='annual'?'year':'month' }}</p>
+            <p>First licence and hosting period: £{{ number_format(($offer['software_amount_minor']+$offer['hosting_first_period_pence'])/100,2) }}</p>
+        @endif
+        <p class="muted">Original setup snapshot, not a payment or current invoice. Later changes to hosting terms appear in Hosting subscriptions.</p>
+    </details>
+@endif
 <ul class="workspace-checklist">
 <li>Software licence <span class="workspace-status {{ $organisation->licence?->isActive()?'ready':'todo' }}">{{ $organisation->licence?->isActive()?'Active':'Needs attention' }}</span></li>
 @if($site->remote_server_id)

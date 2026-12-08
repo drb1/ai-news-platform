@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>@yield('title','Platform administration') | {{ config('lnn.platform_name') }}</title>
     <link rel="stylesheet" href="/css/platform.css?v=3">
-    <link rel="stylesheet" href="/css/workspace.css?v=1">
+    <link rel="stylesheet" href="/css/workspace.css?v=2">
     @unless(auth('platform')->check())
         <script src="/js/reader-theme.js?v=2"></script>
         <link rel="stylesheet" href="/css/auth-contrast.css?v=1">

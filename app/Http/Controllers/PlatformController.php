@@ -24,7 +24,7 @@ class PlatformController {
  }
  public function organisations(Request $r){
   $q=trim((string)$r->query('q',''));
-  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
+  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
  }
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
@@ -36,22 +36,67 @@ class PlatformController {
  }
  public function createOrganisation(Request $r){
   if(config('remote.mode'))throw ValidationException::withMessages(['name'=>'This dedicated installation already has a centrally assigned publisher.']);
+  // The guided form composes a software licence and optional managed hosting.
+  // Legacy API clients retain the previous manual-grant workflow.
+  $offer=null;
+  if($r->exists('offer_type')){
+   $offer=$r->validate([
+    'name'=>'required|string|max:255','offer_type'=>'required|in:software_only,managed_hosting',
+    'software_period'=>'required|in:monthly,annual,lifetime,complimentary',
+    'software_currency'=>'required|in:GBP,NPR,USD,AUD,EUR',
+    'hosting_package_id'=>'nullable|required_if:offer_type,managed_hosting|prohibited_unless:offer_type,managed_hosting|integer|exists:hosting_packages,id',
+    'hosting_billing_interval'=>'nullable|required_if:offer_type,managed_hosting|prohibited_unless:offer_type,managed_hosting|in:monthly,annual',
+    'hosting_start_on'=>'nullable|prohibited_unless:offer_type,managed_hosting|date_format:Y-m-d|after_or_equal:today',
+    'remote_server_id'=>'nullable|required_if:offer_type,software_only|prohibited_unless:offer_type,software_only|integer|exists:remote_servers,id',
+    'domain'=>'nullable|required_if:offer_type,software_only|string|max:253',
+    'slug'=>'nullable|string|max:100'
+   ]);
+   if($offer['offer_type']==='managed_hosting'&&$offer['software_currency']!=='GBP')throw ValidationException::withMessages(['software_currency'=>'Managed hosting is billed in GBP. Select GBP for this combined offer.']);
+   if(!$r->filled('slug')){
+    $slug=substr(Str::slug($offer['name']),0,50);
+    $r->merge(['slug'=>$slug!==''?rtrim($slug,'-'):'publisher-'.Str::lower(Str::random(10))]);
+   }
+   $period=$offer['software_period'];
+   $r->merge(['kind'=>in_array($period,['monthly','annual'],true)?'subscription':$period,
+    'ends_at'=>$period==='monthly'?now()->addMonthNoOverflow()->toDateString():($period==='annual'?now()->addYearNoOverflow()->toDateString():null)]);
+  }
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
   $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
   $brand=app(PublisherBranding::class);$site=null;$written=null;
-  try{$org=DB::transaction(function()use($d,$r,$brand,&$site,&$written){
+  try{$org=DB::transaction(function()use($d,$r,$brand,$offer,&$site,&$written){
    $remote=null;if(!empty($d['remote_server_id'])){
     $remote=\App\Models\RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);
     if(!$remote->enabled||$remote->website()->exists())throw ValidationException::withMessages(['remote_server_id'=>'Choose an enabled, unassigned server.']);
     if(!empty($d['owner_email'])&&($d['password_setup']??'email')==='manual')throw ValidationException::withMessages(['password_setup'=>'Remote owners use email setup; passwords are never sent to a remote installation.']);
    }
    $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
+   $quote=null;$package=null;
+   if($offer){
+    $price=$offer['software_period']==='complimentary'?null:PlanPrice::where('plan_id',$plan->id)->where('currency',$offer['software_currency'])->where('period',$offer['software_period'])->first();
+    if($offer['software_period']!=='complimentary'&&!$price)throw ValidationException::withMessages(['software_period'=>'No catalogue price exists for this plan, currency and period. Configure the price in Plans & pricing first.']);
+    if($offer['offer_type']==='managed_hosting'){
+     $package=DB::table('hosting_packages')->where('id',$offer['hosting_package_id'])->where('active',true)->lockForUpdate()->first();
+     if(!$package)throw ValidationException::withMessages(['hosting_package_id'=>'Choose an available hosting package.']);
+    }
+    $quote=['type'=>$offer['offer_type'],'plan_id'=>$plan->id,'plan_name'=>$plan->name,'currency'=>$offer['software_currency'],'software_period'=>$offer['software_period'],'software_amount_minor'=>(int)($price?->amount_minor??0),
+     'hosting_package_id'=>$package?->id,'hosting_package_name'=>$package?->name,'hosting_monthly_pence'=>$package?(int)$package->price_pence:0,'hosting_interval'=>$package?$offer['hosting_billing_interval']:null,
+     'hosting_first_period_pence'=>$package?(int)$package->price_pence*($offer['hosting_billing_interval']==='annual'?12:1):0,'hosting_start_on'=>$package?($offer['hosting_start_on']??null):null,'recorded_at'=>now()->toIso8601String()];
+   }
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
    $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>$d['ai_service']??'disabled']);
    if(($d['ai_service']??'disabled')==='gateway')DB::table('publisher_ai_policies')->insert(['organisation_id'=>$org->id,'daily_units'=>$d['daily_units']??0,'monthly_units'=>$d['monthly_units']??0,'created_at'=>now(),'updated_at'=>now()]);
    $site=$this->newSite($org,$d['name'],$d['domain']);
    if($remote)$site->update(['remote_server_id'=>$remote->id]);
    else if(!empty($d['media_storage_mode']))$site->update(['publisher_profile'=>array_replace($site->publisher_profile??[],['media_storage_mode'=>$d['media_storage_mode']])]);
+   if($quote){
+    $profile=$site->publisher_profile??[];$profile['onboarding_offer']=$quote;
+    if($package){
+     DB::table('hosting_contracts')->insert(['publisher_site_id'=>$site->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>$package->price_pence,'storage_warning_gib'=>$package->storage_warning_gib,'billing_interval'=>$offer['hosting_billing_interval'],'next_bill_on'=>$offer['hosting_start_on']??null,'created_at'=>now(),'updated_at'=>now()]);
+     if($package->storage_warning_gib!==null)$profile['storage_warning_gib']=(int)$package->storage_warning_gib;
+    }
+    $site->update(['publisher_profile'=>$profile]);
+    $this->audit('organisation.offer_assigned',$org,$quote+['website_id'=>$site->id]);
+   }
    $brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
    if($remote){$desired=array_filter(array_intersect_key($d,array_flip(['owner_name','owner_email','primary_color','secondary_color'])),fn($v)=>$v!==null&&$v!=='');
     if($written)$desired['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
@@ -60,7 +105,7 @@ class PlatformController {
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
    return $org;
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
-  return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.');
+  return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':($offer?'Publisher created with the selected software and hosting terms. No payment was collected. Follow the setup checklist before launch.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.'));
  }
  public function organisation(Organisation $organisation){
   return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
