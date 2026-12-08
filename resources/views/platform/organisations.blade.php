@@ -44,6 +44,7 @@
                             <option value="{{ $period }}" @selected(old('software_period','lifetime')===$period)>{{ $label }}</option>
                         @endforeach
                     </select>
+                    <small>Monthly and annual licences start today and expire after the selected term. Renew them manually when agreed.</small>
                 </label>
                 <label>Currency
                     <select name="software_currency" data-software-currency>
@@ -93,7 +94,7 @@
                     <li>First licence and hosting period <strong data-price-total>—</strong></li>
                     <li>Ongoing charges <strong data-price-recurring>—</strong></li>
                 </ul>
-                <p class="muted">This is the catalogue price, not a payment request. Software licences are manually granted; only an agreed hosting start date schedules hosting statements.</p>
+                <p class="muted">This is the catalogue price, not a payment request. Software licences are manually granted and renewed; only an agreed hosting start date schedules hosting statements.</p>
                 <p data-price-message role="status"></p>
             </div>
             @foreach($offerPrices as $price)
