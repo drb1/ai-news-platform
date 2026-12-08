@@ -90,6 +90,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/hosting/vps/invoices/{invoice}/paid',[\App\Http\Controllers\HostingOperationsController::class,'paid'])->whereNumber('invoice')->middleware('throttle:20,1,platform-hosting-vps-paid:')->name('hosting.vps.paid');
   Route::get('/hosting/commercial',[\App\Http\Controllers\HostingCommercialController::class,'index'])->name('hosting.commercial');
   Route::post('/hosting/packages',[\App\Http\Controllers\HostingCommercialController::class,'package'])->middleware('throttle:10,1,platform-hosting-package:')->name('hosting.package');
+  Route::post('/hosting/packages/{package}/edit',[\App\Http\Controllers\HostingCommercialController::class,'updatePackage'])->whereNumber('package')->middleware('throttle:10,1,platform-hosting-package:')->name('hosting.package.update');
   Route::post('/hosting/schedule/{website}',[\App\Http\Controllers\HostingCommercialController::class,'assign'])->whereNumber('website')->middleware('throttle:20,1,platform-hosting-schedule:')->name('hosting.schedule');
   Route::post('/hosting/invoices/{invoice}/paid',[\App\Http\Controllers\HostingCommercialController::class,'paid'])->whereNumber('invoice')->middleware('throttle:20,1,platform-hosting-paid:')->name('hosting.paid');
   Route::get('/hosting',[\App\Http\Controllers\HostingManagementController::class,'index'])->name('hosting.index');

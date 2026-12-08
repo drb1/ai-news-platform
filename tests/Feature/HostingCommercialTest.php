@@ -55,4 +55,21 @@ final class HostingCommercialTest extends TestCase{
   $this->from($url)->post('http://localhost/platform-admin/hosting/schedule/'.$s->id,['price_gbp'=>'12.005','billing_interval'=>'monthly'])->assertSessionHasErrors('price_gbp');
   $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$s->id,'monthly_price_pence'=>1205]);
  }
+
+ public function test_edit_hosting_package_preserves_agreed_contract_and_allows_retirement():void{
+  $this->seed();$s=Website::firstOrFail();
+  $admin=User::create(['name'=>'Operator','email'=>'package-edit@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
+  $url='http://localhost/platform-admin/hosting/commercial';$base='http://localhost/platform-admin/hosting';
+  $this->actingAs($admin,'platform')->from($url)->post($base.'/packages',['name'=>'Starter','price_gbp'=>'2.99','storage_warning_gib'=>4])->assertRedirect($url);
+  $package=DB::table('hosting_packages')->where('name','Starter')->first();
+  $this->from($url)->post($base.'/schedule/'.$s->id,['package_id'=>$package->id,'billing_interval'=>'monthly'])->assertRedirect($url);
+  $this->get($url)->assertOk()->assertSee('Edit package')->assertSee('£35.88/year');
+  $this->from($url)->post($base.'/packages/'.$package->id.'/edit',['name'=>'Starter revised','price_gbp'=>'3.49','storage_warning_gib'=>5,'active'=>0])->assertRedirect($url);
+  $this->assertDatabaseHas('hosting_packages',['id'=>$package->id,'name'=>'Starter revised','price_pence'=>349,'storage_warning_gib'=>5,'active'=>false]);
+  $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$s->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>299,'storage_warning_gib'=>4]);
+  $this->from($url)->post($base.'/schedule/'.$s->id,['package_id'=>'keep','billing_interval'=>'annual'])->assertRedirect($url);
+  $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$s->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>299,'storage_warning_gib'=>4,'billing_interval'=>'annual']);
+  $this->from($url)->post($base.'/schedule/'.$s->id,['package_id'=>$package->id,'billing_interval'=>'monthly'])->assertSessionHasErrors('package_id');
+  $this->assertDatabaseHas('platform_audits',['action'=>'hosting.package_updated','subject_id'=>$package->id]);
+ }
 }
