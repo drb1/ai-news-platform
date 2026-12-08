@@ -16,7 +16,8 @@ final class GlobalAiController{
  public function save(Request $r,GlobalAi $ai){
   abort_if(config('remote.mode'),404);
   $rules=['enabled'=>'required|boolean','openai_key'=>'nullable|string|max:512','speech_key'=>'nullable|string|max:512','clear_openai'=>'nullable|boolean','clear_speech'=>'nullable|boolean','openai_model'=>'required|string|regex:/^[a-zA-Z0-9_.-]{1,100}$/D','image_model'=>'required|string|regex:/^[a-zA-Z0-9_.-]{1,100}$/D','speech_region'=>'required|regex:/^[a-z0-9]{2,32}$/D','speech_voice'=>'required|in:ne-NP-HemkalaNeural,ne-NP-SagarNeural','speech_voice_en'=>'required|in:en-GB-SoniaNeural,en-GB-RyanNeural','max_output_tokens'=>'required|integer|min:1000|max:12000','operation_prices_minor'=>'nullable|array:'.implode(',',GlobalAi::KINDS),'operation_prices_minor.*'=>'nullable|integer|min:0|max:100000'];
-  $v=Validator::make($r->only(array_keys($rules)),$rules);if($v->fails())return redirect()->route('platform.globalAi.index')->withErrors($v);
+  $fields=array_values(array_filter(array_keys($rules),static fn(string $field):bool=>!str_contains($field,'*')));
+  $v=Validator::make($r->only($fields),$rules);if($v->fails())return redirect()->route('platform.globalAi.index')->withErrors($v);
   $d=$v->validated();DB::transaction(function()use($ai,$d){
    $s=$ai->settings();foreach(['openai','speech'] as $name){if(!empty($d['clear_'.$name]))$s[$name.'_key']=null;elseif(!empty($d[$name.'_key']))$s[$name.'_key']=$d[$name.'_key'];}
    $s=array_replace($s,array_intersect_key($d,array_flip(['enabled','openai_model','image_model','speech_region','speech_voice','speech_voice_en','max_output_tokens'])));if(isset($d['operation_prices_minor']))$s['operation_prices_minor']=array_map('intval',$d['operation_prices_minor']);
