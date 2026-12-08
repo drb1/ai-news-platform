@@ -108,6 +108,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'save'])->middleware('throttle:5,1,global-ai-settings:')->name('globalAi.save');
   Route::post('/ai-services/{organisation}/credit',[\App\Http\Controllers\GlobalAiController::class,'credit'])->middleware('throttle:10,1,global-ai-credit:')->name('globalAi.credit');
   Route::post('/ai-services/{organisation}',[\App\Http\Controllers\GlobalAiController::class,'policy'])->name('globalAi.policy');
+  Route::get('/cloud-storage',[\App\Http\Controllers\CloudStorageController::class,'index'])->middleware('throttle:10,1,platform-cloud-storage:')->name('cloudStorage.index');
+  Route::post('/cloud-storage/{website}/provision',[\App\Http\Controllers\CloudStorageController::class,'provision'])->whereNumber('website')->middleware('throttle:3,1,platform-cloud-provision:')->name('cloudStorage.provision');
   Route::get('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'show'])->whereNumber('website')->name('publisherStorage.show');
   Route::post('/publisher-storage/{website}',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'save'])->whereNumber('website')->middleware('throttle:5,1,publisher-storage-save:')->name('publisherStorage.save');
   Route::post('/publisher-storage/{website}/select',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'select'])->whereNumber('website')->name('publisherStorage.select');
