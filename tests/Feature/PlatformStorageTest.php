@@ -54,4 +54,38 @@ final class PlatformStorageTest extends TestCase{
   $this->assertDatabaseHas('platform_audits',['action'=>'website.storage_warning_updated','subject_id'=>$site->id]);
   $this->get('http://'.$site->domain.'/platform-admin/server-storage')->assertNotFound();
  }
+
+ public function test_backblaze_publisher_storage_builds_private_regional_s3_configuration():void{
+  $service=app(\App\Hosting\PublisherStorage::class);
+  $profile=new \App\Models\PublisherStorageProfile(['provider'=>'backblaze','bucket'=>'publisher-private','region'=>'eu-central-003','credentials'=>['key'=>'test-key-id','secret'=>'test-secret']]);
+  $config=$service->config($profile);
+  $this->assertSame('https://s3.eu-central-003.backblazeb2.com',$config['endpoint']);
+  $this->assertSame('eu-central-003',$config['region']);
+  $this->assertSame('private',$config['visibility']);
+  $this->assertTrue($config['use_path_style_endpoint']);
+  $this->assertSame('publisher-private',$config['bucket']);
+  $this->assertSame('test-key-id',$config['key']);
+  $profile->region='https://invalid.example';
+  $this->expectExceptionMessage('Unsupported Backblaze B2 region');
+  $service->config($profile);
+ }
+ public function test_backblaze_profile_form_and_verified_destination_selection():void{
+  $this->seed();
+  $site=Website::firstOrFail();$site->update(['remote_server_id'=>null]);
+  $admin=User::create(['name'=>'Operator','email'=>'b2-storage@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
+  $url='http://localhost/platform-admin/publisher-storage/'.$site->id;
+  $service=\Mockery::mock(\App\Hosting\PublisherStorage::class)->makePartial();
+  $service->shouldReceive('test')->once()->withArgs(function($profile)use($site){
+   return $profile->website_id===$site->id&&$profile->provider==='backblaze'&&$profile->purpose==='media'&&$profile->region==='eu-central-003';
+  })->andReturnNull();
+  $this->instance(\App\Hosting\PublisherStorage::class,$service);
+  $this->actingAs($admin,'platform')->get($url)->assertOk()->assertSee('Backblaze B2');
+  $this->post($url,['purpose'=>'media','provider'=>'backblaze','bucket'=>'publisher-private','region'=>'eu-central-003','access_key'=>'test-key-id','secret_key'=>'test-secret'])->assertRedirect($url);
+  $profile=\App\Models\PublisherStorageProfile::where('website_id',$site->id)->where('provider','backblaze')->sole();
+  $this->assertSame('own',$site->fresh()->publisher_profile['media_storage_mode']);
+  $this->assertSame($profile->uuid,$site->fresh()->publisher_profile['media_storage_uuid']);
+  $this->assertSame('test-secret',$profile->credentials['secret']);
+  $this->assertStringNotContainsString('test-secret',$profile->getRawOriginal('credentials'));
+  $this->get($url)->assertOk()->assertDontSee('test-secret');
+ }
 }
