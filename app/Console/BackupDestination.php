@@ -18,7 +18,23 @@ final class BackupDestination{
   $key='backups/'.$name;$disk=Storage::disk('news_backups');
   // Unique backup names and the host lock prevent normal concurrent writes.
   if(!$disk->exists($key)){
-   if(!$disk->put($key,$stream))throw new \RuntimeException('Backup upload failed.');
+   // Docker stdin is a pipe. S3 signing and retries need a seekable body.
+   $temporary=null;
+   try{
+    if(!stream_get_meta_data($stream)['seekable']){
+     $free=disk_free_space(sys_get_temp_dir());
+     if($free===false||$free-$size<15*1024*1024*1024)throw new \RuntimeException('Insufficient temporary disk reserve for backup upload.');
+     $temporary=tmpfile();
+     if($temporary===false)throw new \RuntimeException('Cannot create temporary encrypted backup file.');
+     if(stream_copy_to_stream($stream,$temporary,$size)!==$size||fread($stream,1)!=='')throw new \RuntimeException('Local archive size mismatch.');
+     if(!rewind($temporary))throw new \RuntimeException('Cannot rewind temporary backup.');
+     $hash=hash_init('sha256');
+     if(hash_update_stream($hash,$temporary)!==$size||!hash_equals($sha,hash_final($hash)))throw new \RuntimeException('Local archive checksum mismatch.');
+     if(!rewind($temporary))throw new \RuntimeException('Cannot rewind temporary backup.');
+     $stream=$temporary;
+    }
+    if(!$disk->put($key,$stream))throw new \RuntimeException('Backup upload failed.');
+   }finally{if(is_resource($temporary))fclose($temporary);}
   }
   if($disk->size($key)!==$size)throw new \RuntimeException('Remote backup size mismatch; local copy must be retained.');
   $input=$disk->readStream($key);
