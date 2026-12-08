@@ -28,4 +28,17 @@ final class HostingCommercialTest extends TestCase{
   try{$service->run($id,'test-type','fsn1',1,true);$this->fail('Expected disabled provisioning');}catch(\RuntimeException $e){$this->assertStringContainsString('disabled',$e->getMessage());}
   Http::assertNotSent(fn($r)=>$r->method()==='POST');$this->assertDatabaseCount('hosting_provision_requests',0);
  }
+
+ public function test_uncontracted_central_publisher_is_visible_and_can_be_assigned_directly():void{
+  $this->seed();$s=Website::firstOrFail();$s->update(['remote_server_id'=>null]);
+  DB::table('hosting_contracts')->where('publisher_site_id',$s->id)->delete();
+  $admin=User::create(['name'=>'Operator','email'=>'assign-hosting@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
+  $url='http://localhost/platform-admin/hosting/commercial';
+  $this->actingAs($admin,'platform')->get($url)->assertOk()->assertSee($s->domain)->assertSee('No hosting contract')->assertSee('Assign hosting terms');
+  $package=DB::table('hosting_packages')->insertGetId(['name'=>'Business hosting regression','price_pence'=>1999,'storage_warning_gib'=>24,'active'=>true,'created_at'=>now(),'updated_at'=>now()]);
+  $this->from($url)->post('http://localhost/platform-admin/hosting/schedule/'.$s->id,['package_id'=>$package,'billing_interval'=>'monthly'])->assertRedirect($url);
+  $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$s->id,'hosting_package_id'=>$package,'monthly_price_pence'=>1999,'storage_warning_gib'=>24,'next_bill_on'=>null]);
+  $this->assertDatabaseCount('hosting_invoices',0);
+  $this->get($url)->assertOk()->assertSee($s->domain)->assertSee('£19.99/month')->assertSee('not scheduled');
+ }
 }
