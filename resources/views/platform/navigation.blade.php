@@ -18,15 +18,34 @@
  $groups['Advanced'][]=['platform.audit','Audit trail','platform.audit'];
 @endphp
 <aside id="workspace-navigation" class="workspace-sidebar" aria-label="Platform navigation">
- <nav class="workspace-nav">
- @foreach($groups as $heading=>$links)
- @php($expanded=collect($links)->contains(fn($link)=>request()->routeIs(...explode('|',$link[2]))))
- @if($heading==='Advanced')<details class="workspace-nav-group" @if($expanded) open @endif><summary>Advanced settings</summary>@else<section class="workspace-nav-group"><h2>{{ $heading }}</h2>@endif
- @foreach($links as [$route,$label,$patterns])
- @php($selected=request()->routeIs(...explode('|',$patterns)))
- <a href="{{ route($route) }}" @if($selected) class="is-current" aria-current="page" @endif>{{ $label }}</a>
- @endforeach
- @if($heading==='Advanced')</details>@else</section>@endif
- @endforeach
- </nav>
+    <nav class="workspace-nav">
+        @foreach($groups as $heading => $links)
+            @php
+                $expanded = false;
+                foreach ($links as $entry) {
+                    if (request()->routeIs(...explode('|', $entry[2]))) {
+                        $expanded = true;
+                    }
+                }
+            @endphp
+            @if($heading === 'Advanced')
+                <details class="workspace-nav-group" @if($expanded) open @endif>
+                    <summary>Advanced settings</summary>
+            @else
+                <section class="workspace-nav-group">
+                    <h2>{{ $heading }}</h2>
+            @endif
+            @foreach($links as $entry)
+                @php
+                    $navSelected = request()->routeIs(...explode('|', $entry[2]));
+                @endphp
+                <a href="{{ route($entry[0]) }}" @if($navSelected) class="is-current" aria-current="page" @endif>{{ $entry[1] }}</a>
+            @endforeach
+            @if($heading === 'Advanced')
+                </details>
+            @else
+                </section>
+            @endif
+        @endforeach
+    </nav>
 </aside>
