@@ -16,7 +16,7 @@
     @endif
     <link rel="stylesheet" href="{{ asset('css/news.css') }}">
     <link rel="stylesheet" href="/css/themes.css?v=4">
-    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=2">
+    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=3">
 @include('themes.captcha')
 @include('themes.session-activity')
 @if(is_file(public_path('build/typography.css')))
@@ -47,7 +47,7 @@
         if($role==='owner'){
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
             $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
-            $groups['Administration']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.monitoring','Monitoring','publisher.monitoring','≋'],['publisher.password.change','Change password','publisher.password.*','⚿']];
+            $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
             $groups['Administration'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
             if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Administration'][]=['billing.index','Billing & AI','billing.*','◈'];
         }
@@ -64,15 +64,14 @@
             </a>
             <nav class="newsroom-menu">
                 @foreach($groups as $label=>$links)
-                    <section class="newsroom-menu-group">
-                        <h2>{{ $label }}</h2>
+                    @if($label==='Advanced')<details class="newsroom-menu-group" @if(request()->routeIs('publisher.wordpress.*','publisher.monitoring')) open @endif><summary class="newsroom-advanced-label">Advanced settings</summary>@else<section class="newsroom-menu-group"><h2>{{ $label }}</h2>@endif
                         @foreach($links as [$name,$title,$pattern,$symbol])
                             @php
                                 $selected=request()->routeIs($pattern)||($name==='admin.index'&&request()->routeIs('admin.edit','admin.revisions'));
                             @endphp
                             <a href="{{ route($name) }}" class="newsroom-menu-link{{ $selected?' active':'' }}" @if($selected) aria-current="page" @endif><span aria-hidden="true" class="newsroom-menu-symbol">{{ $symbol }}</span><span>{{ $title }}</span></a>
                         @endforeach
-                    </section>
+                    @if($label==='Advanced')</details>@else</section>@endif
                 @endforeach
             </nav>
         </aside>

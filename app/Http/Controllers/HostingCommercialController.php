@@ -12,18 +12,27 @@ final class HostingCommercialController{
  private function audit(string $action,int $id,array $details):void{
   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>'Hosting','subject_id'=>$id,'details'=>$details]);
  }
- public function index(){
+ public function index(Request $r){
   $this->central();
-  return view('platform.hosting-commercial',['packages'=>DB::table('hosting_packages')->orderBy('name')->get(),'contracts'=>DB::table('websites')->leftJoin('hosting_contracts','websites.id','=','hosting_contracts.publisher_site_id')->whereNull('websites.remote_server_id')->select('websites.id as publisher_site_id','websites.name','websites.domain','hosting_contracts.id as contract_id','hosting_contracts.hosting_package_id','hosting_contracts.monthly_price_pence','hosting_contracts.storage_warning_gib','hosting_contracts.billing_interval','hosting_contracts.next_bill_on')->orderBy('websites.name')->orderBy('websites.id')->paginate(25,['*'],'contracts'),'invoices'=>DB::table('hosting_invoices')->join('hosting_contracts','hosting_contracts.id','=','hosting_invoices.hosting_contract_id')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->select('hosting_invoices.*','websites.domain')->latest('hosting_invoices.id')->paginate(25,['*'],'invoices')]);
+  return view('platform.hosting-commercial',['packages'=>DB::table('hosting_packages')->orderBy('name')->get(),'contracts'=>DB::table('websites')->leftJoin('hosting_contracts','websites.id','=','hosting_contracts.publisher_site_id')->whereNull('websites.remote_server_id')->when($r->integer('website')>0,fn($q)=>$q->where('websites.id',$r->integer('website')))->select('websites.id as publisher_site_id','websites.name','websites.domain','hosting_contracts.id as contract_id','hosting_contracts.hosting_package_id','hosting_contracts.monthly_price_pence','hosting_contracts.storage_warning_gib','hosting_contracts.billing_interval','hosting_contracts.next_bill_on')->orderBy('websites.name')->orderBy('websites.id')->paginate(25,['*'],'contracts')->withQueryString(),'invoices'=>DB::table('hosting_invoices')->join('hosting_contracts','hosting_contracts.id','=','hosting_invoices.hosting_contract_id')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->when($r->integer('website')>0,fn($q)=>$q->where('websites.id',$r->integer('website')))->select('hosting_invoices.*','websites.domain')->latest('hosting_invoices.id')->paginate(25,['*'],'invoices')->withQueryString()]);
+ }
+ private function priceInPence(Request $r):void{
+  // Retain the existing integer-pence API; the browser uses ordinary GBP decimal input.
+  if(!$r->exists('price_gbp'))return;
+  $value=$r->input('price_gbp');
+  if($value===null||$value===''){$r->merge(['price_pence'=>null]);return;}
+  $r->validate(['price_gbp'=>'required|string|regex:/^[0-9]{1,6}(?:\.[0-9]{1,2})?$/D']);
+  [$whole,$fraction]=array_pad(explode('.',$value,2),2,'');
+  $r->merge(['price_pence'=>(int)$whole*100+(int)str_pad($fraction,2,'0')]);
  }
  public function package(Request $r){
-  $this->central();$d=$r->validate(['name'=>'required|string|max:120|unique:hosting_packages,name','price_pence'=>'required|integer|min:0|max:10000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000']);
+  $this->central();$this->priceInPence($r);$d=$r->validate(['name'=>'required|string|max:120|unique:hosting_packages,name','price_pence'=>'required|integer|min:0|max:10000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000']);
   DB::transaction(function()use($d){$id=DB::table('hosting_packages')->insertGetId($d+['active'=>true,'created_at'=>now(),'updated_at'=>now()]);$this->audit('hosting.package_created',$id,$d);});
   return back()->with('notice','Package created. Existing contracts are unchanged.');
  }
  public function assign(Request $r,Website $website){
   $this->central();
-  $d=$r->validate(['package_id'=>'nullable|integer|exists:hosting_packages,id','price_pence'=>'nullable|required_without:package_id|integer|min:0|max:10000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000','billing_interval'=>'required|in:monthly,annual','next_bill_on'=>'nullable|date_format:Y-m-d|after_or_equal:today']);
+  $this->priceInPence($r);$d=$r->validate(['package_id'=>'nullable|integer|exists:hosting_packages,id','price_pence'=>'nullable|required_without:package_id|integer|min:0|max:10000000','storage_warning_gib'=>'nullable|integer|min:1|max:100000','billing_interval'=>'required|in:monthly,annual','next_bill_on'=>'nullable|date_format:Y-m-d|after_or_equal:today']);
   DB::transaction(function()use($d,$website){
    $s=Website::lockForUpdate()->findOrFail($website->id);abort_if($s->remote_server_id,422);
    $p=isset($d['package_id'])?DB::table('hosting_packages')->where('id',$d['package_id'])->where('active',true)->first():null;

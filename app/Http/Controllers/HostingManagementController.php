@@ -14,12 +14,12 @@ final class HostingManagementController {
   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>$type,'subject_id'=>$id,'details'=>$details]);
  }
  private function dimensions():array{return ['cpu'=>'required|integer|min:1|max:10000','ram_mib'=>'required|integer|min:512|max:16777216','disk_gib'=>'required|integer|min:1|max:10000000','ipv4'=>'required|integer|min:0|max:100000'];}
- public function index(HostingCapacity $capacity,StorageInventory $inventory){
+ public function index(Request $r,HostingCapacity $capacity,StorageInventory $inventory){
   $this->central();
   $pools=DB::table('hosting_pools')->orderBy('name')->get();
   $allocations=DB::table('hosting_allocations')->where('state','!=','released')->orderBy('id')->get()->groupBy('hosting_pool_id');
   $used=[];foreach($pools as $pool)$used[$pool->id]=$capacity->used($pool->id);
-  $sites=Website::orderBy('name')->paginate(30);
+  $sites=Website::when($r->integer('website')>0,fn($q)=>$q->where('id',$r->integer('website')))->orderBy('name')->paginate(30)->withQueryString();
   $contracts=DB::table('hosting_contracts')->whereIn('publisher_site_id',$sites->pluck('id'))->get()->keyBy('publisher_site_id');
   $dedicated=DB::table('hosting_allocations')->whereNotNull('remote_server_id')->where('kind','resale')->where('state','!=','released')->get()->keyBy('remote_server_id');
   $snapshots=[];foreach($sites as $site)if(!$site->remote_server_id)$snapshots[$site->id]=$inventory->snapshot($site->id);

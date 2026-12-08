@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 final class CloudStorageController{
  public function index(Request $r,BackblazeProvisioner $b,StorageInventory $inventory){
   abort_if(config('remote.mode'),404);
-  $sites=Website::whereNull('remote_server_id')->orderBy('name')->paginate(30);
+  $sites=Website::whereNull('remote_server_id')->when($r->integer('website')>0,fn($q)=>$q->where('id',$r->integer('website')))->orderBy('name')->paginate(30)->withQueryString();
   $profiles=PublisherStorageProfile::whereIn('website_id',$sites->pluck('id'))->where('purpose','media')->get()->groupBy('website_id');
   $snapshots=[];foreach($sites as $site)$snapshots[$site->id]=$inventory->snapshot($site->id);
   $cloud=null;$failure=null;
