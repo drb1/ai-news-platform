@@ -74,11 +74,10 @@ final class PlatformStorageTest extends TestCase{
   $site=Website::firstOrFail();$site->update(['remote_server_id'=>null]);
   $admin=User::create(['name'=>'Operator','email'=>'b2-storage@example.test','password'=>'test-password-123456','role'=>'platform_admin']);
   $url='http://localhost/platform-admin/publisher-storage/'.$site->id;
-  $service=\Mockery::mock(\App\Hosting\PublisherStorage::class)->makePartial();
-  $service->shouldReceive('test')->once()->withArgs(function($profile)use($site){
-   return $profile->website_id===$site->id&&$profile->provider==='backblaze'&&$profile->purpose==='media'&&$profile->region==='eu-central-003';
-  })->andReturnNull();
-  $this->instance(\App\Hosting\PublisherStorage::class,$service);
+  $disk=Storage::fake('backblaze-test');
+  Storage::shouldReceive('build')->once()->withArgs(function($config){
+   return $config['endpoint']==='https://s3.eu-central-003.backblazeb2.com'&&$config['bucket']==='publisher-private'&&$config['key']==='test-key-id';
+  })->andReturn($disk);
   $this->actingAs($admin,'platform')->get($url)->assertOk()->assertSee('Backblaze B2');
   $this->post($url,['purpose'=>'media','provider'=>'backblaze','bucket'=>'publisher-private','region'=>'eu-central-003','access_key'=>'test-key-id','secret_key'=>'test-secret'])->assertRedirect($url);
   $profile=\App\Models\PublisherStorageProfile::where('website_id',$site->id)->where('provider','backblaze')->sole();
