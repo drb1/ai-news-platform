@@ -10,4 +10,13 @@ class EditorialAiToolsTest extends TestCase{
   $this->assertEqualsWithDelta(0,SemanticNews::cosine($a,$b),0.00001);
   $this->assertSame(0.0,SemanticNews::cosine([],[]));
  }
+
+ public function test_editor_layout_preserves_formatting_and_links():void{
+  $article=new \App\Models\Article(['body'=>'<h2>Headline</h2><p><strong>Bold</strong> <a href="https://example.com/story">Link</a></p>','body_format'=>'html']);
+  $layout=new \App\Editorial\TranslationLayout($article);
+  $html=$layout->renderResponse(['segment_1'=>'Edited headline','segment_2'=>'Edited bold','segment_3'=>'Edited link']);
+  $this->assertStringContainsString('<h2>Edited headline</h2>',$html);
+  $this->assertStringContainsString('<strong>Edited bold</strong>',$html);
+  $this->assertStringContainsString('href="https://example.com/story"',$html);
+ }
 }

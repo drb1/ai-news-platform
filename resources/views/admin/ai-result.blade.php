@@ -7,7 +7,12 @@
         <p class="muted">The earlier approved output remains available while the replacement is generated.</p>
     @endif
 @elseif($out)
-<details @if($kind==='editor') open @endif><summary>Review output</summary>@if($kind==='editor')<div class="ai-output"><b>Suggested headline</b><p>{{ $out->payload['headline'] }}</p><b>Edited article</b><p class="preserve">{{ $out->payload['edited_body'] }}</p><b>SEO description</b><p>{{ $out->payload['seo_description'] }}</p><small>Copy any accepted suggestions into the article fields manually. Saving a changed article creates a new AI revision.</small></div>@elseif($kind==='summary')<ul>@foreach($out->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@elseif($kind==='translation')<div class="ai-output"><b>{{ $out->payload['title'] }}</b>
+<details @if($kind==='editor') open @endif><summary>Review output</summary>@if($kind==='editor')<div class="ai-output"><b>Suggested headline</b><p>{{ $out->payload['headline'] }}</p><b>Edited article</b>@if(isset($out->payload['edited_body_html']))
+<div class="formatted">{!! \App\Editorial\ArticleText::sanitize($out->payload['edited_body_html']) !!}</div>
+@else
+<p class="preserve">{{ $out->payload['edited_body'] }}</p>
+@endif
+<b>SEO description</b><p>{{ $out->payload['seo_description'] }}</p><small>Review the changes before applying. Approval copies the suggestions into the unsaved article editor; only saving the article updates its status or live content.</small></div>@elseif($kind==='summary')<ul>@foreach($out->payload['points'] as $point)<li>{{ $point }}</li>@endforeach</ul>@elseif($kind==='translation')<div class="ai-output"><b>{{ $out->payload['title'] }}</b>
 @if(isset($out->payload['body_html']))
     <div class="formatted translation-preview">{!! \App\Editorial\ArticleText::sanitize($out->payload['body_html']) !!}</div>
 @else
@@ -17,6 +22,24 @@
 <b>{{ $article->targetLanguage()==='en'?'English summary':'Nepali summary' }}</b><ul>@foreach($out->payload['summary_points'] as $point)<li>{{ $point }}</li>@endforeach</ul>
 @endif
 </div>@elseif($kind==='thumbnail')<img class="editor-image" src="{{ route('admin.previewThumbnail',[$article,$out]) }}" alt="Generated editorial illustration"><p class="muted">AI-generated illustration, not a documentary photograph. Review it before use.</p>@elseif($kind==='embedding')<p>Semantic index generated for this revision.</p>@elseif(in_array($kind,['categorise','seo','duplicate','factcheck','social'],true))<div class="ai-output">@foreach($out->payload as $key=>$value)<b>{{ ucfirst(str_replace('_',' ',$key)) }}</b><p class="preserve">{{ is_string($value)?$value:json_encode($value,JSON_UNESCAPED_UNICODE) }}</p>@endforeach<small>Review suggestions before using them.</small></div>@else<p class="muted">{{ $out->payload['voice']??'Neural narration' }} · AI-generated voice</p><audio controls preload="none" src="{{ route('admin.previewAudio',[$article,$out]) }}?v={{ $out->updated_at?->timestamp }}"></audio>@endif</details>
+@if($kind==='editor')
+    @if(isset($out->payload['edited_body_html']) || (($article->body_format??'plain')==='plain' && empty($article->inline_media)))
+        <div data-editor-suggestion hidden>
+            <textarea data-suggestion-title>{{ $out->payload['headline'] }}</textarea>
+            <textarea data-suggestion-body>{{ $out->payload['edited_body_html']??$out->payload['edited_body'] }}</textarea>
+            <textarea data-suggestion-seo>{{ $out->payload['seo_description'] }}</textarea>
+            <input data-suggestion-format value="{{ isset($out->payload['edited_body_html'])?'html':'plain' }}">
+        </div>
+        <button type="button" class="button" data-approve-editor="{{ $out->id }}">Approve &amp; apply to editor</button>
+    @else
+        <p class="muted">This older suggestion has no preserved formatting. Generate a formatted replacement before applying it.</p>
+        <form method="post" action="{{ route('admin.generate',[$article,$kind]) }}">
+            @csrf
+            <input type="hidden" name="replace_legacy" value="1">
+            <button type="submit" class="button secondary">Regenerate with original formatting</button>
+        </form>
+    @endif
+@endif
 @if(in_array($kind,['categorise','seo','thumbnail'],true))
 <form method="post" action="{{ route('admin.applySuggestion',[$article,$out]) }}" @if($kind==='thumbnail') onsubmit="return confirm('Replace the saved featured image? This applies immediately, including to live articles.')" @endif>@csrf<button class="button secondary">{{ match($kind){'categorise'=>'Apply suggested category','thumbnail'=>'Use as featured image',default=>'Apply SEO description'} }}</button></form>
 @endif

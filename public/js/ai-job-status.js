@@ -8,6 +8,24 @@
  const say=text=>{status.textContent=text};
  const fields=['category_id','seo_description','image_credit'];
  const initial=Object.fromEntries(fields.map(k=>[k,field(k)?.value??'']));
+ const articleFields=['title','body','body_format','seo_description','structured_media','source_language'];
+ form.dispatchEvent(new Event('draft:sync'));
+ const saved=Object.fromEntries(articleFields.map(k=>[k,field(k)?.value??'']));
+ document.querySelector('.ai-panel').addEventListener('click',e=>{
+  const b=e.target.closest('[data-approve-editor]');if(!b)return;
+  if(busy||stopped||form.dataset.editorBusy||form.dataset.editorReady!=='tiptap'){say('Finish current editor actions and ensure the structured editor is loaded.');return}
+  if(!document.getElementById('draft-recovery').hidden){say('Restore or discard the pending recovery draft before approving.');return}
+  form.dispatchEvent(new Event('draft:sync'));
+  if(articleFields.some(k=>(field(k)?.value??'')!==saved[k])){say('Save your current headline, body, images or SEO changes before applying the suggestion generated for the saved article.');return}
+  const p=b.closest('.ai-tool-result'),s=p.querySelector('[data-editor-suggestion]');
+  if(!s)return;
+  const title=s.querySelector('[data-suggestion-title]').value,body=s.querySelector('[data-suggestion-body]').value,seo=s.querySelector('[data-suggestion-seo]').value;
+  if(!title.trim()||!body.trim()||title.length>250||seo.length>320){say('The suggestion exceeds field limits. Review it manually.');return}
+  if(!confirm('Approve the suggested headline, body and SEO description and copy them to the editor? Nothing is published until you save the article.'))return;
+  field('title').value=title;field('body').value=body;field('body_format').value=s.querySelector('[data-suggestion-format]').value;field('seo_description').value=seo;field('editor_approved_output').value=b.dataset.approveEditor;
+  form.dispatchEvent(new Event('draft:restore'));form.dispatchEvent(new Event('input',{bubbles:true}));
+  b.disabled=true;say('Approved and applied to the unsaved editor. Review the article and save it when ready.');field('title').focus();
+ });
  function badge(p,generated,approved){const title=p.closest('.ai-tool').querySelector('.tool-title');title.querySelector('.status')?.remove();if(generated){const el=document.createElement('span');el.className='status '+(approved?'published':'draft');el.textContent=approved?'Approved':'Generated';title.append(el)}}
  function render(p,html){p.innerHTML=html;const details=p.querySelector('details');if(details)details.open=true;}
  function notice(text){active().forEach(p=>p.querySelector('[data-ai-pending]').textContent=text);}

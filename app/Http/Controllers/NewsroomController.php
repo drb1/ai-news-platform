@@ -33,6 +33,13 @@ class NewsroomController {
   try{DB::transaction(function()use($data,$article,$r,&$uploaded){
    $current=Article::lockForUpdate()->findOrFail($article->id);$this->access()->editable($current);
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
+   $editorApproval=null;
+   if($r->filled('editor_approved_output')){
+    $this->access()->requirePublisher();
+    $r->validate(['editor_approved_output'=>'required|integer|min:1']);
+    $editorApproval=$current->outputs()->where('kind','editor')->where('source_hash',$current->sourceHash())->whereKey($r->integer('editor_approved_output'))->lockForUpdate()->first();
+    abort_unless($editorApproval,409,'Editorial suggestion changed; reload before approving.');
+   }
    $old=$current->status;$previous=$current->approved('translation');$oldHash=$current->sourceHash();$oldLanguage=$current->sourceLanguage();$snapshot=$previous?['language'=>$current->targetLanguage(),'payload'=>$previous->payload,'source_hash'=>$oldHash,'approved_at'=>$previous->approved_at->toIso8601String(),'inline_media'=>$current->inline_media??[],'image_path'=>$current->image_path,'image_credit'=>$current->image_credit]:$current->retained_translation;
    if($data['status']==='published'&&($old==='published'||$current->legacy_id!==null)&&$current->published_at)$data['published_at']=$current->published_at;
    if($current->legacy_id!==null&&$current->published_at&&in_array($data['status'],['draft','review','archived'],true))$data['published_at']=$current->published_at;
@@ -45,6 +52,7 @@ class NewsroomController {
    $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);
    if($resolved){$legacy['migration_reviewed_at']=now()->toIso8601String();$legacy['migration_reviewed_by']=$r->user()->id;$current->forceFill(['legacy_data'=>$legacy,'import_translation'=>true])->save();app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'migration_review_resolved');}
    if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
+   if($editorApproval){$editorApproval->update(['approved_at'=>now()]);app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'ai_editor_approved');}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){\App\Editorial\MediaObjects::delete($uploaded);throw $e;}
   DB::table('editor_recoveries')->where(['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>$article->id])->delete();
