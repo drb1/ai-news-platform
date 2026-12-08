@@ -30,9 +30,28 @@
                     @foreach($plans as $plan)
                         <option value="{{ $plan->id }}" @selected((string)old('plan_id')===(string)$plan->id)>{{ $plan->name }} — {{ $plan->website_limit }} website(s), {{ $plan->editor_limit }} editor(s)</option>
                     @endforeach
+                    <option value="custom" @selected(old('plan_id')==='custom')>Custom — agreed price and features</option>
                 </select>
-                @if($plans->isEmpty())<small><a href="{{ route('platform.plans') }}">Create a software plan first.</a></small>@endif
+                @if($plans->isEmpty())<small><a href="{{ route('platform.plans') }}">Create a standard software plan</a></small>@endif
             </label>
+            <div data-custom-plan class="workspace-tile">
+                <h3>Custom software package</h3>
+                <p class="muted">These terms belong only to this publisher, not the public catalogue.</p>
+                <div class="fields">
+                    <label>Package name<input name="custom_name" value="{{ old('custom_name','Custom') }}" maxlength="150" data-custom-required></label>
+                    <label>Maximum websites<input name="custom_website_limit" type="number" min="1" max="1000" value="{{ old('custom_website_limit',1) }}" data-custom-required></label>
+                    <label>Maximum editors<input name="custom_editor_limit" type="number" min="1" max="10000" value="{{ old('custom_editor_limit',10) }}" data-custom-required></label>
+                    <label data-custom-price-label>Agreed software price (selected currency and billing period)<input name="custom_software_price" type="number" min="0.01" max="9999999.99" step="0.01" value="{{ old('custom_software_price') }}" data-custom-price></label>
+                </div>
+                @php
+                    $featureLabels=['cms'=>'News CMS','ai.editor'=>'AI writing assistant','ai.summary'=>'Article summaries','ai.translation'=>'Bilingual translation','ai.audio'=>'Audio news','ai.categorise'=>'Automatic categories','ai.seo'=>'SEO assistant','ai.duplicate'=>'Duplicate detection','ai.factcheck'=>'Fact-checking assistant','ai.social'=>'Social media assistant','ai.embedding'=>'Semantic search & recommendations','ai.moderation'=>'Comment moderation'];
+                @endphp
+                <div class="fields">
+                    @foreach($customFeatures as $feature)
+                        <label class="check"><input type="checkbox" name="custom_features[]" value="{{ $feature }}" @checked(in_array($feature,(array)old('custom_features',$customFeatures),true))>{{ $featureLabels[$feature]??$feature }}</label>
+                    @endforeach
+                </div>
+            </div>
             <div class="workspace-grid">
                 <label class="workspace-tile"><input type="radio" name="offer_type" value="managed_hosting" @checked(old('offer_type','managed_hosting')==='managed_hosting') required><span><strong>Software + hosting</strong><small>We host and manage the website. Hosting is billed separately from the software.</small></span></label>
                 <label class="workspace-tile"><input type="radio" name="offer_type" value="software_only" @checked(old('offer_type')==='software_only') required><span><strong>Software only</strong><small>The publisher uses its own registered server. No hosting fee.</small></span></label>
@@ -63,8 +82,9 @@
                             @foreach($hostingPackages as $package)
                                 <option value="{{ $package->id }}" data-price="{{ $package->price_pence }}" @selected((string)old('hosting_package_id')===(string)$package->id)>{{ $package->name }} — £{{ number_format($package->price_pence/100,2) }}/month</option>
                             @endforeach
+                            <option value="custom" @selected(old('hosting_package_id')==='custom')>Custom hosting — agreed monthly price</option>
                         </select>
-                        @if($hostingPackages->isEmpty())<small><a href="{{ route('platform.hosting.commercial') }}">Create a hosting package first.</a></small>@endif
+                        @if($hostingPackages->isEmpty())<small><a href="{{ route('platform.hosting.commercial') }}">Create a standard hosting package</a></small>@endif
                     </label>
                     <label>Hosting billing
                         <select name="hosting_billing_interval" data-hosting-interval>
@@ -73,6 +93,10 @@
                         </select>
                     </label>
                     <label>Start hosting billing (optional)<input type="date" name="hosting_start_on" min="{{ now()->toDateString() }}" value="{{ old('hosting_start_on') }}"><small>Leave blank until you agree the start date with the publisher.</small></label>
+                </div>
+                <div data-custom-hosting class="fields">
+                    <label>Agreed monthly hosting price (£)<input name="custom_hosting_price" type="number" min="0" max="99999.99" step="0.01" value="{{ old('custom_hosting_price') }}" data-custom-hosting-price></label>
+                    <label>Storage warning (GiB, optional)<input name="custom_storage_warning" type="number" min="1" max="100000" value="{{ old('custom_storage_warning') }}"></label>
                 </div>
             </div>
             <div data-remote-fields>
@@ -94,7 +118,7 @@
                     <li>First licence and hosting period <strong data-price-total>—</strong></li>
                     <li>Ongoing charges <strong data-price-recurring>—</strong></li>
                 </ul>
-                <p class="muted">This is the catalogue price, not a payment request. Software licences are manually granted and renewed; only an agreed hosting start date schedules hosting statements.</p>
+                <p class="muted">These are the selected or agreed prices, not a payment request. Software licences are manually granted and renewed; only an agreed hosting start date schedules hosting statements.</p>
                 <p data-price-message role="status"></p>
             </div>
             @foreach($offerPrices as $price)
@@ -116,6 +140,6 @@
         <div class="workspace-actions"><button type="submit">Create publisher</button><small>Website starts inactive. Activate after DNS and HTTPS setup.</small></div>
     </form>
 </section>
-<script src="/js/publisher-setup.js?v=1" defer></script>
+<script src="/js/publisher-setup.js?v=2" defer></script>
 @endunless
 @endsection

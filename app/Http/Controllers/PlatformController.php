@@ -24,7 +24,7 @@ class PlatformController {
  }
  public function organisations(Request $r){
   $q=trim((string)$r->query('q',''));
-  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
+  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
  }
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
@@ -38,13 +38,13 @@ class PlatformController {
   if(config('remote.mode'))throw ValidationException::withMessages(['name'=>'This dedicated installation already has a centrally assigned publisher.']);
   // The guided form composes a software licence and optional managed hosting.
   // Legacy API clients retain the previous manual-grant workflow.
-  $offer=null;
+  $offer=null;$custom=null;$customHosting=null;
   if($r->exists('offer_type')){
    $offer=$r->validate([
     'name'=>'required|string|max:255','offer_type'=>'required|in:software_only,managed_hosting',
     'software_period'=>'required|in:monthly,annual,lifetime,complimentary',
     'software_currency'=>'required|in:GBP,NPR,USD,AUD,EUR',
-    'hosting_package_id'=>'nullable|required_if:offer_type,managed_hosting|prohibited_unless:offer_type,managed_hosting|integer|exists:hosting_packages,id',
+    'hosting_package_id'=>'nullable|required_if:offer_type,managed_hosting|prohibited_unless:offer_type,managed_hosting',
     'hosting_billing_interval'=>'nullable|required_if:offer_type,managed_hosting|prohibited_unless:offer_type,managed_hosting|in:monthly,annual',
     'hosting_start_on'=>'nullable|prohibited_unless:offer_type,managed_hosting|date_format:Y-m-d|after_or_equal:today',
     'remote_server_id'=>'nullable|required_if:offer_type,software_only|prohibited_unless:offer_type,software_only|integer|exists:remote_servers,id',
@@ -56,29 +56,43 @@ class PlatformController {
     $slug=substr(Str::slug($offer['name']),0,50);
     $r->merge(['slug'=>$slug!==''?rtrim($slug,'-'):'publisher-'.Str::lower(Str::random(10))]);
    }
+   if($r->input('plan_id')==='custom'){
+    $custom=$r->validate(['custom_name'=>'required|string|max:150','custom_website_limit'=>'required|integer|min:1|max:1000','custom_editor_limit'=>'required|integer|min:1|max:10000','custom_features'=>'required|array|min:1','custom_features.*'=>['distinct',Rule::in(self::FEATURES)],'custom_software_price'=>['nullable','required_unless:software_period,complimentary','prohibited_if:software_period,complimentary','regex:/^[0-9]{1,7}(?:\.[0-9]{1,2})?$/D']]);
+    if(!in_array('cms',$custom['custom_features'],true))throw ValidationException::withMessages(['custom_features'=>'News CMS is required.']);
+    if($offer['offer_type']==='software_only'&&(int)$custom['custom_website_limit']!==1)throw ValidationException::withMessages(['custom_website_limit'=>'A dedicated installation supports one website.']);
+    $custom['amount_minor']=$this->minorAmount((string)($custom['custom_software_price']??'0'));
+    if($offer['software_period']!=='complimentary'&&$custom['amount_minor']===0)throw ValidationException::withMessages(['custom_software_price'=>'Enter the agreed positive price or choose a complimentary licence.']);
+   }
+   if($offer['offer_type']==='managed_hosting'){
+    if($offer['hosting_package_id']==='custom'){
+     $customHosting=$r->validate(['custom_hosting_price'=>['required','regex:/^[0-9]{1,5}(?:\.[0-9]{1,2})?$/D'],'custom_storage_warning'=>'nullable|integer|min:1|max:100000']);
+     $customHosting['amount_minor']=$this->minorAmount((string)$customHosting['custom_hosting_price']);
+    }else $r->validate(['hosting_package_id'=>'required|integer|exists:hosting_packages,id']);
+   }
    $period=$offer['software_period'];
    $r->merge(['kind'=>in_array($period,['monthly','annual'],true)?'subscription':$period,
     'ends_at'=>$period==='monthly'?now()->addMonthNoOverflow()->toDateString():($period==='annual'?now()->addYearNoOverflow()->toDateString():null)]);
   }
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
-  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
+  $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>$custom?['required',Rule::in(['custom'])]:['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
   $brand=app(PublisherBranding::class);$site=null;$written=null;
-  try{$org=DB::transaction(function()use($d,$r,$brand,$offer,&$site,&$written){
+  try{$org=DB::transaction(function()use($d,$r,$brand,$offer,$custom,$customHosting,&$site,&$written){
    $remote=null;if(!empty($d['remote_server_id'])){
     $remote=\App\Models\RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);
     if(!$remote->enabled||$remote->website()->exists())throw ValidationException::withMessages(['remote_server_id'=>'Choose an enabled, unassigned server.']);
     if(!empty($d['owner_email'])&&($d['password_setup']??'email')==='manual')throw ValidationException::withMessages(['password_setup'=>'Remote owners use email setup; passwords are never sent to a remote installation.']);
    }
-   $plan=Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
+   // Custom plans are private, non-catalogue entitlements, assigned only here.
+   $plan=$custom?Plan::create(['code'=>'private-custom-'.Str::lower(Str::random(24)),'name'=>$custom['custom_name'],'features'=>$custom['custom_features'],'website_limit'=>$custom['custom_website_limit'],'editor_limit'=>$custom['custom_editor_limit'],'active'=>false]):Plan::where('active',true)->lockForUpdate()->findOrFail($d['plan_id']);
    $quote=null;$package=null;
    if($offer){
-    $price=$offer['software_period']==='complimentary'?null:PlanPrice::where('plan_id',$plan->id)->where('currency',$offer['software_currency'])->where('period',$offer['software_period'])->first();
-    if($offer['software_period']!=='complimentary'&&!$price)throw ValidationException::withMessages(['software_period'=>'No catalogue price exists for this plan, currency and period. Configure the price in Plans & pricing first.']);
+    $price=($custom||$offer['software_period']==='complimentary')?null:PlanPrice::where('plan_id',$plan->id)->where('currency',$offer['software_currency'])->where('period',$offer['software_period'])->first();
+    if(!$custom&&$offer['software_period']!=='complimentary'&&!$price)throw ValidationException::withMessages(['software_period'=>'No catalogue price exists for this plan, currency and period. Configure the price in Plans & pricing first.']);
     if($offer['offer_type']==='managed_hosting'){
-     $package=DB::table('hosting_packages')->where('id',$offer['hosting_package_id'])->where('active',true)->lockForUpdate()->first();
+     $package=$customHosting?(object)['id'=>null,'name'=>'Custom hosting','price_pence'=>$customHosting['amount_minor'],'storage_warning_gib'=>$customHosting['custom_storage_warning']??null]:DB::table('hosting_packages')->where('id',$offer['hosting_package_id'])->where('active',true)->lockForUpdate()->first();
      if(!$package)throw ValidationException::withMessages(['hosting_package_id'=>'Choose an available hosting package.']);
     }
-    $quote=['type'=>$offer['offer_type'],'plan_id'=>$plan->id,'plan_name'=>$plan->name,'currency'=>$offer['software_currency'],'software_period'=>$offer['software_period'],'software_amount_minor'=>(int)($price?->amount_minor??0),
+    $quote=['type'=>$offer['offer_type'],'plan_id'=>$plan->id,'plan_name'=>$plan->name,'currency'=>$offer['software_currency'],'software_period'=>$offer['software_period'],'software_amount_minor'=>$custom?$custom['amount_minor']:(int)($price?->amount_minor??0),'custom_plan'=>(bool)$custom,
      'hosting_package_id'=>$package?->id,'hosting_package_name'=>$package?->name,'hosting_monthly_pence'=>$package?(int)$package->price_pence:0,'hosting_interval'=>$package?$offer['hosting_billing_interval']:null,
      'hosting_first_period_pence'=>$package?(int)$package->price_pence*($offer['hosting_billing_interval']==='annual'?12:1):0,'hosting_start_on'=>$package?($offer['hosting_start_on']??null):null,'recorded_at'=>now()->toIso8601String()];
    }
@@ -102,6 +116,7 @@ class PlatformController {
     if($written)$desired['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
     if($desired)$remote->update(['desired_config'=>$desired,'operation_revision'=>1]);
    }elseif(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
+   if($custom)$this->audit('plan.custom_assigned',$plan,['organisation_id'=>$org->id,'features'=>$plan->features,'website_limit'=>$plan->website_limit,'editor_limit'=>$plan->editor_limit]);
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
    return $org;
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
@@ -198,6 +213,10 @@ class PlatformController {
   });
   return redirect()->route('platform.organisation',$organisation)->with('notice','Licence updated. Hosting and update dates are recorded only; separate enforcement is pending.');
  }
+ private function minorAmount(string $value):int{
+  [$whole,$fraction]=array_pad(explode('.',$value,2),2,'');
+  return (int)$whole*100+(int)str_pad($fraction,2,'0');
+ }
  public function plans(){
   return view('platform.plans',['plans'=>Plan::withCount(['licences','billingOrders'])->orderByDesc('active')->orderBy('name')->orderByDesc('id')->paginate(20),'prices'=>PlanPrice::with('plan')->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
  }
@@ -208,7 +227,7 @@ class PlatformController {
   return back()->with('notice','Plan created. Existing licence terms were not changed.');
  }
  public function editPlan(Request $r,Plan $plan){
-  abort_if(config('remote.mode'),403);
+  abort_if(config('remote.mode')||str_starts_with($plan->code,'private-custom-'),403);
   $d=$r->validate(['name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
   if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
   $revised=DB::transaction(function()use($plan,$d){
@@ -229,11 +248,13 @@ class PlatformController {
   return redirect()->route('platform.plans')->with('notice',$revised?'New plan version saved for future customers. Existing licences and orders keep their original plan.':'Plan updated.');
  }
  public function planStatus(Request $r,Plan $plan){
+  abort_if(str_starts_with($plan->code,'private-custom-'),403);
   $d=$r->validate(['active'=>'required|boolean']);
   DB::transaction(function()use($plan,$d){$p=Plan::lockForUpdate()->findOrFail($plan->id);$p->update(['active'=>(bool)$d['active']]);$this->audit('plan.status',$p,['active'=>$p->active]);});
   return back()->with('notice','Plan availability updated; existing licences retain their entitlements.');
  }
  public function price(Request $r,Plan $plan){
+  abort_if(str_starts_with($plan->code,'private-custom-'),403);
   if($r->exists('amount_major')){
    $r->validate(['amount_major'=>'required|string|regex:/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/D']);
    [$whole,$fraction]=array_pad(explode('.',$r->input('amount_major'),2),2,'');

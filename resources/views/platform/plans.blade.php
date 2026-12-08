@@ -16,15 +16,16 @@
     <h2>Available plans</h2>
     @forelse($plans as $plan)
         @php
+            $privateCustom=str_starts_with($plan->code,'private-custom-');
             $inUse=$plan->licences_count>0||$plan->billing_orders_count>0;
             $planPrices=$prices->where('plan_id',$plan->id);
         @endphp
         <article class="workspace-tile">
-            <h3>{{ $plan->name }} <span class="workspace-status {{ $plan->active?'ready':'off' }}">{{ $plan->active?'Available':'Retired' }}</span></h3>
+            <h3>{{ $plan->name }} <span class="workspace-status {{ $plan->active?'ready':'off' }}">{{ $privateCustom?'Private customer plan':($plan->active?'Available':'Retired') }}</span></h3>
             <p class="muted">{{ $plan->code }} · {{ $plan->licences_count }} assigned licence(s)</p>
             <p>{{ $plan->website_limit }} website(s) · {{ $plan->editor_limit }} editor(s)</p>
             <p>{{ collect($plan->features)->map(fn($feature)=>$featureNames[$feature]??$feature)->implode(', ') }}</p>
-            @unless(config('remote.mode'))
+            @unless(config('remote.mode')||$privateCustom)
                 <details @if($errors->any() && (string)old('editing_plan')===(string)$plan->id) open @endif>
                     <summary>Edit plan</summary>
                     @if($inUse)
@@ -53,6 +54,9 @@
                     </form>
                 </details>
             @endunless
+            @if($privateCustom)
+                <p class="muted">Agreed price is stored on the publisher record. This private plan cannot be published or edited as a catalogue plan.</p>
+            @else
             <details>
                 <summary>Prices ({{ $planPrices->count() }})</summary>
                 <p class="muted">Catalogue prices are for future purchases, not changes to existing payments.</p>
@@ -93,6 +97,7 @@
                 <input type="hidden" name="active" value="{{ $plan->active?0:1 }}">
                 <button class="secondary">{{ $plan->active?'Retire plan':'Reopen plan' }}</button>
             </form>
+            @endif
         </article>
     @empty
         <p>No plans yet. Create your first software package below.</p>

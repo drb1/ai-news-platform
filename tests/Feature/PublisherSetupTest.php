@@ -59,4 +59,28 @@ final class PublisherSetupTest extends TestCase{
   $this->assertDatabaseMissing('organisations',['slug'=>'invalid-publisher']);
   $this->assertDatabaseCount('hosting_contracts',0);
  }
+
+ public function test_custom_offer_is_private_and_uses_agreed_prices():void{
+  $this->operator();
+  $url='http://localhost/platform-admin/organisations';
+  $payload=['name'=>'Custom News','plan_id'=>'custom','custom_name'=>'Custom newsroom','custom_website_limit'=>2,'custom_editor_limit'=>30,'custom_features'=>['cms','ai.translation'],'custom_software_price'=>'750.25','offer_type'=>'managed_hosting','software_period'=>'lifetime','software_currency'=>'GBP','hosting_package_id'=>'custom','custom_hosting_price'=>'35.50','custom_storage_warning'=>40,'hosting_billing_interval'=>'annual'];
+  $this->post($url,$payload)->assertRedirect();
+  $org=Organisation::where('slug','custom-news')->sole();$site=$org->websites()->sole();$plan=$org->licence->plan;
+  $this->assertFalse($plan->active);$this->assertSame(30,(int)$plan->editor_limit);
+  $this->assertSame(['cms','ai.translation'],$plan->features);
+  $this->assertSame(75025,$site->publisher_profile['onboarding_offer']['software_amount_minor']);
+  $this->assertSame(42600,$site->publisher_profile['onboarding_offer']['hosting_first_period_pence']);
+  $this->assertDatabaseHas('hosting_contracts',['publisher_site_id'=>$site->id,'hosting_package_id'=>null,'monthly_price_pence'=>3550,'storage_warning_gib'=>40,'billing_interval'=>'annual','next_bill_on'=>null]);
+  $this->assertDatabaseMissing('plan_prices',['plan_id'=>$plan->id]);
+  $this->post('http://localhost/platform-admin/plans/'.$plan->id.'/status',['active'=>1])->assertForbidden();
+  $this->assertDatabaseCount('billing_orders',0);
+ }
+ public function test_custom_paid_plan_cannot_be_zero_or_omit_cms():void{
+  $this->operator();$package=$this->package();
+  $payload=['name'=>'Bad Custom','plan_id'=>'custom','custom_name'=>'Custom','custom_website_limit'=>1,'custom_editor_limit'=>10,'custom_features'=>['cms'],'custom_software_price'=>'0','offer_type'=>'managed_hosting','software_period'=>'lifetime','software_currency'=>'GBP','hosting_package_id'=>$package,'hosting_billing_interval'=>'monthly'];
+  $url='http://localhost/platform-admin/organisations';
+  $this->post($url,$payload)->assertSessionHasErrors('custom_software_price');
+  $this->post($url,array_replace($payload,['custom_software_price'=>'500','custom_features'=>['ai.summary']]))->assertSessionHasErrors('custom_features');
+  $this->assertDatabaseCount('plans',0);
+ }
 }
