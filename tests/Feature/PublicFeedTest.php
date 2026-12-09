@@ -64,4 +64,22 @@ final class PublicFeedTest extends TestCase{
   $this->get('http://'.$site->domain.'/?page=2')->assertOk()->assertViewHas('articles',fn($rows)=>$rows instanceof \Illuminate\Pagination\LengthAwarePaginator&&$rows->currentPage()===2);
  }
 
+
+ public function test_unavailable_feed_store_uses_ranked_live_candidates():void{
+  $this->seed();
+  config(['lnn.public_feed_cache_store'=>'missing_feed_store','lnn.public_feed_ttl'=>20,'lnn.deployment_role'=>'production']);
+  $site=Website::firstOrFail();
+  app(CurrentSite::class)->run($site,function(){
+   $category=\App\Models\Category::firstOrFail();
+   $user=\App\Models\User::create(['name'=>'Fallback author','email'=>'fallback-feed-author@example.test','password'=>'test-password-123']);
+   $ids=[];
+   for($i=1;$i<=2;$i++)$ids[]=Article::create(['category_id'=>$category->id,'user_id'=>$user->id,'slug'=>'fallback-feed-'.$i,'title'=>'Fallback story '.$i,'body'=>'Story','status'=>'published','published_at'=>now()->subMinutes($i)])->id;
+   $ranked=array_reverse($ids);
+   $feed=app(PublicFeed::class);
+   $query=Article::visible()->whereIn('articles.id',$ids)->latest('published_at');
+   $this->assertSame($ranked,$feed->rows($query,'fallback-test',2,false,fn()=>$ranked)->pluck('id')->all());
+   Article::whereKey($ranked[0])->toBase()->update(['status'=>'draft']);
+   $this->assertSame([$ranked[1]],$feed->rows($query,'fallback-test',2,false,fn()=>$ranked)->pluck('id')->all());
+  });
+ }
 }
