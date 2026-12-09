@@ -1,0 +1,11 @@
+# Multi-placement advertisements and banner sizing
+
+Each campaign retains its primary placement and can store additional placement keys in a nullable JSON column. Existing campaigns continue to appear in their original positions without data backfill. A publisher owner can select multiple saved draft/published or legacy placements, with at most 60 total. Disabled, retired and unpublished placements do not display until enabled. All active, in-date campaigns render independently in each selected enabled slot, newest first. The public request fetches matching campaigns with their media once and groups them in memory; the homepage fragment cache still renders ads live. One campaign retains one original creative, schedule, click/impression counters and contract value. Statistics are combined across placements, not per-position reports. Each rendered placement can register its own impression via the existing endpoint.
+
+Horizontal banner boxes span their available content column and reserve a responsive height of 40–100 CSS pixels (100px on wide desktop). Artwork uses object-fit:fill to avoid letterboxing or clipping. Different artwork aspect ratios may stretch; 1200 × 100 artwork is recommended. Square ads retain their existing styling.
+
+## Deployment
+Back up the database, rebuild the normal container and apply the additive migration before serving the updated application. Use the standard Dokploy migration procedure or php artisan migrate --force in the correct application container if migrations are not automatic. Both central and remote installations need the same schema before exporting/importing publisher snapshots; older snapshot schemas may require reconciliation. No new environment setting. Rollback of application code can retain the nullable additional_placements column, but older code will render only primary placements. Do not drop the column without backing up placement assignments.
+
+## Verification
+Run CI, including AdvertisementDashboardTest, PublicAdvertisementSelectionTest, HomepageFragmentCacheTest and publisher migration suites. Verify legacy single-slot campaigns, multi-slot assignments, duplicate/foreign placement rejection, campaign filtering, CSV export, cache hits, expiry and pause, desktop/mobile banner geometry and square ads. No live browser or database validation is claimed.
