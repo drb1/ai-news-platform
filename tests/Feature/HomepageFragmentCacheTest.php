@@ -135,17 +135,21 @@ final class HomepageFragmentCacheTest extends TestCase{
     return Advertisement::create(array_replace(['media_asset_id'=>$asset->id,'name'=>$name,'placement'=>$slot,'destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subHour(),'ends_at'=>null],$options));
    });
   };
-  $first=$create($site,'FirstActiveCampaign');$second=$create($site,'SecondActiveCampaign');
+  $otherId=str_repeat('b',24);$otherSlot=\App\Themes\HomepageBuilder::customSlot($otherId);
+  $first=$create($site,'FirstActiveCampaign',['additional_placements'=>[$otherSlot]]);$second=$create($site,'SecondActiveCampaign');
   $create($site,'PausedCampaign',['active'=>false]);$create($site,'FutureCampaign',['starts_at'=>now()->addHour()]);$create($site,'ExpiredCampaign',['ends_at'=>now()]);
   $create($other,'ForeignCampaign');
-  app(CurrentSite::class)->run($site,function()use($slot,$id){
-   $settings=array_replace(app(Design::class)->defaults(),['homepage_mode'=>'blocks','homepage_blocks'=>[['id'=>$id,'type'=>'ad','placement'=>$slot,'title'=>'','title_en'=>'Header 1']]]);
+  app(CurrentSite::class)->run($site,function()use($slot,$id,$otherId,$otherSlot){
+   $settings=array_replace(app(Design::class)->defaults(),['homepage_mode'=>'blocks','homepage_blocks'=>[['id'=>$id,'type'=>'ad','placement'=>$slot,'title'=>'','title_en'=>'Header 1'],['id'=>$otherId,'type'=>'ad','placement'=>$otherSlot,'title'=>'','title_en'=>'Header 2']]]);
    if($design=WebsiteDesign::first())$design->update(['published'=>$settings]);
    else WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1]);
   });
   $url='http://'.$site->domain.'/';
   $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSeeInOrder(['SecondActiveCampaign','FirstActiveCampaign'])->assertDontSee('PausedCampaign')->assertDontSee('FutureCampaign')->assertDontSee('ExpiredCampaign')->assertDontSee('ForeignCampaign');
-  $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('FirstActiveCampaign')->assertSee('SecondActiveCampaign');
+  $html=$this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('FirstActiveCampaign')->assertSee('SecondActiveCampaign')->getContent();
+  $this->assertSame(2,substr_count($html,'alt="FirstActiveCampaign"'));
+  $this->assertSame(1,substr_count($html,'alt="SecondActiveCampaign"'));
+  $this->assertStringContainsString('data-ad-slot="'.$otherSlot.'"',$html);
   app(CurrentSite::class)->run($site,fn()=>$second->update(['active'=>false]));
   $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('FirstActiveCampaign')->assertDontSee('SecondActiveCampaign');
  }

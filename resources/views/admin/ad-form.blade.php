@@ -3,17 +3,28 @@
     <div class="ad-form-grid">
         <label>Campaign name<input name="name" maxlength="200" value="{{ old('name',$ad?->name) }}" required></label>
         <label>Advertiser / sponsor<input name="advertiser" maxlength="200" value="{{ old('advertiser',$ad?->advertiser) }}"></label>
-        <label>Placement<select name="placement" required>
-            <option value="">Choose placement</option>
-            @if($ad && !array_key_exists($ad->placement,$placements))<option value="{{ $ad->placement }}" @selected(old('placement',$ad->placement)===$ad->placement)>Retired placement — {{ $ad->placement }}</option>@endif
-            @foreach($placements as $slot=>$label)<option value="{{ $slot }}" @selected(old('placement',$ad?->placement)===$slot)>{{ $label }} — {{ \App\Themes\Design::adSize($slot) }}{{ in_array($slot,$enabled,true)?'':' (not published)' }}</option>@endforeach
-        </select></label>
         <label>Destination (HTTPS)<input type="url" name="destination" value="{{ old('destination',$ad?->destination) }}" required></label>
     </div>
+    @php
+        $selectedPlacements=old('placements',$ad?->placementKeys()??[]);
+        $selectedPlacements=is_array($selectedPlacements)?$selectedPlacements:[];
+        $campaignChoices=$placements;
+        foreach($ad?->placementKeys()??[] as $slot)$campaignChoices[$slot]??='Retired placement — '.$slot;
+    @endphp
+    <fieldset class="ad-placement-picker">
+        <legend>Advertisement placements</legend>
+        <p class="muted">Select one or more positions. The same campaign appears in every selected, published placement.</p>
+        <div class="ad-placement-grid">
+            @foreach($campaignChoices as $slot=>$label)
+                <label class="checkbox ad-placement-option"><input type="checkbox" name="placements[]" value="{{ $slot }}" @checked(in_array($slot,$selectedPlacements,true))><span><strong>{{ $label }}</strong><small>{{ \App\Themes\Design::adSize($slot) }}{{ in_array($slot,$enabled,true)?'':' · Not published' }}</small></span></label>
+            @endforeach
+        </div>
+        @error('placements')<p class="error">{{ $message }}</p>@enderror
+    </fieldset>
 </section>
 <section class="card ad-form-panel" data-ad-media-picker data-url="{{ route('editorial.ads.media',[],false) }}">
     <h2>Advertisement creative</h2>
-    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. Standard public banners are displayed at a maximum height of 100px; square placements remain unchanged.</p>
+    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. Horizontal banners fill the content width, up to 100px high. For best results use 1200 × 100 px artwork; square placements remain unchanged.</p>
     <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No library image selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
     @if($selected)<details><summary>Preview current creative</summary><img class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.media.image',$selected) }}" alt="{{ $selected->name }}"></details>@endif
     <div class="ad-form-grid">

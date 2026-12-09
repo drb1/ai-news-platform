@@ -2,7 +2,7 @@
 @section('title','Advertisement management')
 @section('content')
 <div class="section-heading"><div><span class="eyebrow">COMMERCIAL</span><h1>Advertisement management</h1><p class="muted">Manage sponsors, schedules, creative assets, placements and campaign performance.</p></div><a class="button" href="{{ route('editorial.ads.new') }}">+ New campaign</a></div>
-<link rel="stylesheet" href="/css/advertisement-manager.css?v=2">
+<link rel="stylesheet" href="/css/advertisement-manager.css?v=3">
 <div class="ad-manager-stats">
     @foreach(['running'=>'Running','scheduled'=>'Scheduled','paused'=>'Paused','expired'=>'Expired'] as $key=>$label)
     <a class="card ad-stat" href="{{ route('editorial.ads',['status'=>$key]) }}"><span>{{ $label }}</span><strong>{{ number_format($stats[$key]) }}</strong></a>
@@ -27,9 +27,13 @@
             <div class="ad-manager-creative"><span>{{ $ad->media?->name ?? 'No creative' }}</span></div>
             <div>
                 <strong>{{ $ad->name }}</strong>
-                <p class="muted">{{ $ad->advertiser ?: 'No advertiser specified' }} · {{ $filterPlacements[$ad->placement]??$ad->placement }}</p>
+                <p class="muted">{{ $ad->advertiser ?: 'No advertiser specified' }} · {{ count($ad->placementKeys()) }} {{ count($ad->placementKeys())===1?'placement':'placements' }}</p>
                 <span class="ad-state ad-state-{{ $ad->campaignStatus() }}">{{ ucfirst($ad->campaignStatus()) }}</span>
-                @if(!in_array($ad->placement,$enabled,true))<span class="ad-state">Placement not published</span>@endif
+                <div class="ad-placement-tags">
+                    @foreach($ad->placementKeys() as $slot)
+                        <span class="ad-state">{{ $filterPlacements[$slot]??$slot }}{{ in_array($slot,$enabled,true)?'':' · Not published' }}</span>
+                    @endforeach
+                </div>
                 <p>{{ $ad->starts_at->format('d M Y H:i') }} UTC — {{ $ad->ends_at?->format('d M Y H:i') ?? 'No expiry' }}</p>
                 @if($ad->contract_currency && $ad->contract_minor!==null)<p class="muted">Contract: {{ $ad->contract_currency }} {{ number_format($ad->contract_minor/100,2) }} · {{ $ad->contract_reference ?: 'No reference' }}</p>@endif
             </div>

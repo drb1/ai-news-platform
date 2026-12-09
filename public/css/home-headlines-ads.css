@@ -62,3 +62,7 @@
 .public-site .demo-ad:not(.square-ad){max-height:100px}
 @media(max-width:600px){.public-site .site-header .masthead-date{display:none}.public-site .drawer-date{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:6px 12px;width:fit-content}}
 
+
+/* Horizontal creatives fill the complete content width. Reserve geometry before loading. */
+.public-site .ad-banner:not(.square-ad)>a{display:block;width:100%;height:clamp(40px,8.333vw,100px);overflow:hidden}
+.public-site .ad-banner:not(.square-ad)>a>img{display:block;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:fill;margin:0}
