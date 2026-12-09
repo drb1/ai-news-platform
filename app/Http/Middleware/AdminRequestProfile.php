@@ -23,7 +23,7 @@ final class AdminRequestProfile
    try{
     Log::info('Newsroom performance profile',[
      'route'=>$request->route()?->getName(),
-     'status'=>isset($response)?$response->getStatusCode():500,
+     'status'=>isset($response)?$response->getStatusCode():null,
      'duration_ms'=>round((hrtime(true)-$start)/1e6,2),
      'db_queries'=>count($queries),'db_ms'=>round(array_sum(array_column($queries,'time')),2),
      'memory_delta_bytes'=>memory_get_usage(true)-$memory,
