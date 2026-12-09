@@ -10,4 +10,19 @@ done
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
   runuser -u www-data -- php artisan migrate --force --no-interaction
 fi
+# Generate release-local caches only at runtime, after Dokploy injects the
+# deployment environment. Never bake credentials into a Docker image.
+case "${LARAVEL_PRODUCTION_CACHE:-false}" in
+  true)
+    echo "Preparing Laravel configuration, route and Blade caches."
+    (
+      umask 077
+      runuser -u www-data -- php artisan config:cache --no-interaction
+      runuser -u www-data -- php artisan route:cache --no-interaction
+      runuser -u www-data -- php artisan view:cache --no-interaction
+    )
+    ;;
+  false) ;;
+  *) echo "LARAVEL_PRODUCTION_CACHE must be true or false." >&2; exit 1 ;;
+esac
 exec /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf

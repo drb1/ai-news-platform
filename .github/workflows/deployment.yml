@@ -30,7 +30,7 @@ jobs:
             -e APP_URL=http://platform.example.test -e PLATFORM_PUBLIC_HOST=platform.example.test -e PLATFORM_ADMIN_HOST=admin.example.test -e PUBLISHER_BASE_DOMAIN=sites.example.test \
             -e DB_CONNECTION=pgsql -e DB_HOST=news-db -e DB_PORT=5432 -e DB_DATABASE=news_ci -e DB_USERNAME=news_ci -e DB_PASSWORD=ci-only-password \
             -e CACHE_STORE=file -e SESSION_DRIVER=database -e QUEUE_CONNECTION=database -e LOG_CHANNEL=stderr \
-            -e RECAPTCHA_ENABLED=false -e DEMO_AI_ENABLED=false -e RUN_MIGRATIONS=true news-platform:ci
+            -e RECAPTCHA_ENABLED=false -e DEMO_AI_ENABLED=false -e RUN_MIGRATIONS=true -e LARAVEL_PRODUCTION_CACHE=true news-platform:ci
           for i in $(seq 1 90); do
             if curl -fsS -H 'Host: publisher.example.test' http://127.0.0.1:18080/up >/dev/null; then exit 0; fi
             sleep 2
@@ -38,6 +38,8 @@ jobs:
           exit 1
       - name: Verify web, assets, worker and scheduler
         run: |
+          docker exec -u www-data news-app php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); if(!$app->configurationIsCached()||!$app->routesAreCached()||config("app.debug")||config("database.connections.pgsql.host")!=="news-db"){fwrite(STDERR,"Cached boot verification failed\n");exit(1);} echo "Configuration and routes cached with runtime settings\n";'
+          docker exec news-app sh -c 'test "$(stat -c %a bootstrap/cache/config.php)" = 600'
           docker exec -u www-data news-app php artisan platform:initialize
           curl -fsS -H 'Host: platform.example.test' http://127.0.0.1:18080/ | grep -q 'Build your news brand. Own your digital future.'
           curl -fsS -H 'Host: admin.example.test' http://127.0.0.1:18080/platform-admin/login >/dev/null

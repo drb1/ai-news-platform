@@ -20,7 +20,10 @@ for tenant, other in (("alpha", "beta"), ("beta", "alpha")):
     name = tenant.capitalize()
     foreign = other.capitalize()
     host = tenant + ".sites.example.test"
+    provider = "Google" if tenant == "alpha" else "Facebook"
+    other_provider = "Facebook" if tenant == "alpha" else "Google"
     cases.extend([
+        (host, "/reader/login", 200, "Continue with " + provider, "Continue with " + other_provider),
         (host, "/", 200, None, foreign + " exclusive"),
         (host, "/en/news/shared-english", 200, name + " exclusive English marker", foreign + " exclusive"),
         (host, "/news/shared-nepali", 200, name + " exclusive Nepali marker", foreign + " exclusive"),

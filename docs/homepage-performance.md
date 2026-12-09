@@ -36,3 +36,7 @@ The homepage now selects bounded candidates from explicit Shorts, the legacy med
 The additive migration creates articles_legacy_shorts_feed_idx for the previously unindexed legacy media marker. Explicit Shorts and category arms can use existing feed indexes. Verify the migration on staging; production installations with RUN_MIGRATIONS=false need an explicit approved migration step. Normal index creation can lock writes, so use a quiet maintenance window; do not deploy blindly with outstanding CI failures. No old indexes are removed and no article flags are rewritten.
 
 Repeat news:public-read-audit --domain=... --edition=ne --analyze after migration. The shorts_candidates entry now measures the exact new bounded union query, not the old OR scan. Then repeat the same external 20-connection, 200-request benchmark and compare TTFB, throughput and CPU. The target is below 5 ms for candidate selection, not a guarantee. The audit excludes candidate hydration, cache access, request rendering and network time.
+
+## Runtime bootstrap caches
+
+LARAVEL_PRODUCTION_CACHE=true opts into startup-time configuration, routes and Blade caching. See docs/dokploy-deployment.md for safe rollout and rollback. This targets PHP bootstrap overhead, not the remaining 49 warm database queries. The baseline measured five profiled requests (first 246 ms/60 queries; next four mean 175.5 ms/49 queries). Compare external TTFB and throughput after a verified cached-startup deployment. Do not claim a speedup before testing.

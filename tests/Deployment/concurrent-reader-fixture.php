@@ -14,7 +14,8 @@ if($mode==='seed'){
  $plan=Plan::where('code','standard')->firstOrFail();
  foreach(['alpha','beta'] as $key){
   $org=Organisation::create(['name'=>ucfirst($key).' concurrency news','slug'=>'concurrency-'.$key]);
-  $site=Website::create(['organisation_id'=>$org->id,'name'=>$org->name,'domain'=>$key.'.sites.example.test','active'=>true]);
+  $provider=$key==='alpha'?'google':'facebook';
+  $site=Website::create(['organisation_id'=>$org->id,'name'=>$org->name,'domain'=>$key.'.sites.example.test','active'=>true,'integration_secrets'=>[$provider.'_client_id'=>$key.'-ci-client',$provider.'_client_secret'=>'disposable-ci-only']]);
   Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>'lifetime','status'=>'active','starts_at'=>now(),'ai_mode'=>'disabled']);
   $owner=User::create(['name'=>ucfirst($key).' CI author','email'=>$key.'-concurrency@example.test','password'=>\Illuminate\Support\Str::random(40)]);
   $site->members()->attach($owner->id,['role'=>'owner']);
