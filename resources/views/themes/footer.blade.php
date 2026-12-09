@@ -4,7 +4,7 @@
             <div class="footer-identity">
                 <a href="{{ \App\Themes\Edition::route('home') }}" class="footer-brand">
                     @if($logoUrl)
-                        <img src="{{ $logoUrl }}" alt="{{ $d['name'] }}" width="104" height="104">
+                        <img src="{{ $logoUrl }}" alt="" width="104" height="104">
                     @endif
                     <strong>{{ $d['name'] }}</strong>
                 </a>
