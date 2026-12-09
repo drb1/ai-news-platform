@@ -8,8 +8,8 @@ final class HomepageBuilder
  public const TYPES=['breaking'=>'Breaking news','headlines'=>'Featured headlines','hero'=>'Featured video','shorts'=>'Short videos','latest'=>'Latest news','popular'=>'Most read','category'=>'Category section','ad'=>'Advertisement placement'];
  public const SINGLETONS=['breaking','headlines','hero','shorts','latest','popular'];
  public static function enabled(array $design):bool{return ($design['homepage_mode']??'legacy')==='blocks';}
- public static function customSlot(string $id):string{return 'home_block_'.$id;}
- public static function validSlot(string $slot):bool{return preg_match('/^home_block_[a-f0-9]{24}$/D',$slot)===1;}
+ public static function customSlot(string $id):string{return 'hb_'.$id;}
+ public static function validSlot(string $slot):bool{return preg_match('/^hb_[a-f0-9]{24}$/D',$slot)===1;}
  public static function blocks(array $design):array{return is_array($design['homepage_blocks']??null)?array_slice($design['homepage_blocks'],0,self::MAX_BLOCKS):[];}
  public static function placements(array $design):array{
   if(!self::enabled($design))return [];
