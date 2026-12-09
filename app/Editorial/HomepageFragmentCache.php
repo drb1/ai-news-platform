@@ -62,12 +62,13 @@ final class HomepageFragmentCache{
     return $this->bypass(fn()=>$view);
    }
    $entry=['html'=>$html,'slots'=>$capture->slots,'expires'=>$started+$ttl];
+   $stored=false;
    try{
     if($this->sameRevision($store,$revision,$site->id)&&now()->timestamp<$entry['expires']){
-     $store->put($key,$entry,max(1,$entry['expires']-now()->timestamp));
-     return $this->page($entry,'MISS');
+     if($store->put($key,$entry,max(1,$entry['expires']-now()->timestamp)))$stored=true;
     }
    }catch(\Throwable){/* A cache write failure must not break a public page. */}
+   if($stored)return $this->page($entry,'MISS');
    return $this->bypass(fn()=>$view);
   }finally{
    try{$lock->release();}catch(\Throwable){}
@@ -78,14 +79,14 @@ final class HomepageFragmentCache{
   return config('lnn.homepage_microcache',false)
    &&config('lnn.public_feed_cache_store')==='redis'
    &&$r->isMethod('GET')&&$r->routeIs('home','home.en')
-   &&$r->getQueryString()===null&&$r->hasSession()
+   &&$r->getQueryString()===null&&$r->getBaseUrl()===''&&$r->hasSession()
    &&!$r->headers->has('Authorization')&&!$r->headers->has('Range')
    &&!$r->headers->has('If-None-Match')&&!$r->headers->has('If-Modified-Since')
    &&!$r->headers->has('X-Requested-With')&&!$r->expectsJson()
    &&!$r->headers->hasCacheControlDirective('no-cache')
    &&!$r->headers->hasCacheControlDirective('no-store')
    &&!DemoNews::allowed()&&!app(Design::class)->preview()
-   &&!auth()->check()&&!auth('reader')->check()
+   &&!auth('web')->check()&&!auth('reader')->check()
    &&!app(ReaderRecommendations::class)->enabled();
  }
 
