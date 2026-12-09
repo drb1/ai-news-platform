@@ -69,4 +69,29 @@ class EditorialTest extends TestCase {
   $this->assertStringNotContainsString('href="javascript:',$html);
   $this->assertStringNotContainsString('<img',$html);
  }
+ public function test_animated_gif_banner_upload_and_serving_preserve_original_bytes():void{
+  [$site,$owner,$writer,$cat]=$this->setupPublisher();
+  $bytes=base64_decode('R0lGODlhDAAMAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQAFAAAACwAAAAADAAMAAAIFgABCBxIsKDBgwgTKlzIsKHDhxARBgQAIfkEARQAAQAsAAAAAAwADACBAAD/AAAAAAAAAAAACBYAAQgcSLCgwYMIEypcyLChw4cQEQYEADs=',true);
+  foreach(['local','s3'] as $mode){
+   Storage::fake('local');Storage::fake('news_objects');
+   config(['filesystems.news_media'=>$mode,'filesystems.disks.news_objects.bucket'=>$mode==='s3'?'test-private':null]);
+   $upload=\Illuminate\Http\UploadedFile::fake()->createWithContent('animated-banner.gif',$bytes);
+   $this->actingAs($owner)->post($this->url($site,'/newsroom/media'),['image'=>$upload,'name'=>'Animated '.$mode])->assertRedirect()->assertSessionHasNoErrors();
+   $asset=app(CurrentSite::class)->run($site,fn()=>MediaAsset::where('name','Animated '.$mode)->sole());
+   $this->assertStringEndsWith('.gif',$asset->path);
+   $disk=Storage::disk($mode==='s3'?'news_objects':'local');
+   $this->assertSame($bytes,$disk->get($asset->path));
+   $preview=$this->get($this->url($site,'/newsroom/media/'.$asset->id.'/image'))->assertOk()->assertHeader('Content-Type','image/gif');
+   if($mode==='s3')$this->assertSame($bytes,$preview->streamedContent());
+   else $this->assertSame($bytes,file_get_contents($preview->baseResponse->getFile()->getPathname()));
+   $this->post($this->url($site,'/newsroom/advertisements'),['name'=>'GIF campaign '.$mode,'media_asset_id'=>$asset->id,'placement'=>'home_top','destination'=>'https://example.com','starts_at'=>now()->subMinute()->toDateTimeString(),'active'=>1])->assertRedirect()->assertSessionHasNoErrors();
+   $ad=app(CurrentSite::class)->run($site,fn()=>Advertisement::where('name','GIF campaign '.$mode)->sole());
+   $public=$this->get($this->url($site,'/advertisements/'.$ad->id.'/image'))->assertOk()->assertHeader('Content-Type','image/gif')->assertHeader('X-Content-Type-Options','nosniff');
+   if($mode==='s3')$this->assertSame($bytes,$public->streamedContent());
+   else $this->assertSame($bytes,file_get_contents($public->baseResponse->getFile()->getPathname()));
+   app(CurrentSite::class)->run($site,fn()=>$ad->update(['active'=>false]));
+   $this->get($this->url($site,'/advertisements/'.$ad->id.'/image'))->assertNotFound();
+  }
+ }
+
 }

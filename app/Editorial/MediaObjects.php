@@ -37,7 +37,12 @@ final class MediaObjects{
   app(\App\Hosting\MediaQuota::class)->write(app(CurrentSite::class)->id(),$bytes,function()use($disk,$path,$bytes){if(!$disk->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');});
  }
  public static function upload(UploadedFile $file,string $folder):string{
-  $ext=match($file->getMimeType()){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp',default=>throw new \RuntimeException('Unsupported image.')};
+  $ext=match($file->getMimeType()){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif',default=>throw new \RuntimeException('Unsupported image.')};
+  if($ext==='gif'){
+   // Keep animation bytes intact; reject oversized canvases before storing.
+   $info=@getimagesize($file->getRealPath());
+   if(!$info||$info[2]!==IMAGETYPE_GIF||$info[0]<1||$info[1]<1||$info[0]>4096||$info[1]>4096)throw \Illuminate\Validation\ValidationException::withMessages(['image'=>'GIF dimensions must not exceed 4096 × 4096 pixels.']);
+  }
   $path=self::newPath($folder,Str::uuid().'.'.$ext);$stream=fopen($file->getRealPath(),'rb');
   if(!$stream)throw new \RuntimeException('Cannot read uploaded image.');
   try{self::put($path,$stream);}finally{fclose($stream);}
@@ -60,10 +65,11 @@ final class MediaObjects{
  public static function response(string $path,array $headers=[],bool $download=false){
   abort_unless(self::exists($path),404);
   $disk=self::disk($path);
+  if(strtolower(pathinfo($path,PATHINFO_EXTENSION))==='gif')$headers['Content-Type']=$headers['Content-Type']??'image/gif';
   if($download)return $disk->download($path,null,$headers);
   if(!self::remote($path))return response()->file($disk->path($path),$headers);
   // Do not use public bucket URLs or signed original URLs in article pages.
-  $headers['Content-Type']=$headers['Content-Type']??match(strtolower(pathinfo($path,PATHINFO_EXTENSION))){'jpg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp',default=>'application/octet-stream'};
+  $headers['Content-Type']=$headers['Content-Type']??match(strtolower(pathinfo($path,PATHINFO_EXTENSION))){'jpg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp','gif'=>'image/gif',default=>'application/octet-stream'};
   return $disk->response($path,null,$headers);
  }
 }
