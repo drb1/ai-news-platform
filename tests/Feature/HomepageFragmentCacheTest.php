@@ -77,6 +77,21 @@ final class HomepageFragmentCacheTest extends TestCase{
   $this->actingAs($reader,'reader')->get($url.'/')->assertOk()->assertHeaderMissing('X-Homepage-Cache');
  }
 
+ public function test_opt_in_diagnostics_report_fixed_skip_reason_without_request_data():void{
+  $this->seed();$this->enable();
+  $site=Website::firstOrFail();
+  $this->story($site,'DiagnosticPublicStory');
+  $url='http://'.$site->domain.'/?page=1&private_probe=never-log-this';
+  $log=\Illuminate\Support\Facades\Log::spy();
+  $this->get($url)->assertOk()->assertHeaderMissing('X-Homepage-Cache');
+  $log->shouldNotHaveReceived('info')->with('Homepage microcache diagnostic',\Mockery::any());
+  config(['lnn.homepage_microcache_diagnostics'=>true]);
+  $this->get($url)->assertOk()->assertHeaderMissing('X-Homepage-Cache');
+  $log->shouldHaveReceived('info')->with('Homepage microcache diagnostic',[
+   'website_id'=>$site->id,'route'=>'home','sapi'=>PHP_SAPI,'state'=>'SKIP','reason'=>'query_string',
+  ])->once();
+ }
+
  public function test_unavailable_store_fails_open():void{
   $this->seed();$this->enable();
   $site=Website::firstOrFail();$this->story($site,'LiveFallbackStory');
