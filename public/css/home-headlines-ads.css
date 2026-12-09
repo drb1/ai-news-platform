@@ -56,3 +56,7 @@
 .public-site .breaking-bar.ticker-running.ticker-temporarily-paused .ticker-story:not([hidden]){animation-play-state:paused!important}
 @keyframes lnn-ticker-scroll{from{transform:translate3d(var(--ticker-start,0px),0,0)}to{transform:translate3d(var(--ticker-end,-100%),0,0)}}
 @media(prefers-reduced-motion:reduce){.public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){animation:none!important;transform:none!important}}
+
+/* Keep horizontal advertising compact; square placements retain their own dimensions. */
+.public-site .ad-banner:not(.square-ad)>a>img{width:100%;height:auto;max-height:100px;object-fit:contain;aspect-ratio:var(--ad-ratio,auto)}
+.public-site .demo-ad:not(.square-ad){max-height:100px}
