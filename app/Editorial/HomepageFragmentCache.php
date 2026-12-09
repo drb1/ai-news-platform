@@ -15,7 +15,11 @@ final class HomepageFragmentCache{
  public function handle(callable $live):mixed{
   $r=request();
   $ttl=max(0,min(10,(int)config('lnn.homepage_microcache_ttl',5)));
-  if(!$ttl||!$this->eligible($r))return $live();
+  $reason=!$ttl?'ttl_disabled':$this->ineligibleReason($r);
+  if($reason!==null){
+   $this->diagnostic('SKIP',$reason);
+   return $live();
+  }
   $design=app(Design::class)->current();
   $site=app(CurrentSite::class)->get();
   try{
@@ -35,20 +39,26 @@ final class HomepageFragmentCache{
      $entry=$this->read($store,$key,$revision,$site->id);
      if($entry!==null)return $this->page($entry,'HIT');
     }
-    return $this->bypass($live);
+    return $this->bypass($live,'lock_wait_elapsed');
    }
   }catch(\Throwable){
-   return $this->bypass($live);
+   return $this->bypass($live,'cache_read_or_lock_failed');
   }
   try{
    try{$entry=$this->read($store,$key,$revision,$site->id);}
-   catch(\Throwable){return $this->bypass($live);}
+   catch(\Throwable){return $this->bypass($live,'cache_read_failed');}
    if($entry!==null)return $this->page($entry,'HIT');
    $started=now()->timestamp;
    $view=$live();
-   if(!$view instanceof View||$view->name()!=='home')return $view;
+   if(!$view instanceof View||$view->name()!=='home'){
+    $this->diagnostic('SKIP','unexpected_view');
+    return $view;
+   }
    $data=$view->getData();
-   if(!isset($data['articles'])||$data['articles']->currentPage()!==1)return $view;
+   if(!isset($data['articles'])||$data['articles']->currentPage()!==1){
+    $this->diagnostic('SKIP','not_first_page');
+    return $view;
+   }
    $capture=(object)['slots'=>[],'prefix'=>bin2hex(random_bytes(16))];
    $r->attributes->set(self::CAPTURE,$capture);
    try{
@@ -59,7 +69,7 @@ final class HomepageFragmentCache{
    if(strlen($html)>self::MAX_BYTES||count($capture->slots)>self::MAX_SLOTS
      ||preg_match('/<\s*form\b|csrf-token|name\s*=\s*["\x27]_token["\x27]/i',$html)
      ||(is_string($token)&&$token!==''&&str_contains($html,$token))){
-    return $this->bypass(fn()=>$view);
+    return $this->bypass(fn()=>$view,'fragment_safety_guard');
    }
    $entry=['html'=>$html,'slots'=>$capture->slots,'expires'=>$started+$ttl];
    $stored=false;
@@ -69,25 +79,41 @@ final class HomepageFragmentCache{
     }
    }catch(\Throwable){/* A cache write failure must not break a public page. */}
    if($stored)return $this->page($entry,'MISS');
-   return $this->bypass(fn()=>$view);
+   return $this->bypass(fn()=>$view,'revision_expiry_or_write_failed');
   }finally{
    try{$lock->release();}catch(\Throwable){}
   }
  }
 
- private function eligible(Request $r):bool{
-  return config('lnn.homepage_microcache',false)
-   &&config('lnn.public_feed_cache_store')==='redis'
-   &&$r->isMethod('GET')&&$r->routeIs('home','home.en')
-   &&$r->getQueryString()===null&&$r->getBaseUrl()===''&&$r->hasSession()
-   &&!$r->headers->has('Authorization')&&!$r->headers->has('Range')
-   &&!$r->headers->has('If-None-Match')&&!$r->headers->has('If-Modified-Since')
-   &&!$r->headers->has('X-Requested-With')&&!$r->expectsJson()
-   &&!$r->headers->hasCacheControlDirective('no-cache')
-   &&!$r->headers->hasCacheControlDirective('no-store')
-   &&!DemoNews::allowed()&&!app(Design::class)->preview()
-   &&!auth('web')->check()&&!auth('reader')->check()
-   &&!app(ReaderRecommendations::class)->enabled();
+ private function ineligibleReason(Request $r):?string{
+  // Preserve the original short-circuit order and every security exclusion.
+  if(!config('lnn.homepage_microcache',false))return 'disabled';
+  if(config('lnn.public_feed_cache_store')!=='redis')return 'non_redis_store';
+  if(!$r->isMethod('GET')||!$r->routeIs('home','home.en'))return 'method_or_route';
+  if($r->getQueryString()!==null)return 'query_string';
+  if($r->getBaseUrl()!=='')return 'nonempty_base_url';
+  if(!$r->hasSession())return 'missing_session';
+  if($r->headers->has('Authorization')||$r->headers->has('Range'))return 'authorization_or_range';
+  if($r->headers->has('If-None-Match')||$r->headers->has('If-Modified-Since'))return 'conditional_request';
+  if($r->headers->has('X-Requested-With')||$r->expectsJson())return 'non_html_request';
+  if($r->headers->hasCacheControlDirective('no-cache'))return 'request_no_cache';
+  if($r->headers->hasCacheControlDirective('no-store'))return 'request_no_store';
+  if(DemoNews::allowed())return 'demo';
+  if(app(Design::class)->preview())return 'preview';
+  if(auth('web')->check()||auth('reader')->check())return 'authenticated';
+  if(app(ReaderRecommendations::class)->enabled())return 'personalisation';
+  return null;
+ }
+
+ private function diagnostic(string $state,string $reason):void{
+  if(!config('lnn.homepage_microcache_diagnostics',false))return;
+  // Fixed reason codes only. Never record headers, cookie/session values,
+  // URLs, credentials, IP addresses, reader IDs, cache keys or HTML.
+  \Illuminate\Support\Facades\Log::info('Homepage microcache diagnostic',[
+   'website_id'=>app(CurrentSite::class)->id(),
+   'route'=>request()->route()?->getName(),
+   'sapi'=>PHP_SAPI,'state'=>$state,'reason'=>$reason,
+  ]);
  }
 
  private function sameRevision($store,string $revision,int $site):bool{
@@ -118,6 +144,7 @@ final class HomepageFragmentCache{
  }
 
  private function page(array $entry,string $state){
+  $this->diagnostic($state,'fragment_served');
   $replacements=[];
   foreach($entry['slots'] as $marker=>$placement){
    $replacements[$marker]=view('advertisement',['placement'=>$placement])->render();
@@ -129,7 +156,8 @@ final class HomepageFragmentCache{
    ->header('Cache-Control','private, no-store')->header('X-Homepage-Cache',$state);
  }
 
- private function bypass(callable $live):mixed{
+ private function bypass(callable $live,string $reason):mixed{
+  $this->diagnostic('BYPASS',$reason);
   $result=$live();
   return $result instanceof View
    ?response($result->render())->header('Cache-Control','private, no-store')->header('X-Homepage-Cache','BYPASS')
