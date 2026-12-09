@@ -1,7 +1,7 @@
 (()=>{
  for(const image of document.querySelectorAll('.story-image img,.article-page figure img,.editorial-footer img')){
-  const parent=image.parentElement;if(!parent)continue;parent.classList.add('media-loading');const done=()=>{parent.classList.remove('media-loading');parent.classList.add('media-loaded')};const fail=()=>{parent.classList.remove('media-loading');parent.classList.add('media-failed')};
-  if(image.complete){image.naturalWidth?done():fail()}else{image.addEventListener('load',done,{once:true});image.addEventListener('error',fail,{once:true})}
+  const parent=image.parentElement;if(!parent)continue;parent.classList.add('media-loading');const done=()=>{parent.classList.remove('media-loading','media-failed');parent.classList.add('media-loaded')};const fail=()=>{parent.classList.remove('media-loading');parent.classList.add('media-failed')};
+  if(image.complete){image.naturalWidth?done():fail()}else{image.addEventListener('load',done);image.addEventListener('error',fail)}
  }
  const dialog=document.getElementById('news-gallery'),images=[...document.querySelectorAll('[data-gallery-image]')];if(!dialog||!images.length||!dialog.showModal)return;
  const full=document.getElementById('gallery-full'),caption=document.getElementById('gallery-caption'),counter=document.getElementById('gallery-counter'),download=document.getElementById('gallery-download');let index=0,opener=null;

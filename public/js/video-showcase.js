@@ -32,7 +32,12 @@
             main.setAttribute('href', next.href);
             widget.querySelector('[data-showcase-external]').href = 'https://www.youtube.com/watch?v=' + next.id;
             button.dataset.videoId = previous.id;
-            button.querySelector('img').src = 'https://i.ytimg.com/vi/' + previous.id + '/hqdefault.jpg';
+            const thumb = button.querySelector('img');
+            if (thumb) {
+                thumb.classList.remove('is-logo-fallback');
+                thumb.dataset.thumbnailFallbacks = JSON.stringify([thumb.dataset.thumbnailLogo, '/images/news-placeholder.svg'].filter(Boolean));
+                thumb.src = 'https://i.ytimg.com/vi/' + previous.id + '/hqdefault.jpg';
+            }
             button.setAttribute('aria-label', widget.dataset.playLabel + ': ' + previous.title);
             card.textContent = previous.title;
             card.setAttribute('href', previous.href);

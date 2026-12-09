@@ -73,11 +73,7 @@
                             <div class="row-date story-meta"><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time><span>{{ $item->byline() }}</span></div>
                             <div class="row-copy"><h2><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2><a class="row-more" href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::say('विस्तृतमा','Read more') }} <span>→</span></a></div>
                             <a class="row-picture story-image" href="{{ \App\Themes\Edition::route('article',$item) }}" aria-label="{{ \App\Themes\Edition::title($item) }}">
-                                @if($item->image_path)
-                                    <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy" decoding="async">
-                                @else
-                                    <span class="image-placeholder">{{ $d['name'] }}</span>
-                                @endif
+                                @include('themes.story-thumbnail',['item'=>$item])
                             </a>
                         </article>
                     @endforeach

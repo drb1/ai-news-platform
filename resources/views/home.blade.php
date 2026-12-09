@@ -68,9 +68,7 @@
                         <div class="latest-scroll">
                             @foreach($latestStories as $item)
                                 <a href="{{ \App\Themes\Edition::route('article',$item) }}" class="latest-tile">
-                                    @if($item->image_path)
-                                        <img src="{{ route('article.image',$item->slug) }}" alt="" loading="lazy">
-                                    @endif
+                                    @include('themes.story-thumbnail',['item'=>$item])
                                     <span class="latest-copy"><strong>{{ \App\Themes\Edition::title($item) }}</strong><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at,false,true) }}</time><small>{{ $item->byline() }}</small></span>
                                 </a>
                             @endforeach

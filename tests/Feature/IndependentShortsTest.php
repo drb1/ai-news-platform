@@ -20,7 +20,7 @@ final class IndependentShortsTest extends TestCase{
   $this->get($base.'/newsroom/shorts')->assertOk()->assertSee($short->title);
   $this->get($base.'/newsroom')->assertOk()->assertDontSee($short->title);
   $this->get($base.'/newsroom/shorts/'.$short->id.'/edit')->assertOk()->assertSee('Edit short');
-  foreach(['/','/en','/shorts','/en/shorts'] as $path)$this->get($base.$path)->assertOk()->assertSee($short->title)->assertSee('data-short-id="abcdefghijk"',false);
+  foreach(['/','/en','/shorts','/en/shorts'] as $path)$this->get($base.$path)->assertOk()->assertSee($short->title)->assertSee('data-short-id="abcdefghijk"',false)->assertSee('https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',false);
   $this->get($base.'/')->assertSee('class="hero-video-frame"',false)->assertSee('/embed/abcdefghijk',false);
   $this->get($base.'/en/search?q=Independent')->assertOk()->assertDontSee($short->title);
   $this->get($base.'/en/category/'.$category->slug)->assertOk()->assertDontSee($short->title);

@@ -1,0 +1,8 @@
+.public-site img.news-thumbnail.is-logo-fallback{object-fit:contain!important;padding:clamp(8px,3%,24px);background:var(--soft,#e5e7eb)}
+.public-site .story-image:has(img.is-logo-fallback),.public-site .briefing-image:has(img.is-logo-fallback),.public-site .wire-thumb:has(img.is-logo-fallback){background:var(--soft,#e5e7eb)}
+.public-site .short-trigger img.is-logo-fallback{object-fit:contain!important;background:#222;padding:16px}
+.public-site .latest-tile img.is-logo-fallback{object-fit:contain!important;opacity:.16}
+.public-site .story-image.media-failed img.news-thumbnail{opacity:1}
+/* Keep Devanagari conjuncts together and allow vowel marks above/below the line. */
+html[lang="ne"] .public-site :is(.section-heading h1,.section-heading h2,.category-heading h1,.eyebrow,nav a,.story h2,.headline-stack h1,.headline-stack h2,.short-title-trigger){font-family:"Noto Sans Devanagari","Kohinoor Devanagari","Noto Sans",sans-serif;letter-spacing:normal;font-kerning:normal;font-variant-ligatures:normal;text-transform:none;word-break:normal;overflow-wrap:normal;line-height:1.6}
+html[lang="ne"] .public-site :is(.section-heading h1,.section-heading h2,.category-heading h1){height:auto;min-height:0;max-height:none;overflow:visible;white-space:normal;padding-block:.1em}

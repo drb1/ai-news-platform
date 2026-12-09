@@ -10,9 +10,7 @@
  @if($lead)
  <article class="briefing-lead">
   <div class="briefing-kicker"><span class="briefing-marker"></span>{{ \App\Themes\Edition::say('प्रमुख समाचार','Top story') }} <span class="briefing-category">{{ \App\Themes\Edition::category($lead->category) }}</span></div>
-  @if($lead->editionImage($en))
-  <a class="briefing-image" href="{{ \App\Themes\Edition::route('article',$lead) }}" aria-label="{{ \App\Themes\Edition::title($lead) }}"><img src="{{ route('article.image',['article'=>$lead->slug,'edition'=>$en?'en':'ne']) }}" alt="" fetchpriority="high" decoding="async"></a>
-  @endif
+  <a class="briefing-image" href="{{ \App\Themes\Edition::route('article',$lead) }}" aria-label="{{ \App\Themes\Edition::title($lead) }}">@include('themes.story-thumbnail',['item'=>$lead,'priorityImage'=>true])</a>
   <h1><a href="{{ \App\Themes\Edition::route('article',$lead) }}">{{ \App\Themes\Edition::title($lead) }}</a></h1>
   <div class="story-meta briefing-meta"><time datetime="{{ $lead->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($lead->published_at,false,true) }}</time><span>{{ $lead->byline() }}</span></div>
   <p class="briefing-intro">{{ \Illuminate\Support\Str::limit(\App\Themes\Edition::body($lead),240) }}</p>

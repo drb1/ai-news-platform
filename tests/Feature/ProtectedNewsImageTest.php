@@ -42,7 +42,7 @@ final class ProtectedNewsImageTest extends TestCase{
    $base=imagecreatetruecolor(400,400);imagefill($base,0,0,imagecolorallocate($base,0,0,0));imagepng($base,$dir.'/base.png');
    $logo=imagecreatetruecolor(100,100);imagealphablending($logo,false);imagesavealpha($logo,true);imagefill($logo,0,0,imagecolorallocatealpha($logo,255,255,255,0));imagepng($logo,$dir.'/logo.png');
    $out=imagecreatefromstring(NewsImage::render($dir.'/base.png',$dir.'/logo.png'));$center=imagecolorat($out,200,200)&255;$corner=imagecolorat($out,10,10)&255;
-   $this->assertLessThan(8,$corner);$this->assertGreaterThan(45,$center);$this->assertLessThan(80,$center);
+   $this->assertLessThan(8,$corner);$this->assertGreaterThan(35,$center);$this->assertLessThan(65,$center);
   }finally{unlink($dir.'/base.png');unlink($dir.'/logo.png');rmdir($dir);}
  }
 

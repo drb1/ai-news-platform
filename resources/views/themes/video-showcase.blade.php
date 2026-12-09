@@ -12,7 +12,7 @@
         @foreach($videos->skip(1) as $video)
             <article class="showcase-card">
                 <button type="button" class="showcase-select" data-showcase-select data-video-id="{{ $video->youtube_id }}" aria-label="{{ \App\Themes\Edition::say('भिडियो चलाउनुहोस्','Play video') }}: {{ \App\Themes\Edition::title($video) }}">
-                    <img src="https://i.ytimg.com/vi/{{ $video->youtube_id }}/hqdefault.jpg" alt="" loading="lazy" decoding="async" width="480" height="360">
+                    @include('themes.story-thumbnail',['item'=>$video,'preferVideo'=>true])
                     <span class="showcase-play" aria-hidden="true">▶</span>
                 </button>
                 <h3><a data-showcase-card-title href="{{ \App\Themes\Edition::route('article',$video) }}">{{ \App\Themes\Edition::title($video) }}</a></h3>

@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\{Storage,Cache,Log};
 use Illuminate\Contracts\Cache\LockTimeoutException;
 
 final class NewsImage{
- public const OPACITY=0.24;
- public const VERSION='center-alpha-v2';
+ public const OPACITY=0.20;
+ public const VERSION='center-alpha-v3';
 
  // Public news routes must never fall back to the original photograph if branding fails.
  // Originals remain in private storage for authorized editors.

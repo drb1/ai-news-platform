@@ -35,7 +35,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1">
 <style>
 .theme-lead .site-header .lead-masthead{min-height:0;padding-block:8px}
 .theme-lead .center-brand img.tenant-masthead-logo{display:block;width:auto;height:auto;max-height:76px;max-width:min(220px,100%);object-fit:contain}
@@ -131,7 +131,7 @@
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=2" defer></script>
     <script src="/js/shorts-player.js?v=3" defer></script>
-    <script src="/js/video-showcase.js?v=1" defer></script>
+    <script src="/js/video-showcase.js?v=2" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
-<script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/media-quality.js?v=1" defer></script></body>
+<script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/news-thumbnails.js?v=1" defer></script><script src="/js/media-quality.js?v=2" defer></script></body>
 </html>
