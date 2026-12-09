@@ -16,6 +16,7 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::get('/advertisements',[EditorialController::class,'ads'])->name('ads');
  Route::post('/advertisements',[EditorialController::class,'saveAd'])->name('ads.create');
  Route::post('/advertisements/{ad}',[EditorialController::class,'saveAd'])->name('ads.update');
+ Route::post('/advertisements/{ad}/status',[EditorialController::class,'toggleAd'])->name('ads.status');
  Route::get('/staff',[EditorialController::class,'staff'])->name('staff');
  Route::post('/staff',[EditorialController::class,'addStaff'])->middleware('throttle:10,1')->name('staff.create');
  Route::post('/staff/{member}',[EditorialController::class,'staffRole'])->whereNumber('member')->name('staff.role');
