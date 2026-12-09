@@ -148,7 +148,7 @@
         @endif
     </header>
     <main class="wrap main">
-        @if(!$isLead && request()->routeIs('home','home.en','design.preview'))
+        @if(!$isLead && !\App\Themes\HomepageBuilder::enabled($d) && request()->routeIs('home','home.en','design.preview'))
             @include('advertisement',['placement'=>'home_top'])
         @endif
         @yield('content')
