@@ -35,11 +35,11 @@ class EditorialController {
   $placements=\App\Themes\HomepageBuilder::campaignPlacements($design);
   $enabled=app(\App\Editorial\PublicAdvertisements::class)->enabledSlots($design->current());
   $filterPlacements=$placements;
-  foreach(Advertisement::query()->distinct()->pluck('placement') as $slot)$filterPlacements[$slot]??='Retired placement — '.$slot;
+  foreach(Advertisement::query()->select(['id','placement','additional_placements'])->lazyById(100) as $campaign)foreach($campaign->placementKeys() as $slot)$filterPlacements[$slot]??='Retired placement — '.$slot;
   $now=now();
   $totals=Advertisement::query()->toBase()->selectRaw("COUNT(CASE WHEN active = ? THEN 1 END) AS paused, COUNT(CASE WHEN active = ? AND ends_at <= ? THEN 1 END) AS expired, COUNT(CASE WHEN active = ? AND starts_at > ? AND (ends_at IS NULL OR ends_at > ?) THEN 1 END) AS scheduled, COUNT(CASE WHEN active = ? AND starts_at <= ? AND (ends_at IS NULL OR ends_at > ?) THEN 1 END) AS running, COALESCE(SUM(impressions),0) AS impressions, COALESCE(SUM(clicks),0) AS clicks",[false,true,$now,true,$now,$now,true,$now,$now])->first();
   $stats=array_intersect_key((array)$totals,array_flip(['running','scheduled','paused','expired']));
-  $ads=Advertisement::with('media:id,name,website_id')->filterCampaignStatus($status)->when($placement!=='',fn($b)=>$b->where('placement',$placement))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
+  $ads=Advertisement::with('media:id,name,website_id')->filterCampaignStatus($status)->when($placement!=='',fn($b)=>$b->inPlacements([$placement]))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
   return response()->view('admin.ads',compact('ads','filterPlacements','enabled','stats','totals','q','status','placement'))->header('Cache-Control','private, no-store');
  }
  public function adForm(Access $access,?Advertisement $ad=null){
@@ -64,7 +64,12 @@ class EditorialController {
   return back()->with('notice',$ad->active?'Campaign enabled. It will appear in its assigned placement during its scheduled dates.':'Campaign paused.');
  }
  public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
-  $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(array_unique(array_merge(array_keys(\App\Themes\HomepageBuilder::campaignPlacements(app(\App\Themes\Design::class))),$ad?->exists?[$ad->placement]:[])))],'media_asset_id'=>['nullable','required_without:creative_upload',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'creative_upload'=>'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240|dimensions:max_width=4096,max_height=4096','destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean','advertiser'=>'nullable|string|max:200','contract_currency'=>'nullable|in:GBP,NPR,USD,EUR,AUD|required_with:contract_minor','contract_minor'=>'nullable|integer|min:0|max:1000000000|required_with:contract_currency','contract_reference'=>'nullable|string|max:100']);
+  $access->requireOwner();
+  $allowed=array_unique(array_merge(array_keys(\App\Themes\HomepageBuilder::campaignPlacements(app(\App\Themes\Design::class))),$ad?->exists?$ad->placementKeys():[]));
+  // Existing API clients may still submit one legacy placement.
+  if(!$r->has('placements')&&is_string($r->input('placement')))$r->merge(['placements'=>[$r->input('placement')]]);
+  $d=$r->validate(['name'=>'required|string|max:200','placements'=>'required|array|min:1|max:60','placements.*'=>['required','string','distinct',Rule::in($allowed)],'media_asset_id'=>['nullable','required_without:creative_upload',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'creative_upload'=>'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240|dimensions:max_width=4096,max_height=4096','destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean','advertiser'=>'nullable|string|max:200','contract_currency'=>'nullable|in:GBP,NPR,USD,EUR,AUD|required_with:contract_minor','contract_minor'=>'nullable|integer|min:0|max:1000000000|required_with:contract_currency','contract_reference'=>'nullable|string|max:100']);
+  $d['placement']=$d['placements'][0];$d['additional_placements']=array_slice($d['placements'],1);unset($d['placements']);
   $d['active']=$r->boolean('active');unset($d['creative_upload']);$path=null;
   if($r->hasFile('creative_upload'))$path=\App\Editorial\MediaObjects::upload($r->file('creative_upload'),'library');
   try{
