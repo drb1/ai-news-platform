@@ -70,3 +70,33 @@ Set LARAVEL_PRODUCTION_CACHE=true in the Application environment only after a su
 Use a fresh container redeploy whenever deployment environment variables change, including disabling this option. Do not persist or share bootstrap/cache or storage/framework/views across releases; only persist the documented media volume. Do not run config:cache, route:cache or view:cache on a serving container with OPcache timestamp validation disabled. On rollback, redeploy the known-good image with LARAVEL_PRODUCTION_CACHE=false and the original environment; never change APP_KEY. A cache generation error intentionally prevents startup, rather than starting with partly generated caches. Inspect the private deployment log and roll back. Treat generated configuration files as secrets; do not copy them into backups, images, diagnostic uploads or public logs.
 
 The container smoke workflow enables the flag against a disposable PostgreSQL database and checks config/route cache activation, private config-file permissions, platform routing and concurrent tenant isolation including distinct reader login providers. It must pass before production rollout. Verify publisher-specific CAPTCHA, OAuth callbacks, authenticated CMS routes, scheduling and migration status on staging. Benchmark after warmup with HOMEPAGE_PROFILE=false for the comparable load run; enable it only briefly for separate diagnostics. The existing profiler excludes early Laravel bootstrap, so compare end-to-end TTFB as well as its application timings.
+
+
+## Optional dedicated Redis public-feed trial
+
+The Docker image already installs phpredis. Default file caching remains unchanged. The optional PUBLIC_FEED_CACHE_STORE=redis setting moves only public feed candidate IDs, revision keys and feed refresh locks to the Laravel Redis store. It does not migrate sessions, queue jobs, general application cache, image locks, rate limiting or scheduler locks. Keep a single app replica for now. Redis for public feeds alone does not make the whole deployment multi-replica safe.
+
+In the same Dokploy project, create a dedicated Redis service for this isolated environment, with strong authentication, an internal network hostname, memory limits and no published port or public domain. Do not reuse Dokploy's own Redis or share a Redis instance across customer environments. Start with a small bounded instance (e.g. 128 MiB maxmemory; leave container memory headroom and inspect actual usage). Use noeviction during the trial so a full cache fails rather than evicting live locks. Cache keys already expire. Restrict network access; a separate DB number is not a security boundary. Keep credentials in Dokploy only.
+
+Set these environment values (replace placeholders in Dokploy):
+```dotenv
+CACHE_STORE=file
+SESSION_DRIVER=database
+QUEUE_CONNECTION=database
+REDIS_CLIENT=phpredis
+REDIS_HOST=YOUR_PRIVATE_REDIS_HOST
+REDIS_PORT=6379
+REDIS_PASSWORD=YOUR_REDIS_PASSWORD
+REDIS_DB=0
+REDIS_CACHE_DB=1
+```
+Initially leave PUBLIC_FEED_CACHE_STORE unset. Deploy the new image and run from the app container as www-data:
+```sh
+php artisan news:feed-cache-check --store=redis
+php artisan news:feed-cache-check
+```
+The probe writes a unique expiring key, reads it, tests mutually exclusive locks and reacquisition, deletes its own key, and prints only the store names, extension availability and a single write/read elapsed time. No global cache flush, production article change, secret output or session migration. The lock check is a same-process smoke test, not a multi-worker concurrency proof.
+
+After both probes pass, set PUBLIC_FEED_CACHE_STORE=redis and redeploy with the same APP_KEY, sessions, DB and media volumes. Run the probe again without an override. Compare the same publisher/edition, traffic pattern, app worker configuration and representative dataset with the flag off/on. Record median/p95 TTFB, throughput, error rates, application/Redis CPU and memory and database query metrics. Include a cache-expiry boundary and a controlled Redis-unavailability test on isolated staging. Feed read errors fall back to ranked live candidate selection with visibility checks; invalidation failures retain the existing bounded TTL safety boundary. Connection failures can still incur network timeouts, so latency degradation is possible. Never intentionally stop a live shared service. Remove PUBLIC_FEED_CACHE_STORE and redeploy to roll back; do not flush all caches or change APP_KEY. No migration or queue restart beyond the normal redeploy is required.
+
+Only adopt Redis if representative tests demonstrate a worthwhile improvement or shared feed locks are needed. On a single lightly loaded VPS, file caching may be faster or simpler.
