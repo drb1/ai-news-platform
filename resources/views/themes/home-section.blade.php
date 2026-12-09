@@ -5,7 +5,7 @@
     }else{
         $key='public.section.categories.'.app(\App\Tenancy\CurrentSite::class)->id();
         $sectionCategories=request()->attributes->get($key);
-        if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect($d['sections'])->pluck('category_id'))->get()->keyBy('id');request()->attributes->set($key,$sectionCategories);}
+        if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect(\App\Themes\HomepageBuilder::enabled($d)?\App\Themes\HomepageBuilder::blocks($d):$d['sections'])->pluck('category_id')->filter())->get()->keyBy('id');request()->attributes->set($key,$sectionCategories);}
         $cat=$sectionCategories->get((int)$section['category_id']);
         $prepared=$cat?app(\App\Editorial\HomepageFeeds::class)->section($cat,$section,\App\Themes\Edition::english()):null;
     }
@@ -75,7 +75,9 @@
                 </div>
             @endif
         </section>
-        @include('advertisement',['placement'=>'home_after_'.$position])
-        @include('advertisement',['placement'=>'home_after_'.$position.'_extra'])
+        @unless(\App\Themes\HomepageBuilder::enabled($d))
+            @include('advertisement',['placement'=>'home_after_'.$position])
+            @include('advertisement',['placement'=>'home_after_'.$position.'_extra'])
+        @endunless
     @endif
 @endif
