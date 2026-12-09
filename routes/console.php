@@ -380,3 +380,19 @@ Artisan::command('news:translation-batch {action=preview} {--domain=} {--owner=}
   return 1;
  }
 })->purpose('Preview, explicitly submit or reconcile historical OpenAI translation batches');
+
+
+Artisan::command('news:public-read-audit {--domain=} {--edition=ne} {--analyze}',function(){
+ try{
+  $domain=strtolower(trim((string)$this->option('domain')));
+  $edition=(string)$this->option('edition');
+  if($domain===''||!in_array($edition,['ne','en'],true))throw new RuntimeException('Specify the publisher domain and edition ne or en.');
+  $site=Website::where('domain',$domain)->where('active',true)->whereNull('remote_server_id')->firstOrFail();
+  $result=app(\App\Editorial\PublicReadAudit::class)->run($site,$edition==='en',(bool)$this->option('analyze'));
+  $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES|JSON_THROW_ON_ERROR));
+  return 0;
+ }catch(\Throwable $e){
+  $this->error('Read audit stopped: '.($e::class===RuntimeException::class?$e->getMessage():$e::class).'. No changes were requested; check the publisher, database and timeout.');
+  return 1;
+ }
+})->purpose('Inspect tenant-scoped public feed PostgreSQL plans and existing indexes; read-only, optional bounded ANALYZE');
