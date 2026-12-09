@@ -60,3 +60,5 @@
 /* Keep horizontal advertising compact; square placements retain their own dimensions. */
 .public-site .ad-banner:not(.square-ad)>a>img{width:100%;height:auto;max-height:100px;object-fit:contain;aspect-ratio:var(--ad-ratio,auto)}
 .public-site .demo-ad:not(.square-ad){max-height:100px}
+@media(max-width:600px){.public-site .site-header .masthead-date{display:none}.public-site .drawer-date{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:6px 12px;width:fit-content}}
+
