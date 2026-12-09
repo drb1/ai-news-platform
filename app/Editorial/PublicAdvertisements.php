@@ -3,18 +3,23 @@ namespace App\Editorial;
 
 use App\Models\Advertisement;
 use App\Tenancy\CurrentSite;
-use App\Themes\Design;
+use App\Themes\{Design,HomepageBuilder};
 use Illuminate\Support\Collection;
 
 /** One live, tenant-scoped snapshot per request; no campaign state cached across requests. */
 final class PublicAdvertisements{
  public function banner(string $placement,array $design):?Advertisement{
+  return $this->banners($placement,$design)->first();
+ }
+
+ /** One tenant-scoped live query for every active campaign, not just the newest winner. */
+ public function banners(string $placement,array $design):Collection{
   $slots=$this->enabledSlots($design);
-  if(!in_array($placement,$slots,true))return null;
-  $key='public.ads.selection.'.app(CurrentSite::class)->id().'.'.hash('sha256',json_encode($slots,JSON_THROW_ON_ERROR));
+  if(!in_array($placement,$slots,true))return collect();
+  $key='public.ads.all.'.app(CurrentSite::class)->id().'.'.hash('sha256',json_encode($slots,JSON_THROW_ON_ERROR));
   $attributes=request()->attributes;
-  if(!$attributes->has($key))$attributes->set($key,$this->select($slots));
-  return $attributes->get($key)->get($placement);
+  if(!$attributes->has($key))$attributes->set($key,Advertisement::visible()->whereIn('placement',$slots)->with('media')->orderByDesc('id')->get()->filter(fn($ad)=>$ad->media!==null)->groupBy('placement'));
+  return $attributes->get($key)->get($placement,collect());
  }
 
  public function enabledSlots(array $design):array{
@@ -23,6 +28,11 @@ final class PublicAdvertisements{
    $configured=$design[$key]??[];
    if(is_array($configured))foreach($allowed as $slot)if(in_array($slot,$configured,true))$slots[]=$slot;
   }
+  if(HomepageBuilder::enabled($design)){
+   $slots=array_values(array_filter($slots,fn($slot)=>!str_starts_with($slot,'home_')));
+   $slots=array_merge($slots,array_keys(HomepageBuilder::placements($design)));
+  }
+  $slots=array_values(array_unique($slots));
   sort($slots,SORT_STRING);
   return $slots;
  }
