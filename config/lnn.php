@@ -7,6 +7,7 @@ return [
  'public_feed_single_flight'=>env('PUBLIC_FEED_SINGLE_FLIGHT',true),
  'public_feed_stale_seconds'=>env('PUBLIC_FEED_STALE_SECONDS',10),
  'homepage_microcache'=>env('HOMEPAGE_MICROCACHE',false),
+ 'homepage_microcache_diagnostics'=>env('HOMEPAGE_MICROCACHE_DIAGNOSTICS',false),
  'homepage_microcache_ttl'=>env('HOMEPAGE_MICROCACHE_TTL',5),
  'homepage_profile'=>env('HOMEPAGE_PROFILE',false),
  'public_page_profile'=>env('PUBLIC_PAGE_PROFILE',false),
