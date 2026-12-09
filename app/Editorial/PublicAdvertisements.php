@@ -18,7 +18,7 @@ final class PublicAdvertisements{
   if(!in_array($placement,$slots,true))return collect();
   $key='public.ads.all.'.app(CurrentSite::class)->id().'.'.hash('sha256',json_encode($slots,JSON_THROW_ON_ERROR));
   $attributes=request()->attributes;
-  if(!$attributes->has($key))$attributes->set($key,Advertisement::visible()->inPlacements($slots)->with('media')->orderByDesc('id')->get()->filter(fn($ad)=>$ad->media!==null)->flatMap(fn($ad)=>array_map(fn($slot)=>['slot'=>$slot,'ad'=>$ad],array_values(array_intersect($ad->placementKeys(),$slots))))->groupBy('slot')->map(fn($entries)=>$entries->pluck('ad')));
+  if(!$attributes->has($key))$attributes->set($key,$this->grouped($slots));
   return $attributes->get($key)->get($placement,collect());
  }
 
@@ -37,16 +37,23 @@ final class PublicAdvertisements{
   return $slots;
  }
 
- public function select(array $slots):Collection{
+ /** Load each campaign once, then assign it to its enabled positions in memory. */
+ private function grouped(array $slots):Collection{
   if(!$slots)return collect();
-  $now=now();
-  $visible=Advertisement::query()->whereIn('placement',$slots)->where('active',true)->where('starts_at','<=',$now)->where(fn($q)=>$q->whereNull('ends_at')->orWhere('ends_at','>',$now));
-  if(!config('lnn.public_ad_selection',true)){
-   return $visible->with('media')->latest('id')->get()->unique('placement')->keyBy('placement');
+  $ads=Advertisement::visible()->inPlacements($slots)->with('media')->orderByDesc('id')->get();
+  $groups=collect();
+  foreach($ads as $ad){
+   if(!$ad->media)continue;
+   foreach(array_intersect($ad->placementKeys(),$slots) as $slot){
+    if(!$groups->has($slot))$groups->put($slot,collect());
+    $groups->get($slot)->push($ad);
+   }
   }
-  // SQL chooses only the same latest-ID winner per enabled placement.
-  // Both the inner and outer query apply the model's website global scope.
-  $winners=(clone $visible)->selectRaw('MAX(advertisements.id)')->groupBy('advertisements.placement')->toBase();
-  return Advertisement::query()->whereIn('advertisements.id',$winners)->with('media')->get()->keyBy('placement');
+  return $groups;
+ }
+
+ /** Compatibility accessor for callers needing the newest campaign per position. */
+ public function select(array $slots):Collection{
+  return $this->grouped($slots)->map(fn($ads)=>$ads->first());
  }
 }
