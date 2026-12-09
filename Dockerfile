@@ -19,6 +19,7 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY . .
 COPY --from=frontend /build/public/build ./public/build
 COPY deploy/apache.conf /etc/apache2/sites-available/000-default.conf
+COPY deploy/http-compression.conf /etc/apache2/conf-available/news-http-compression.conf
 COPY deploy/runtime-diagnostics.conf /etc/apache2/conf-available/news-runtime-diagnostics.conf
 COPY deploy/supervisord.conf /etc/supervisor/conf.d/news.conf
 COPY deploy/php.ini /usr/local/etc/php/conf.d/news.ini
