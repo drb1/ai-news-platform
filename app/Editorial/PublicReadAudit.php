@@ -17,7 +17,7 @@ final class PublicReadAudit{
    'latest_candidates'=>$latest($news())->limit(12)->select('articles.id'),
    'popular_candidates'=>$latest($news()->where('views','>',0)->orderByDesc('views'))->limit(6)->select('articles.id'),
    'shorts_candidates'=>app(ShortsFeed::class)->candidates(4),
-   'hero_video'=>$latest(Article::visible()->whereNotNull('youtube_id'))->limit(100),
+   'hero_video'=>config('lnn.homepage_video_selection',true)?app(HomepageVideoSelection::class)->heroQuery()->limit(1):$latest(Article::visible()->whereNotNull('youtube_id'))->limit(100),
   ];
   $sections=array_slice($design['sections']??[],0,8);
   foreach($sections as $i=>$section){
@@ -32,6 +32,7 @@ final class PublicReadAudit{
    $limit=match($layout){'rows','feature','grid4'=>4,'wide'=>5,'video_showcase'=>50,default=>6};
    $queries['section_'.($i+1).'_'.$layout]=$latest($q)->limit($limit);
    if($layout!=='video_showcase')$q->select('articles.id');
+   elseif(config('lnn.homepage_video_selection',true))$queries['section_'.($i+1).'_'.$layout]=app(HomepageVideoSelection::class)->candidates($q);
   }
   return $queries;
  }

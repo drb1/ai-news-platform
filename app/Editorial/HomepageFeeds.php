@@ -27,6 +27,10 @@ final class HomepageFeeds{
   if($layout==='video_showcase')$q->whereNotNull('youtube_id')->where('is_demo',false)->with('outputs');
   if(!$hydrate)$q->getQuery()->setEagerLoads([]);
   if($layout!=='video_showcase')return ['layout'=>$layout,'stories'=>app(PublicFeed::class)->rows($q,'section:'.$cat->id.':'.$layout,$limit,$english)];
+  if(config('lnn.homepage_video_selection',true)){
+   $stories=app(HomepageVideoSelection::class)->choose($q->getQuery(),5,!empty($section['video_featured_id'])?(int)$section['video_featured_id']:null);
+   return ['layout'=>$layout,'stories'=>$stories];
+  }
   $valid=static fn($a)=>is_string($a->youtube_id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$a->youtube_id);
   $pinned=!empty($section['video_featured_id'])?(clone $q)->whereKey((int)$section['video_featured_id'])->first():null;
   $stories=new Collection;

@@ -9,6 +9,7 @@ return [
  'homepage_profile'=>env('HOMEPAGE_PROFILE',false),
  'public_page_profile'=>env('PUBLIC_PAGE_PROFILE',false),
  'homepage_batch_relations'=>env('HOMEPAGE_BATCH_RELATIONS',true),
+ 'homepage_video_selection'=>env('HOMEPAGE_VIDEO_SELECTION',true),
  'platform_mfa_required'=>env('PLATFORM_MFA_REQUIRED',null),
  'deployment_role'=>env('DEPLOYMENT_ROLE','unclassified'),
  'translate_imports'=>env('IMPORT_AUTO_TRANSLATE',true),

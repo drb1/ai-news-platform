@@ -22,8 +22,13 @@ class Design {
   $manual=$d['hero_youtube_id']??null;
   $valid=static fn($id)=>is_string($id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$id);
   if(($d['hero_video_mode']??'latest')==='manual'&&$valid($manual))return ['id'=>$manual,'article'=>null];
-  $article=Article::visible()->whereNotNull('youtube_id')->latest('published_at')->orderByDesc('id')->lazy(100)->first(fn($a)=>$valid($a->youtube_id));
-  if($article)return ['id'=>$article->youtube_id,'article'=>$hydrate?$article->load(['category','user','outputs']):$article];
+  if(config('lnn.homepage_video_selection',true)){
+   $article=app(\App\Editorial\HomepageVideoSelection::class)->hero($hydrate);
+   if($article)return ['id'=>$article->youtube_id,'article'=>$article];
+  }else{
+   $article=Article::visible()->whereNotNull('youtube_id')->latest('published_at')->orderByDesc('id')->lazy(100)->first(fn($a)=>$valid($a->youtube_id));
+   if($article)return ['id'=>$article->youtube_id,'article'=>$hydrate?$article->load(['category','user','outputs']):$article];
+  }
   return ['id'=>$valid($manual)?$manual:null,'article'=>null];
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}
