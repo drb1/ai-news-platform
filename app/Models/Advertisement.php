@@ -13,7 +13,7 @@ class Advertisement extends Model {
   if($this->starts_at->gt(now()))return 'scheduled';
   return 'running';
  }
- public function scopeCampaignStatus(Builder $q,string $status):Builder{
+ public function scopeFilterCampaignStatus(Builder $q,string $status):Builder{
   return match($status){
    'paused'=>$q->where('active',false),
    'expired'=>$q->where('active',true)->whereNotNull('ends_at')->where('ends_at','<=',now()),
