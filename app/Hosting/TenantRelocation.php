@@ -171,7 +171,7 @@ final class TenantRelocation{
       $design=json_decode($centralDesign->{$edition}??'{}',true,512,JSON_THROW_ON_ERROR)??[];
       $centralBrand[$edition]=array_intersect_key($design,array_flip(['logo_id','logo_shape','logo_trim','accent','header']));
       if(!empty($design['logo_id']))$centralAssetIds[]=(int)$design['logo_id'];
-      if(!empty($design['menu'])||!empty($design['sections']))throw new \RuntimeException('Central layout has editorial references; reconcile manually.');
+      if(!empty($design['menu'])||!empty($design['sections'])||!empty($design['homepage_blocks']))throw new \RuntimeException('Central layout has editorial references; reconcile manually.');
      }
      if($m['tables']['website_designs']['count']!==1)throw new \RuntimeException('Source requires a design to reconcile central branding.');
     }
