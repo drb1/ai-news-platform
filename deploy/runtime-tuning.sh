@@ -26,4 +26,20 @@ case "${RUNTIME_DIAGNOSTICS:-false}" in
   false) a2disconf news-runtime-diagnostics >/dev/null 2>&1 || true ;;
   *) echo 'RUNTIME_DIAGNOSTICS must be true or false.' >&2; exit 1 ;;
 esac
+# Keep the existing image compression behavior unless explicitly selected.
+case "${HTTP_COMPRESSION_MODE:-legacy}" in
+  legacy) a2disconf news-http-compression >/dev/null 2>&1 || true ;;
+  safe)
+    a2enmod filter deflate headers >/dev/null
+    # a2enmod can install Debian's broad MIME-based filter; remove that
+    # symlink, not the module or packaged configuration.
+    rm -f /etc/apache2/mods-enabled/deflate.conf
+    a2enconf news-http-compression >/dev/null
+    ;;
+  off)
+    a2disconf news-http-compression >/dev/null 2>&1 || true
+    rm -f /etc/apache2/mods-enabled/deflate.conf
+    ;;
+  *) echo 'HTTP_COMPRESSION_MODE must be legacy, safe or off.' >&2; exit 1 ;;
+esac
 apache2ctl configtest

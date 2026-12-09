@@ -14,3 +14,10 @@ echo '===== Apache effective configuration ====='
 apache2ctl -t -D DUMP_RUN_CFG 2>&1
 echo '===== Worker configuration ====='
 grep -hE '^[[:space:]]*(StartServers|MinSpareServers|MaxSpareServers|MaxRequestWorkers|ServerLimit|MaxConnectionsPerChild)[[:space:]]' /etc/apache2/mods-enabled/mpm_prefork.conf /etc/apache2/conf-enabled/news-runtime-workers.conf 2>/dev/null || true
+
+echo '===== HTTP compression configuration ====='
+printf 'Mode: %s\n' "${HTTP_COMPRESSION_MODE:-legacy}"
+apache2ctl -M 2>&1 | grep -E 'deflate_module|filter_module|brotli_module' || true
+for f in /etc/apache2/mods-enabled/deflate.conf /etc/apache2/conf-enabled/news-http-compression.conf; do
+  if [ -f "$f" ]; then printf 'Enabled: %s\n' "$f"; fi
+done
