@@ -39,15 +39,15 @@ class EditorialController {
   $now=now();
   $totals=Advertisement::query()->toBase()->selectRaw("COUNT(CASE WHEN active = ? THEN 1 END) AS paused, COUNT(CASE WHEN active = ? AND ends_at <= ? THEN 1 END) AS expired, COUNT(CASE WHEN active = ? AND starts_at > ? AND (ends_at IS NULL OR ends_at > ?) THEN 1 END) AS scheduled, COUNT(CASE WHEN active = ? AND starts_at <= ? AND (ends_at IS NULL OR ends_at > ?) THEN 1 END) AS running, COALESCE(SUM(impressions),0) AS impressions, COALESCE(SUM(clicks),0) AS clicks",[false,true,$now,true,$now,$now,true,$now,$now])->first();
   $stats=array_intersect_key((array)$totals,array_flip(['running','scheduled','paused','expired']));
-  $ads=Advertisement::with('media')->filterCampaignStatus($status)->when($placement!=='',fn($b)=>$b->where('placement',$placement))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
-  return view('admin.ads',compact('ads','filterPlacements','enabled','stats','totals','q','status','placement'));
+  $ads=Advertisement::with('media:id,name,website_id')->filterCampaignStatus($status)->when($placement!=='',fn($b)=>$b->where('placement',$placement))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
+  return response()->view('admin.ads',compact('ads','filterPlacements','enabled','stats','totals','q','status','placement'))->header('Cache-Control','private, no-store');
  }
  public function adForm(Access $access,?Advertisement $ad=null){
   $access->requireOwner();
   $design=app(\App\Themes\Design::class);
   $placements=\App\Themes\HomepageBuilder::campaignPlacements($design);
   $enabled=app(\App\Editorial\PublicAdvertisements::class)->enabledSlots($design->current());
-  if($ad?->exists)$ad->loadMissing('media');else $ad=null;
+  if(!$ad?->exists)$ad=null;
   $selectedId=old('media_asset_id',$ad?->media_asset_id);
   $selected=is_scalar($selectedId)&&ctype_digit((string)$selectedId)?MediaAsset::find($selectedId):null;
   return response()->view('admin.ad-campaign',compact('ad','placements','enabled','selected'))->header('Cache-Control','private, no-store');
