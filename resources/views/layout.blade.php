@@ -8,7 +8,8 @@
     $demo=\App\Editorial\DemoNews::allowed() && (request()->attributes->has('demo.has_articles') ? (bool)request()->attributes->get('demo.has_articles') : \App\Models\Article::visible()->where('is_demo',true)->exists());
     request()->attributes->set('demo.has_articles',$demo);
     $logo=$design->logo($d);
-    $logoUrl=$logo?route($design->preview()?'design.draftLogo':'design.logo',$design->preview()?[]:['w'=>320],false):null;
+    $logoWidth=$logo&&!$design->preview()?\App\Editorial\AdImageDelivery::logoWidth($logo):null;
+    $logoUrl=$logo?route($design->preview()?'design.draftLogo':'design.logo',$logoWidth?['w'=>$logoWidth]:[],false):null;
 @endphp
 <!doctype html>
 <html lang="@yield('lang',$en?'en':'ne')">
