@@ -2,7 +2,7 @@
 namespace App\Editorial;
 
 use App\Models\{Article,Category};
-use App\Themes\Design;
+use App\Themes\{Design,HomepageBuilder};
 use Illuminate\Database\Eloquent\Collection;
 
 /** Request-local feed assembly. Persist only candidate IDs via PublicFeed. */
@@ -42,16 +42,20 @@ final class HomepageFeeds{
   return ['layout'=>$layout,'stories'=>$stories];
  }
  public function build(Collection $headlines,array $design,bool $english):array{
+  $dynamic=HomepageBuilder::enabled($design);
+  $blocks=$dynamic?HomepageBuilder::blocks($design):$design['sections'];
+  $types=$dynamic?array_column($blocks,'type'):[];
   $lead=$design['template']==='lead';
-  $hero=$lead?app(Design::class)->heroVideo($design,false):['id'=>null,'article'=>null];
-  $shorts=app(ShortsFeed::class)->rows($english,4,false);
-  $popular=$this->popular($english,false);
+  $hero=($dynamic?in_array('hero',$types,true):$lead)?app(Design::class)->heroVideo($design,false):['id'=>null,'article'=>null];
+  $shorts=(!$dynamic||in_array('shorts',$types,true))?app(ShortsFeed::class)->rows($english,4,false):new Collection;
+  $popular=(!$dynamic||in_array('popular',$types,true))?$this->popular($english,false):new Collection;
   $latest=new Collection;
   $sections=[];
-  if($headlines->isNotEmpty()||($lead&&$hero['id'])){
-   if($lead)$latest=$this->latest($english,false);
-   $categories=Category::whereIn('id',collect($design['sections'])->pluck('category_id'))->get()->keyBy('id');
-   foreach($design['sections'] as $index=>$section){
+  if($dynamic||$headlines->isNotEmpty()||($lead&&$hero['id'])){
+   if($dynamic?(in_array('latest',$types,true)||in_array('breaking',$types,true)):$lead)$latest=$this->latest($english,false);
+   $categories=Category::whereIn('id',collect($blocks)->pluck('category_id')->filter())->get()->keyBy('id');
+   foreach($blocks as $index=>$section){
+    if($dynamic&&($section['type']??null)!=='category')continue;
     if($section['layout']==='shorts')continue;
     $cat=$categories->get((int)$section['category_id']);
     if($cat)$sections[$index+1]=['category'=>$cat]+$this->section($cat,$section,$english,false);

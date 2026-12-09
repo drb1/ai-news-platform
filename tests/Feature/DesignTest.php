@@ -138,4 +138,44 @@ class DesignTest extends TestCase {
   $this->get($this->url($site,'/'))->assertOk()->assertSeeInOrder(['class="breaking-bar"','data-ad-slot="home_after_breaking_1"','data-ad-slot="home_after_breaking_2"','headline-image-stack'],false);
  }
 
+
+ public function test_dynamic_builder_accepts_more_than_eight_sections_and_preserves_ad_placement_on_reorder():void{
+  [$s,$owner,$editor]=$this->publisher();
+  $cat=app(CurrentSite::class)->run($s,function()use($owner){
+   $cat=Category::firstOrFail();
+   Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'title'=>'Builder news fixture','slug'=>'builder-news-fixture','body'=>'Public story','status'=>'published','published_at'=>now()->subMinute()]);
+   return $cat;
+  });
+  $id=str_repeat('a',24);$slot=\App\Themes\HomepageBuilder::customSlot($id);
+  $blocks=[['id'=>$id,'type'=>'ad','title_en'=>'Header 1','placement'=>'custom']];
+  for($i=1;$i<=10;$i++)$blocks[]=['id'=>sprintf('%024x',$i),'type'=>'category','category_id'=>$cat->id,'layout'=>'grid','title'=>'Builder section '.$i,'title_en'=>'Builder English '.$i];
+  $url=$this->url($s,'/newsroom/design');
+  $payload=$this->data()+['homepage_mode'=>'blocks','homepage_blocks'=>$blocks];
+  $this->actingAs($editor)->post($url.'/draft',$payload)->assertForbidden();
+  $this->actingAs($owner)->post($url.'/draft',$payload)->assertRedirect()->assertSessionHasNoErrors();
+  $row=app(CurrentSite::class)->run($s,fn()=>WebsiteDesign::firstOrFail());
+  $this->assertCount(11,$row->draft['homepage_blocks']);
+  $this->assertSame($slot,$row->draft['homepage_blocks'][0]['placement']);
+  $this->assertLessThanOrEqual(30,strlen($slot));
+  $this->get($this->url($s,'/'))->assertOk()->assertDontSee('Builder section 10');
+  $this->get($url.'/preview')->assertOk()->assertSeeInOrder(['Builder section 1','Builder section 10']);
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $this->get($this->url($s,'/'))->assertOk()->assertSee('Builder section 10');
+  $blocks=array_reverse($blocks);
+  $this->post($url.'/draft',array_replace($payload,['revision'=>2,'homepage_blocks'=>$blocks]))->assertRedirect()->assertSessionHasNoErrors();
+  $row=app(CurrentSite::class)->run($s,fn()=>WebsiteDesign::firstOrFail());
+  $this->assertSame($slot,$row->draft['homepage_blocks'][10]['placement']);
+  $this->get($this->url($s,'/'))->assertSeeInOrder(['Builder section 1','Builder section 10']);
+  $this->post($url.'/publish',['revision'=>3])->assertRedirect();
+  $this->get($this->url($s,'/'))->assertSeeInOrder(['Builder section 10','Builder section 1']);
+ }
+ public function test_builder_rejects_duplicate_placements_and_foreign_categories():void{
+  [$s,$owner]=$this->publisher();
+  $other=Website::create(['organisation_id'=>$s->organisation_id,'name'=>'Foreign builder','domain'=>'foreign-builder.example.test','active'=>true]);
+  $cat=app(CurrentSite::class)->run($other,fn()=>Category::create(['slug'=>'foreign-builder','name_ne'=>'Foreign','name_en'=>'Foreign']));
+  $url=$this->url($s,'/newsroom/design/draft');
+  $this->actingAs($owner)->post($url,$this->data()+['homepage_mode'=>'blocks','homepage_blocks'=>[['id'=>str_repeat('b',24),'type'=>'category','category_id'=>$cat->id,'layout'=>'grid']]])->assertSessionHasErrors('homepage_blocks.0.category_id');
+  $blocks=[['id'=>str_repeat('c',24),'type'=>'ad','placement'=>'home_top'],['id'=>str_repeat('d',24),'type'=>'ad','placement'=>'home_top']];
+  $this->post($url,$this->data()+['homepage_mode'=>'blocks','homepage_blocks'=>$blocks])->assertSessionHasErrors('homepage_blocks');
+ }
 }

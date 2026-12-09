@@ -2,7 +2,7 @@
 namespace App\Editorial;
 
 use App\Tenancy\CurrentSite;
-use App\Themes\{Design,Edition};
+use App\Themes\{Design,Edition,HomepageBuilder};
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
@@ -26,7 +26,7 @@ final class HomepageFragmentCache{
    $store=FeedCandidateCache::store();
    $revision=(string)$store->get(PublicFeed::key($site->id),'initial');
    // Host/scheme, site, edition, current design and timezone are all live.
-   $key='public-home-fragment:v1:'.$site->id.':'.($r->routeIs('home.en')?'en':'ne').':'.hash('sha256',json_encode([
+   $key='public-home-fragment:v2:'.$site->id.':'.($r->routeIs('home.en')?'en':'ne').':'.hash('sha256',json_encode([
     $r->getSchemeAndHttpHost(),$revision,$design,Edition::timezone(),
    ],JSON_THROW_ON_ERROR));
    $entry=$this->read($store,$key,$revision,$site->id);
@@ -144,7 +144,7 @@ final class HomepageFragmentCache{
    ||!$this->sameRevision($store,$revision,$site))return null;
   foreach($entry['slots'] as $marker=>$slot){
    if(!is_string($marker)||!preg_match('/^<!--home-ad:[a-f0-9]{32}:[0-9]+-->$/D',$marker)
-    ||!is_string($slot)||!in_array($slot,Design::allSlots(),true))return null;
+    ||!is_string($slot)||!in_array($slot,Design::allSlots(),true)&&!array_key_exists($slot,HomepageBuilder::placements(app(Design::class)->current())))return null;
   }
   return $entry;
  }
@@ -153,7 +153,7 @@ final class HomepageFragmentCache{
  public static function capturing():bool{return request()->attributes->has(self::CAPTURE);}
  public static function adSlot(string $placement):string{
   $capture=request()->attributes->get(self::CAPTURE);
-  if(!in_array($placement,Design::allSlots(),true))return '';
+  if(!in_array($placement,Design::allSlots(),true)&&!array_key_exists($placement,HomepageBuilder::placements(app(Design::class)->current())))return '';
   $marker='<!--home-ad:'.$capture->prefix.':'.count($capture->slots).'-->';
   $capture->slots[$marker]=$placement;
   return $marker;

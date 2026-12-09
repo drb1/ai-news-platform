@@ -27,10 +27,35 @@ class EditorialController {
   return back()->with('notice',$notice);
  }
  public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
- public function ads(Access $access){$access->requireOwner();return view('admin.ads',['ads'=>Advertisement::with('media')->latest('id')->paginate(25),'assets'=>MediaAsset::orderBy('name')->get()]);}
+ public function ads(Request $r,Access $access){
+  $access->requireOwner();
+  $filter=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:running,scheduled,paused,expired','placement'=>'nullable|string|max:50']);
+  $q=trim($filter['q']??'');$status=$filter['status']??'';$placement=$filter['placement']??'';
+  $design=app(\App\Themes\Design::class);
+  $placements=\App\Themes\HomepageBuilder::campaignPlacements($design);
+  $enabled=app(\App\Editorial\PublicAdvertisements::class)->enabledSlots($design->current());
+  $filterPlacements=$placements;
+  foreach(Advertisement::query()->distinct()->pluck('placement') as $slot)$filterPlacements[$slot]??='Retired placement — '.$slot;
+  $stats=[];
+  foreach(['running','scheduled','paused','expired'] as $state)$stats[$state]=Advertisement::campaignStatus($state)->count();
+  $totals=Advertisement::query()->selectRaw('COALESCE(SUM(impressions),0) AS impressions, COALESCE(SUM(clicks),0) AS clicks')->first();
+  $ads=Advertisement::with('media')->campaignStatus($status)->when($placement!=='',fn($b)=>$b->where('placement',$placement))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
+  return view('admin.ads',compact('ads','placements','filterPlacements','enabled','stats','totals','q','status','placement')+['assets'=>MediaAsset::orderBy('name')->get()]);
+ }
+ public function toggleAd(Request $r,Access $access,Advertisement $ad){
+  $access->requireOwner();$r->validate(['active'=>'required|boolean']);$ad->update(['active'=>$r->boolean('active')]);
+  return back()->with('notice',$ad->active?'Campaign enabled. It will appear in its assigned placement during its scheduled dates.':'Campaign paused.');
+ }
  public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
-  $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(\App\Themes\Design::allSlots())],'media_asset_id'=>['required',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean','advertiser'=>'nullable|string|max:200','contract_currency'=>'nullable|in:GBP,NPR,USD,EUR,AUD|required_with:contract_minor','contract_minor'=>'nullable|integer|min:0|max:1000000000|required_with:contract_currency','contract_reference'=>'nullable|string|max:100']);
-  $d['active']=$r->boolean('active');if($ad?->exists)$ad->update($d);else Advertisement::create($d);
+  $access->requireOwner();$d=$r->validate(['name'=>'required|string|max:200','placement'=>['required',Rule::in(array_unique(array_merge(array_keys(\App\Themes\HomepageBuilder::campaignPlacements(app(\App\Themes\Design::class))),$ad?->exists?[$ad->placement]:[])))],'media_asset_id'=>['nullable','required_without:creative_upload',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'creative_upload'=>'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240|dimensions:max_width=4096,max_height=4096','destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean','advertiser'=>'nullable|string|max:200','contract_currency'=>'nullable|in:GBP,NPR,USD,EUR,AUD|required_with:contract_minor','contract_minor'=>'nullable|integer|min:0|max:1000000000|required_with:contract_currency','contract_reference'=>'nullable|string|max:100']);
+  $d['active']=$r->boolean('active');unset($d['creative_upload']);$path=null;
+  if($r->hasFile('creative_upload'))$path=\App\Editorial\MediaObjects::upload($r->file('creative_upload'),'library');
+  try{
+   DB::transaction(function()use($d,$path,$ad,$r){
+    if($path){$asset=MediaAsset::create(['user_id'=>$r->user()->id,'name'=>$d['name'],'alt_text'=>$d['name'],'path'=>$path]);$d['media_asset_id']=$asset->id;}
+    if($ad?->exists)$ad->update($d);else Advertisement::create($d);
+   },3);
+  }catch(\Throwable $e){if($path)\App\Editorial\MediaObjects::delete($path);throw $e;}
   return back()->with('notice','Advertisement saved.');
  }
  public function adImage(Advertisement $advertisement){
