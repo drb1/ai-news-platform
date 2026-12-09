@@ -4,6 +4,7 @@ import argparse
 import collections
 import concurrent.futures
 import gzip
+import hashlib
 import http.client
 import io
 import json
@@ -13,11 +14,13 @@ import statistics
 import sys
 import threading
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
 MAX_BODY = 2 * 1024 * 1024
+TLS_CONTEXT = ssl.create_default_context()
 VARIANTS = {
     "A": ("identity", False),
     "B": ("identity", False),
@@ -38,7 +41,7 @@ def request_once(target, path, encoding, timeout, marker=None):
         if target.scheme == "https":
             conn = http.client.HTTPSConnection(
                 target.hostname, target.port or 443, timeout=timeout,
-                context=ssl.create_default_context())
+                context=TLS_CONTEXT)
         else:
             conn = http.client.HTTPConnection(target.hostname, target.port or 80, timeout=timeout)
         conn.request("GET", path, headers={
@@ -56,6 +59,9 @@ def request_once(target, path, encoding, timeout, marker=None):
             return {"error": "unexpected_content_encoding"}
         body = resp.read(MAX_BODY + 1)
         total_ms = (time.monotonic() - start) * 1000
+        declared = resp.getheader('Content-Length')
+        if declared is not None and (not declared.isdigit() or int(declared) != len(body)):
+            return {"error": "content_length_mismatch"}
         if not body or len(body) > MAX_BODY:
             return {"error": "empty_or_oversize_body"}
         if actual == "gzip":
@@ -72,7 +78,7 @@ def request_once(target, path, encoding, timeout, marker=None):
             cache = "UNKNOWN"
         return {"headers_ms": headers_ms, "total_ms": total_ms,
                 "wire_bytes": len(body), "cache": cache}
-    except (OSError, http.client.HTTPException, EOFError, ValueError):
+    except (OSError, http.client.HTTPException, EOFError, ValueError, zlib.error):
         return {"error": "connection_or_decode_error"}
     finally:
         if conn is not None:
@@ -163,7 +169,8 @@ def run(args):
         "variant": args.variant, "path": args.path, "encoding": encoding,
         "settings": {"levels": levels, "requests": args.requests, "rounds": args.rounds,
                      "cooldown": args.cooldown, "timeout": args.timeout,
-                     "p95_ms": args.p95_ms, "max_ms": args.max_ms},
+                     "p95_ms": args.p95_ms, "max_ms": args.max_ms,
+                     "marker_sha256": hashlib.sha256(args.expect_marker.encode("utf-8")).hexdigest() if args.expect_marker else None},
         "preflight": [], "runs": [], "passed": False,
     }
     # Five independent guest requests; no cookies retained, no redirect followed.
