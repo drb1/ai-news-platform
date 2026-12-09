@@ -10,7 +10,7 @@
     <div class="card ad-stat"><span>Total impressions</span><strong>{{ number_format($totals->impressions) }}</strong></div>
     <div class="card ad-stat"><span>Total clicks</span><strong>{{ number_format($totals->clicks) }}</strong></div>
 </div>
-<p class="muted">Running means enabled and within scheduled dates; it is displayed only in a published, rendered placement. All active campaigns in the same placement are stacked, newest first. No separate extra slot is needed. Existing designs and campaign records are retained. Impressions are first-party viewable impressions, not unique people.</p>
+<p class="muted">Running means enabled and within scheduled dates; it is displayed only in a published, rendered placement. All active campaigns in the same placement are stacked, newest first. No separate extra slot is needed. Existing designs and campaign records are retained. Impressions are first-party viewable impressions, not unique people. Creative previews are available on the edit page to avoid downloading every banner.</p>
 <p><a class="small-link" href="{{ route('design.index') }}#homepage-builder">Manage homepage placements</a> · <a class="small-link" href="{{ route('editorial.media') }}">Media library</a> · <a class="small-link" href="{{ route('editorial.analytics.export') }}">Export campaign CSV</a></p>
 <section class="card">
     <h2>Campaigns</h2>
