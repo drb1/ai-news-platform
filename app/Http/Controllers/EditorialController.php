@@ -35,6 +35,13 @@ class EditorialController {
  }
  public function adImage(Advertisement $advertisement){
   $ad=Advertisement::visible()->with('media')->findOrFail($advertisement->id);
+  abort_unless($ad->media && \App\Editorial\MediaObjects::exists($ad->media->path),404);
+  $width=request()->query('w');
+  if($width!==null){
+   abort_unless(is_string($width)&&in_array($width,array_map('strval',\App\Editorial\AdImageDelivery::WIDTHS),true),404);
+   $variant=\App\Editorial\AdImageDelivery::variant($ad->media,$width);
+   if($variant)return response()->file($variant,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);
+  }
   return \App\Editorial\MediaObjects::response($ad->media->path,['Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);
  }
  public function staff(Access $access){$access->requireOwner();return view('admin.staff',['members'=>app(CurrentSite::class)->get()->members()->orderBy('name')->get()]);}
