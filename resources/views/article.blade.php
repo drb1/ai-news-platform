@@ -66,7 +66,7 @@
     @include('themes.article-video',['videoId'=>$article->youtube_id,'videoTitle'=>$headline])
 @elseif($editionImage)
     <figure>
-        <img class="article-image" src="{{ $shareImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
+        <img class="article-image" @if($responsiveSources=\App\Editorial\NewsImage::srcset($shareImage)) srcset="{{ $responsiveSources }}" sizes="(max-width: 900px) 96vw, 900px" @endif src="{{ $shareImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
         @if($editionCredit)
             <figcaption>{{ $editionCredit==='AI-generated illustration'?($english?'AI-generated illustration (not a photograph)':'एआईद्वारा सिर्जित चित्र (वास्तविक तस्बिर होइन)'):'Photo: '.$editionCredit }}</figcaption>
         @endif
@@ -109,7 +109,8 @@
     @if($block['type']==='text')
         {!! $block['html'] !!}
     @elseif($block['type']==='image')
-        <figure class="inline-news-image"><img src="{{ route('article.inlineImage',['article'=>$article->slug,'asset'=>$block['asset']->id]) }}" alt="{{ $block['asset']->alt_text??'' }}" data-gallery-image loading="lazy" decoding="async"><figcaption>{{ $block['caption'] }} @if($block['asset']->credit) · {{ $block['asset']->credit }} @endif</figcaption></figure>
+        @php($inlineImageUrl=route('article.inlineImage',['article'=>$article->slug,'asset'=>$block['asset']->id]))
+         <figure class="inline-news-image"><img @if($responsiveSources=\App\Editorial\NewsImage::srcset($inlineImageUrl)) srcset="{{ $responsiveSources }}" sizes="(max-width: 900px) 96vw, 900px" @endif src="{{ $inlineImageUrl }}" alt="{{ $block['asset']->alt_text??'' }}" data-gallery-image loading="lazy" decoding="async"><figcaption>{{ $block['caption'] }} @if($block['asset']->credit) · {{ $block['asset']->credit }} @endif</figcaption></figure>
     @else
         @include('advertisement',['placement'=>$block['slot']])
     @endif
