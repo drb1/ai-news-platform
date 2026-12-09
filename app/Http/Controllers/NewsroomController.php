@@ -12,7 +12,7 @@ class NewsroomController {
   if(in_array($status,['draft','review','scheduled','published','archived'],true))$q->where('status',$status);
   if($search!=='')$q->where('title','like','%'.$search.'%');
   if($category>0)$q->where('category_id',$category);
-  return view('admin.index',['articles'=>$q->with(['category','user'])->latest('updated_at')->orderByDesc('id')->simplePaginate(20)->withQueryString(),'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get()]);
+  return view('admin.index',['articles'=>$q->select(['id','category_id','user_id','title','author_name','source_language','image_path','status','scheduled_at','updated_at'])->with(['category:id,name_en','user:id,name'])->latest('updated_at')->orderByDesc('id')->simplePaginate(20)->withQueryString(),'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get()]);
  }
  private function form(Article $article){
   return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(),'outputs'=>$article->exists&&$this->access()->publisher()?$article->outputs()->where('source_hash',$article->sourceHash())->get()->keyBy('kind'):collect(),'assets'=>$this->access()->publisher()?\App\Models\MediaAsset::orderBy('name')->get():collect(),'canPublish'=>$this->access()->publisher(),'authors'=>$this->access()->publisher()?app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']):collect(),'aiJobs'=>$article->exists&&$this->access()->publisher()?\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$article->sourceHash())->latest('id')->get()->unique('kind')->keyBy('kind'):collect(),'events'=>$article->exists?$article->events()->with('actor')->latest('id')->limit(20)->get():collect()]);
