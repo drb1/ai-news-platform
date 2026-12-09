@@ -11,7 +11,11 @@ final class Edition {
  public static function body(Article $article):string{return \App\Editorial\ArticleText::plain($article->editionBody(self::english()),$article->editionFormat(self::english()));}
  public static function timezone():string{
   $zone=app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile['timezone']??'UTC';
-  return in_array($zone,timezone_identifiers_list(\DateTimeZone::ALL_WITH_BC),true)?$zone:'UTC';
+  // The IANA identifier set is immutable within the PHP process. Keep only
+  // that shared set, never a tenant's selected timezone.
+  static $validZones=null;
+  $validZones??=array_fill_keys(timezone_identifiers_list(\DateTimeZone::ALL_WITH_BC),true);
+  return is_string($zone)&&isset($validZones[$zone])?$zone:'UTC';
  }
  public static function date(CarbonInterface $date,bool $long=false,bool $time=false):string{
   $d=$date->copy()->setTimezone(self::timezone());

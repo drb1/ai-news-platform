@@ -20,4 +20,26 @@ final class PublicFeedTest extends TestCase{
    $this->assertNotContains($article->id,$feed->rows($query(),'latest',60,false)->pluck('id')->all());
   });
  }
+ public function test_homepage_uses_bounded_feed_without_archive_count_and_keeps_later_pages():void{
+  $this->seed();
+  config(['lnn.public_feed_ttl'=>60]);
+  $site=Website::firstOrFail();
+  app(CurrentSite::class)->run($site,function(){
+   $category=\App\Models\Category::firstOrFail();
+   $user=\App\Models\User::create(['name'=>'Home author','email'=>'home-feed-author@example.test','password'=>'test-password-123']);
+   for($i=1;$i<=15;$i++)Article::create(['category_id'=>$category->id,'user_id'=>$user->id,'slug'=>'home-perf-'.$i,'title'=>'Performance story '.$i,'body'=>'Story','status'=>'published','published_at'=>now()->subMinutes($i),'featured'=>true]);
+  });
+  $db=\Illuminate\Support\Facades\DB::connection();
+  $db->flushQueryLog();$db->enableQueryLog();
+  try{
+   $this->get('http://'.$site->domain.'/')->assertOk()->assertViewHas('articles',fn($rows)=>$rows instanceof \Illuminate\Pagination\Paginator&&$rows->count()===12&&$rows->hasMorePages());
+   $queries=$db->getQueryLog();
+  }finally{$db->disableQueryLog();$db->flushQueryLog();}
+  foreach($queries as $query){
+   $sql=strtolower($query['query']);
+   $this->assertFalse(str_contains($sql,'count(*) as aggregate')&&str_contains($sql,'articles'),'Homepage must not count the archive: '.$sql);
+  }
+  $this->get('http://'.$site->domain.'/?page=2')->assertOk()->assertViewHas('articles',fn($rows)=>$rows instanceof \Illuminate\Pagination\LengthAwarePaginator&&$rows->currentPage()===2);
+ }
+
 }

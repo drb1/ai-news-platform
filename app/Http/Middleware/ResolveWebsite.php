@@ -51,11 +51,23 @@ class ResolveWebsite {
    $origin=$scheme.'://'.$request->getHttpHost();
    config([$key=>$secrets[$provider.'_callback']??($origin.'/reader/auth/'.$provider.'/callback')]);
   }
+  // Opt-in aggregate diagnostics only; no SQL, bindings, cookies or reader IDs
+  // are emitted. Limit the query log to the two public homepage routes.
+  $profile=config('lnn.homepage_profile',false)&&$request->isMethod('GET')&&$request->routeIs('home','home.en');
+  $connection=$profile?\Illuminate\Support\Facades\DB::connection():null;
+  $ownQueryLog=$connection&&!$connection->logging();
+  $queryOffset=$connection?count($connection->getQueryLog()):0;
+  if($ownQueryLog)$connection->enableQueryLog();
   try{
    $response=app(CurrentSite::class)->run($site,fn()=>$next($request));$ms=(int)((microtime(true)-$start)*1000);
+   if($connection){
+    $queries=array_slice($connection->getQueryLog(),$queryOffset);
+    $dbMs=round(array_sum(array_column($queries,'time')),2);
+    \Illuminate\Support\Facades\Log::info('Homepage performance profile',['website_id'=>$site->id,'route'=>$request->route()->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms,'db_queries'=>count($queries),'db_ms'=>$dbMs,'other_ms_estimate'=>max(0,round($ms-$dbMs,2))]);
+   }
    if($ms>2000||$response->getStatusCode()>=500)\Illuminate\Support\Facades\Log::warning('Publisher request monitor',['website_id'=>$site->id,'route'=>$request->route()?->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms]);
    if(config('lnn.deployment_role')!=='production')$response->headers->set('X-Robots-Tag','noindex, nofollow');
    return $response;
-  }finally{config($previous);}
+  }finally{if($ownQueryLog){$connection->disableQueryLog();$connection->flushQueryLog();}config($previous);}
  }
 }

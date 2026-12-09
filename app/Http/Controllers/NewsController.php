@@ -3,7 +3,18 @@ namespace App\Http\Controllers;
 use App\Models\{Article,Category};use App\Themes\Edition;use Illuminate\Support\Facades\Storage;
 class NewsController {
  private function getPublic(Article $article): Article{return Article::visible()->with(['category','user','outputs'])->findOrFail($article->id);}
- public function home(){return view('home',['articles'=>Article::visible()->newsOnly()->forEdition(Edition::english())->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->orderByDesc('id')->paginate(12),'category'=>null]);}
+ public function home(){
+  $english=Edition::english();
+  $query=Article::visible()->newsOnly()->forEdition($english)->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->orderByDesc('id');
+  // The magazine's first page never displays an archive total. Keep the
+  // existing ranked, visibility-checked feed cache and fetch one extra row
+  // for pagination metadata instead of counting every eligible article.
+  if(\Illuminate\Pagination\Paginator::resolveCurrentPage()===1){
+   $rows=app(\App\Editorial\PublicFeed::class)->rows($query,'home',13,$english);
+   $articles=new \Illuminate\Pagination\Paginator($rows,12,1,['path'=>\Illuminate\Pagination\Paginator::resolveCurrentPath()]);
+  }else{$articles=$query->paginate(12);}
+  return view('home',['articles'=>$articles,'category'=>null]);
+ }
  public function search(\Illuminate\Http\Request $r){
   $d=$r->validate(['q'=>'required|string|max:100']);$q=trim($d['q']);$en=Edition::english();
   $ids=app(\App\Services\SemanticNews::class)->search($q,$en);

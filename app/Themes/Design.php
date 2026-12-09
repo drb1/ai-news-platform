@@ -38,7 +38,13 @@ class Design {
   if($cats===null){$cats=Category::when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('slug','not like','demo-%'))->orderBy('id')->get()->keyBy('id');request()->attributes->set('public.menu.categories.'.app(CurrentSite::class)->id(),$cats);}
   return $d['menu_mode']==='all'?$cats:collect($d['menu'])->map(fn($id)=>$cats->get((int)$id))->filter();
  }
- public function logo(array $d):?MediaAsset{return !empty($d['logo_id'])?MediaAsset::find($d['logo_id']):null;}
+ public function logo(array $d):?MediaAsset{
+  if(empty($d['logo_id']))return null;
+  $key='public.design.logo.'.app(CurrentSite::class)->id().'.'.(int)$d['logo_id'];
+  $attributes=request()->attributes;
+  if(!$attributes->has($key))$attributes->set($key,MediaAsset::find($d['logo_id']));
+  return $attributes->get($key);
+ }
  public static function color($value,string $fallback):string{return is_string($value)&&preg_match('/^#[0-9a-f]{6}$/iD',$value)?$value:$fallback;}
  public static function ink(string $hex):string{
   $hex=self::color($hex,'#142539');$rgb=[];
