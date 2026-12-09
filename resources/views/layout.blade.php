@@ -28,7 +28,9 @@
         <link rel="alternate" hreflang="en" href="{{ \App\Themes\Edition::switchUrl(true) }}">
     @endif
     @yield('meta')
-    @php($readerBundle=public_path('build/public-reader.css'))
+    @php
+        $readerBundle=public_path('build/public-reader.css');
+    @endphp
     @if(is_file($readerBundle))
         @php
             $fontPrefix=$en?'noto-sans-latin-':'noto-sans-devanagari-devanagari-';
