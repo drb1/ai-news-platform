@@ -2,6 +2,8 @@
  const selector = 'img[data-news-thumbnail]';
  const placeholder = '/images/news-placeholder.svg';
  function fail(img) {
+  // If the selected derivative fails, retry the existing protected full-size src.
+  if (img.hasAttribute('srcset')) { img.removeAttribute('srcset'); img.removeAttribute('sizes'); return; }
   let choices;
   try { choices = JSON.parse(img.dataset.thumbnailFallbacks || '[]'); } catch { choices = []; }
   if (!Array.isArray(choices)) choices = [];

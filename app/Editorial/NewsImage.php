@@ -9,10 +9,23 @@ use Illuminate\Contracts\Cache\LockTimeoutException;
 final class NewsImage{
  public const OPACITY=0.20;
  public const VERSION='center-alpha-v3';
+ public const WIDTHS=[320,640,960,1280];
+ public static function requestedWidth():?int{
+  if(!config('lnn.responsive_news_images',false)||!request()->has('w'))return null;
+  $width=request()->query('w');
+  abort_unless(is_string($width)&&in_array($width,array_map('strval',self::WIDTHS),true),404);
+  return (int)$width;
+ }
+ public static function srcset(string $url):string{
+  if(!config('lnn.responsive_news_images',false))return '';
+  return implode(', ',array_map(fn($w)=>$url.(str_contains($url,'?')?'&':'?').'w='.$w.' '.$w.'w',self::WIDTHS));
+ }
 
  // Public news routes must never fall back to the original photograph if branding fails.
  // Originals remain in private storage for authorized editors.
- public function path(string $source):string{
+ public function path(string $source,?int $width=null):string{
+  if($width!==null&&!in_array($width,self::WIDTHS,true))throw new \InvalidArgumentException('Unsupported image width.');
+  $version=self::VERSION.($width===null?'':'|responsive-v1-'.$width);
   $disk=Storage::disk('local');
   $design=app(Design::class);
   $asset=$design->logo($design->current());
@@ -23,30 +36,30 @@ final class NewsImage{
   $key=null;
   if(!MediaObjects::remote($source)&&(!$logoPath||!MediaObjects::remote($logoPath))){
    $signature=fn($p)=>[$p,$disk->size($p),$disk->lastModified($p)];
-   $key='watermark-pointer:'.app(CurrentSite::class)->id().':'.hash('sha256',json_encode([$signature($source),$logoPath?$signature($logoPath):$design->current()['name'],self::VERSION],JSON_THROW_ON_ERROR));
+   $key='watermark-pointer:'.app(CurrentSite::class)->id().':'.hash('sha256',json_encode([$signature($source),$logoPath?$signature($logoPath):$design->current()['name'],$version],JSON_THROW_ON_ERROR));
    try{$target=Cache::get($key);}catch(\Throwable){$target=null;}
    if($target){if(is_string($target)&&str_starts_with($target,'sites/'.app(CurrentSite::class)->id().'/watermarked/')&&$disk->exists($target))return $target;}
   }
-  $target=MediaObjects::withFile($source,function($full)use($asset,$design,$source,$disk,$logoPath){
-   if($logoPath)return MediaObjects::withFile($logoPath,fn($logo)=>$this->branded($source,$full,$logo,$disk));
-   return $this->branded($source,$full,$this->textMark($design->current()['name']),$disk);
+  $target=MediaObjects::withFile($source,function($full)use($asset,$design,$source,$disk,$logoPath,$width,$version){
+   if($logoPath)return MediaObjects::withFile($logoPath,fn($logo)=>$this->branded($source,$full,$logo,$disk,$width,$version));
+   return $this->branded($source,$full,$this->textMark($design->current()['name']),$disk,$width,$version);
   });
   if($key)try{Cache::put($key,$target,now()->addMinutes(5));}catch(\Throwable){}return $target;
  }
- private function branded(string $source,string $full,string $logo,$disk):string{
+ private function branded(string $source,string $full,string $logo,$disk,?int $width,string $version):string{
   abort_unless($logo&&is_file($logo),503,'A publisher logo is required for public news images.');
   $sourceHash=hash_file('sha256',$full);$logoHash=hash_file('sha256',$logo);
   abort_unless($sourceHash&&$logoHash,503,'Image processing unavailable.');
   $site=app(CurrentSite::class)->id();
-  $key=hash('sha256',$source.'|'.$sourceHash.'|'.$logoHash.'|'.self::VERSION);
+  $key=hash('sha256',$source.'|'.$sourceHash.'|'.$logoHash.'|'.$version);
   $target='sites/'.$site.'/watermarked/'.$key.'.webp';
   if($disk->exists($target))return $target;
   abort_unless(extension_loaded('gd')&&function_exists('imagewebp'),503,'PHP GD with WebP is required for protected news images.');
   $lock=Cache::lock('watermark:'.$site.':'.$key,30);
   try{
-   return $lock->block(5,function()use($disk,$target,$full,$logo){
+   return $lock->block(5,function()use($disk,$target,$full,$logo,$width){
     if($disk->exists($target))return $target;
-    $bytes=self::render($full,$logo);
+    $bytes=self::render($full,$logo,$width);
     $tmp=$target.'.'.\Illuminate\Support\Str::uuid().'.tmp';
     try{
      if(!$disk->put($tmp,$bytes)||!$disk->move($tmp,$target))throw new \RuntimeException('Cannot save branded image.');
@@ -73,7 +86,8 @@ final class NewsImage{
   }
   return $disk->path($key);
  }
- public static function render(string $source,string $logo):string{
+ public static function render(string $source,string $logo,?int $width=null):string{
+  if($width!==null&&!in_array($width,self::WIDTHS,true))throw new \InvalidArgumentException('Unsupported image width.');
   $info=@getimagesize($source);$logoInfo=@getimagesize($logo);
   if(!$info||!$logoInfo||$info[0]*$info[1]>30000000||$logoInfo[0]*$logoInfo[1]>10000000)throw new \RuntimeException('Invalid or oversized image.');
   $image=@imagecreatefromstring(file_get_contents($source));$mark=@imagecreatefromstring(file_get_contents($logo));
@@ -81,6 +95,14 @@ final class NewsImage{
   if(!imageistruecolor($image))imagepalettetotruecolor($image);
   if(!imageistruecolor($mark))imagepalettetotruecolor($mark);
   $w=imagesx($image);$h=imagesy($image);
+  if($width!==null&&$w>$width){
+   $height=max(1,(int)round($h*$width/$w));
+   $resized=imagecreatetruecolor($width,$height);
+   imagealphablending($resized,false);imagesavealpha($resized,true);
+   imagefill($resized,0,0,imagecolorallocatealpha($resized,0,0,0,127));
+   if(!imagecopyresampled($resized,$image,0,0,0,0,$width,$height,$w,$h))throw new \RuntimeException('Cannot resize branded image.');
+   $image=$resized;$w=$width;$h=$height;
+  }
   $ratio=min($w*.28/imagesx($mark),$h*.42/imagesy($mark),360/imagesx($mark),360/imagesy($mark));
   $mw=max(1,(int)round(imagesx($mark)*$ratio));$mh=max(1,(int)round(imagesy($mark)*$ratio));
   $overlay=imagecreatetruecolor($mw,$mh);
@@ -96,7 +118,7 @@ final class NewsImage{
   imagealphablending($image,true);imagesavealpha($image,true);
   imagecopy($image,$overlay,(int)floor(($w-$mw)/2),(int)floor(($h-$mh)/2),0,0,$mw,$mh);
   ob_start();
-  try{$ok=imagewebp($image,null,90);$bytes=ob_get_contents();}finally{ob_end_clean();}
+  try{$ok=imagewebp($image,null,$width===null?90:($width<=640?78:84));$bytes=ob_get_contents();}finally{ob_end_clean();}
   if(!$ok||!is_string($bytes)||strlen($bytes)<12)throw new \RuntimeException('Cannot encode branded image.');
   return $bytes;
  }
