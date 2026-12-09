@@ -9,7 +9,7 @@ RUN npm run build
 FROM php:8.5-apache-bookworm
 WORKDIR /var/www/html
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    supervisor git unzip curl imagemagick libpq-dev libsqlite3-dev libonig-dev libicu-dev libzip-dev \
+    supervisor git unzip curl imagemagick gifsicle webp util-linux libpq-dev libsqlite3-dev libonig-dev libicu-dev libzip-dev \
     libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
  && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
  && docker-php-ext-install -j"$(nproc)" pdo_pgsql pdo_mysql intl zip bcmath pcntl gd \
