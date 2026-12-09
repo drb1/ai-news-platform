@@ -52,9 +52,10 @@ class ResolveWebsite {
    config([$key=>$secrets[$provider.'_callback']??($origin.'/reader/auth/'.$provider.'/callback')]);
   }
   // Opt-in aggregate diagnostics only; no SQL, bindings, cookies or reader IDs
-  // are emitted. Limit the query log to the two public homepage routes.
+  // are emitted. Only explicitly enabled public GET page routes are profiled.
   $profile=config('lnn.homepage_profile',false)&&$request->isMethod('GET')&&$request->routeIs('home','home.en');
-  $connection=$profile?\Illuminate\Support\Facades\DB::connection():null;
+  $pageProfile=config('lnn.public_page_profile',false)&&$request->isMethod('GET')&&$request->routeIs('article','article.en','legacy','legacy.en','legacy.ne','category','category.en');
+  $connection=($profile||$pageProfile)?\Illuminate\Support\Facades\DB::connection():null;
   $ownQueryLog=$connection&&!$connection->logging();
   $queryOffset=$connection?count($connection->getQueryLog()):0;
   if($ownQueryLog)$connection->enableQueryLog();
@@ -63,7 +64,7 @@ class ResolveWebsite {
    if($connection){
     $queries=array_slice($connection->getQueryLog(),$queryOffset);
     $dbMs=round(array_sum(array_column($queries,'time')),2);
-    \Illuminate\Support\Facades\Log::info('Homepage performance profile',['website_id'=>$site->id,'route'=>$request->route()->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms,'db_queries'=>count($queries),'db_ms'=>$dbMs,'other_ms_estimate'=>max(0,round($ms-$dbMs,2))]);
+    \Illuminate\Support\Facades\Log::info($profile?'Homepage performance profile':'Public page performance profile',['website_id'=>$site->id,'route'=>$request->route()->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms,'db_queries'=>count($queries),'db_ms'=>$dbMs,'other_ms_estimate'=>max(0,round($ms-$dbMs,2))]);
    }
    if($ms>2000||$response->getStatusCode()>=500)\Illuminate\Support\Facades\Log::warning('Publisher request monitor',['website_id'=>$site->id,'route'=>$request->route()?->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms]);
    if(config('lnn.deployment_role')!=='production')$response->headers->set('X-Robots-Tag','noindex, nofollow');
