@@ -449,8 +449,8 @@ Artisan::command('news:prepare-ad-images {--domain=} {--limit=20} {--only-id=*} 
    $seen[$ad->media_asset_id]=true;
    if(!$this->option('force')&&(\App\Editorial\AdImageDelivery::manifest($ad->media)['variants']??[]))continue;
    if($processed++ >= $limit)break;
-   try{$this->line('Advertisement '.$ad->id.': '.\App\Editorial\AdImageDelivery::prepare($ad->media,(bool)$this->option('force')||!empty($ids)));}
-   catch(\Throwable $e){$errors++;$this->error('Advertisement '.$ad->id.': conversion failed; original preserved ('.get_class($e).').');}
+   try{$this->line('Advertisement '.$ad->id.': '.\App\Editorial\AdImageDelivery::prepare($ad->media,(bool)$this->option('force')));}
+   catch(\Throwable $e){$errors++;$message=$e->getMessage();$safe=$e instanceof \RuntimeException && preg_match('/^(?:GIF |Invalid GIF|Truncated animation|All variants failed: |Unsupported advertisement|Insufficient derivative storage)/',$message)?$message:get_class($e);$this->error('Advertisement '.$ad->id.': conversion failed; original preserved ('.$safe.').');}
   }
   return $errors?1:0;
  });
