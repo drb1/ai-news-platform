@@ -34,6 +34,8 @@
             button.dataset.videoId = previous.id;
             const thumb = button.querySelector('img');
             if (thumb) {
+                thumb.removeAttribute('srcset');
+                thumb.removeAttribute('sizes');
                 thumb.classList.remove('is-logo-fallback');
                 thumb.dataset.thumbnailFallbacks = JSON.stringify([thumb.dataset.thumbnailLogo, '/images/news-placeholder.svg'].filter(Boolean));
                 thumb.src = 'https://i.ytimg.com/vi/' + previous.id + '/hqdefault.jpg';
