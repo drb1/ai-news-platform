@@ -8,7 +8,7 @@
     $demo=\App\Editorial\DemoNews::allowed() && (request()->attributes->has('demo.has_articles') ? (bool)request()->attributes->get('demo.has_articles') : \App\Models\Article::visible()->where('is_demo',true)->exists());
     request()->attributes->set('demo.has_articles',$demo);
     $logo=$design->logo($d);
-    $logoUrl=$logo?route($design->preview()?'design.draftLogo':'design.logo',[],false):null;
+    $logoUrl=$logo?route($design->preview()?'design.draftLogo':'design.logo',$design->preview()?[]:['w'=>320],false):null;
 @endphp
 <!doctype html>
 <html lang="@yield('lang',$en?'en':'ne')">
@@ -50,7 +50,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=2">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=3">
     @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
@@ -88,9 +88,9 @@
                 <a class="center-brand" href="{{ \App\Themes\Edition::route('home') }}" aria-label="{{ $d['name'] }} home">
                     @if($logoUrl)
                         @if($d['logo_shape']==='round')
-                            <span class="round-logo-frame" style="--logo-zoom:{{ 100/(100-2*max(0,min(25,(int)$d['logo_trim']))) }}"><img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}"></span>
+                            <span class="round-logo-frame" style="--logo-zoom:{{ 100/(100-2*max(0,min(25,(int)$d['logo_trim']))) }}"><img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt=""></span>
                         @else
-                            <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">
+                            <img class="tenant-masthead-logo" src="{{ $logoUrl }}" alt="">
                         @endif
                     @else
                         <b title="{{ $d['name'] }}">{{ $d['name'] }}</b>
