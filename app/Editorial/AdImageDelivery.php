@@ -48,8 +48,16 @@ final class AdImageDelivery
             foreach ($logo?self::LOGO_WIDTHS:self::WIDTHS as $width) {
                 if (isset($data['variants'][$width]) && is_int($data['variants'][$width]) && $data['variants'][$width]>0 && $data['variants'][$width]<=$width && $disk->exists($dir.'/'.$width.'.webp')) $variants[$width]=$data['variants'][$width];
             }
+            if(count($variants)!==count($data['variants']))return null;
             return ['width'=>$data['width'],'height'=>$data['height'],'variants'=>$variants,'directory'=>$dir];
         } catch (\Throwable) { return null; }
+    }
+
+    public static function logoWidth(MediaAsset $asset): ?int
+    {
+        $meta=self::manifest($asset,true);
+        foreach(array_reverse(self::LOGO_WIDTHS) as $width)if(isset($meta['variants'][$width]))return $width;
+        return null;
     }
 
     public static function presentation(MediaAsset $asset): array
@@ -102,8 +110,8 @@ final class AdImageDelivery
                 $format=match($info[2]) {IMAGETYPE_GIF=>'gif',IMAGETYPE_PNG=>'png',IMAGETYPE_JPEG=>'jpeg',IMAGETYPE_WEBP=>'webp',default=>null};
                 if (!$format) throw new \RuntimeException('Unsupported advertisement format.');
                 $input=$format.':'.$source;
-                $frames=trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n\n',$input]),20));
-                $count=(int)strtok($frames,"\n");
+                $frames=trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n:%T\n',$input]),20));
+                $count=(int)strtok($frames,":");
                 if ($count<1 || $count>300) throw new \RuntimeException('Unsupported advertisement frame count.');
                 $manifest=['width'=>$info[0],'height'=>$info[1],'variants'=>[]];
                 $seen=[];
@@ -118,8 +126,8 @@ final class AdImageDelivery
                         $args=array_merge($args,['-resize',$width.'x>','-quality','76','-define','webp:method=4','webp:'.$tmp]);
                         self::process($args);
                         $out=@getimagesize($tmp);
-                        $convertedFrames=trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n\n','webp:'.$tmp]),20));
-                        if (!$out || $out[2]!==IMAGETYPE_WEBP || $out[0]!==$actual || abs($out[1]-round($info[1]*$actual/$info[0]))>1 || (int)strtok($convertedFrames,"\n")!==$count || filesize($tmp)>=$bytes) continue;
+                        $convertedFrames=trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n:%T\n','webp:'.$tmp]),20));
+                        if (!$out || $out[2]!==IMAGETYPE_WEBP || $out[0]!==$actual || abs($out[1]-round($info[1]*$actual/$info[0]))>1 || $convertedFrames!==$frames || filesize($tmp)>=$bytes) continue;
                         if (!rename($tmp,$folder.'/'.$width.'.webp')) throw new \RuntimeException('Cannot publish derivative.');
                         $manifest['variants'][$width]=$out[0];
                     } finally { if (is_file($tmp)) unlink($tmp); }
