@@ -98,4 +98,27 @@ class DesignTest extends TestCase {
   $this->post($url.'/publish',['revision'=>3])->assertRedirect();
   $this->get($home)->assertDontSee('class="round-logo-frame"',false)->assertSee('src="/branding/logo"',false);
  }
+ public function test_image_stack_is_selectable_and_only_first_headline_has_a_photo():void{
+  [$s,$owner]=$this->publisher();
+  app(CurrentSite::class)->run($s,function()use($owner,$s){
+   $cat=Category::firstOrFail();
+   foreach([1,2,3] as $i)Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'title'=>'Stack story '.$i,'slug'=>'stack-story-'.$i,'body'=>'News content','image_path'=>'sites/'.$s->id.'/articles/stack-'.$i.'.jpg','status'=>'published','published_at'=>now()->subMinutes($i)]);
+  });
+  $url=$this->url($s,'/newsroom/design');
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('value="image_stack"',false);
+  $this->post($url.'/draft',$this->data()+['headline_layout'=>'image_stack'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $html=$this->get($this->url($s,'/'))->assertOk()->getContent();
+  $dom=new \DOMDocument();
+  $dom->loadHTML('<?xml encoding="UTF-8">'.$html,LIBXML_NOERROR|LIBXML_NOWARNING|LIBXML_NONET);
+  $xpath=new \DOMXPath($dom);
+  $section='//section[contains(concat(" ",normalize-space(@class)," ")," headline-image-stack ")]';
+  $this->assertSame(1,$xpath->query($section.'//a[@class="headline-lead-picture"]/img')->length);
+  $this->assertStringContainsString('/news/stack-story-1/image',$xpath->query($section.'//a[@class="headline-lead-picture"]/img')->item(0)->getAttribute('src'));
+  $this->assertSame('Stack story 1',trim($xpath->query($section.'/h1')->item(0)->textContent));
+  $this->assertSame(2,$xpath->query($section.'/h2')->length);
+  $this->assertSame('Stack story 2',trim($xpath->query($section.'/h2')->item(0)->textContent));
+  $this->assertSame('Stack story 3',trim($xpath->query($section.'/h2')->item(1)->textContent));
+ }
+
 }

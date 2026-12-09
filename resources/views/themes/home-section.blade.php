@@ -86,9 +86,7 @@
                 </div>
             @endif
         </section>
-        @if($isLead)
-            @include('advertisement',['placement'=>'home_after_'.$position])
-            @include('advertisement',['placement'=>'home_after_'.$position.'_extra'])
-        @endif
+        @include('advertisement',['placement'=>'home_after_'.$position])
+        @include('advertisement',['placement'=>'home_after_'.$position.'_extra'])
     @endif
 @endif

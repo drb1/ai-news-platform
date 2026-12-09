@@ -29,13 +29,13 @@
     @yield('meta')
     <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/video-showcase.css?v=1"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/publisher-presets.css?v=1"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
-<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=4"><link rel="stylesheet" href="/css/reader-community.css?v=8">@include('themes.captcha')
+<script src="/js/reader-theme.js?v=2"></script><link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}"><link rel="stylesheet" href="/css/reader-upgrades.css?v=5"><link rel="stylesheet" href="/css/reader-community.css?v=8">@include('themes.captcha')
 @include('themes.session-activity')
 @if(is_file(public_path('build/typography.css')))
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=1">
 <style>
 .theme-lead .site-header .lead-masthead{min-height:0;padding-block:8px}
 .theme-lead .center-brand img.tenant-masthead-logo{display:block;width:auto;height:auto;max-height:76px;max-width:min(220px,100%);object-fit:contain}

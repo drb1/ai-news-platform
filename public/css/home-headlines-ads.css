@@ -1,0 +1,22 @@
+/* Featured photo is above the first headline; other two remain text only. */
+.public-site .headline-image-stack .headline-lead-picture{display:block;width:100%;max-width:100%;margin:0 auto 8px;overflow:hidden;border-radius:10px;background:var(--soft,#eee)}
+.public-site .headline-image-stack .headline-lead-picture img{display:block;width:100%;height:auto;max-height:min(65vh,680px);object-fit:contain;margin:0 auto}
+.public-site .headline-image-stack .headline-lead-picture img.is-logo-fallback{height:clamp(145px,25vw,300px);object-fit:contain}
+.public-site .headline-image-stack .first-headline{font-size:clamp(28px,4vw,52px)!important;line-height:1.5;letter-spacing:normal;overflow-wrap:break-word}
+.public-site .headline-image-stack .support-headline{font-size:clamp(23px,3vw,40px)!important;line-height:1.5;letter-spacing:normal;overflow-wrap:break-word}
+.public-site .headline-image-stack .headline-byline{padding-bottom:12px}
+@media(max-width:600px){
+ .public-site .headline-image-stack .first-headline{font-size:clamp(24px,6.5vw,34px)!important}
+ .public-site .headline-image-stack .support-headline{font-size:clamp(21px,5.5vw,28px)!important}
+ .public-site .headline-image-stack .headline-lead-picture img{max-height:none}
+}
+/* Original banner aspect ratios (including animated GIFs), never a fixed 10:1 box. */
+.public-site .ad-banner:not(.square-ad){display:block;box-sizing:border-box;width:100%;max-width:none;height:auto;min-height:0;aspect-ratio:auto;margin:0 auto 16px;padding:0;border-radius:6px;overflow:hidden}
+.public-site .ad-banner>a{display:block;width:100%;height:auto;line-height:0}
+.public-site .ad-banner:not(.square-ad)>a>img{display:block;width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0}
+.public-site .ad-banner.square-ad{box-sizing:border-box;width:100%;max-width:300px;height:auto;min-height:0;aspect-ratio:auto;padding:0;overflow:hidden;margin:0 auto 12px}
+.public-site .ad-banner.square-ad>a>img{display:block;width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0}
+@media(max-width:600px){
+ .public-site .ad-banner:not(.square-ad){margin-bottom:12px}
+ .public-site .ad-banner.square-ad{max-width:min(300px,100%)}
+}

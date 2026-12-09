@@ -42,9 +42,12 @@
             @if(($d['headline_layout']??'briefing')==='briefing')
                 @include('themes.daily-briefing',['hero'=>$hero])
             @else
-            <section class="headline-stack" aria-label="{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
+            <section class="headline-stack{{ ($d['headline_layout']??'briefing')==='image_stack'?' headline-image-stack':'' }}" aria-label="{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
                 @foreach($articles->take(3) as $item)
                     @if($loop->first)
+                        @if(($d['headline_layout']??'briefing')==='image_stack')
+                            <a class="headline-lead-picture" href="{{ \App\Themes\Edition::route('article',$item) }}" aria-label="{{ \App\Themes\Edition::title($item) }}">@include('themes.story-thumbnail',['item'=>$item,'priorityImage'=>true])</a>
+                        @endif
                         <h1 class="first-headline"><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h1>
                     @else
                         <h2 class="support-headline"><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2>
@@ -78,9 +81,11 @@
                 </section>
                 @endif
         @elseif(in_array($d['template'],['wire','journal'],true))
+            @include('advertisement',['placement'=>'home_top'])
             @include('themes.alternative-home')
             @include('themes.shorts-feed')
         @else
+            @include('advertisement',['placement'=>'home_top'])
             @include('themes.shorts-feed')
             <section class="theme-section"><div class="section-heading"><h1>{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}</h1></div><div class="lead-grid">@foreach($articles->take(3) as $item) @include('themes.story',['lead'=>$loop->first,'excerpt'=>$loop->first]) @endforeach</div></section>
             @if($articles->count()>3)
