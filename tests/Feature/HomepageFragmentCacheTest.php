@@ -92,6 +92,29 @@ final class HomepageFragmentCacheTest extends TestCase{
   ])->once();
  }
 
+ public function test_empty_apache_authorization_and_range_placeholders_do_not_skip_guest_cache():void{
+  $this->seed();$this->enable();
+  $site=Website::firstOrFail();
+  $this->story($site,'ApacheGuestStory');
+  $url='http://'.$site->domain.'/';
+  $empty=['HTTP_AUTHORIZATION'=>'','REDIRECT_HTTP_AUTHORIZATION'=>'','HTTP_RANGE'=>''];
+  $this->call('GET',$url,[],[],[],$empty)->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSee('ApacheGuestStory');
+  $this->call('GET',$url,[],[],[],$empty)->assertOk()->assertHeader('X-Homepage-Cache','HIT');
+  foreach([
+   ['HTTP_AUTHORIZATION'=>'Bearer fixture-not-a-credential'],
+   ['HTTP_AUTHORIZATION'=>'Basic '.base64_encode('fixture:placeholder')],
+   ['HTTP_AUTHORIZATION'=>'malformed'],
+   ['REDIRECT_HTTP_AUTHORIZATION'=>'Bearer fixture-not-a-credential'],
+   ['PHP_AUTH_USER'=>'fixture','PHP_AUTH_PW'=>'placeholder'],
+   ['REMOTE_USER'=>'fixture'],
+   ['HTTP_RANGE'=>'bytes=0-10'],
+   ['HTTP_RANGE'=>'malformed'],
+  ] as $server){
+   $this->call('GET',$url,[],[],[],array_replace($empty,$server))->assertOk()->assertHeaderMissing('X-Homepage-Cache');
+  }
+  $this->call('GET',$url,[],[],[],$empty)->assertOk()->assertHeader('X-Homepage-Cache','HIT');
+ }
+
  public function test_unavailable_store_fails_open():void{
   $this->seed();$this->enable();
   $site=Website::firstOrFail();$this->story($site,'LiveFallbackStory');

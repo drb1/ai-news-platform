@@ -86,14 +86,21 @@ final class HomepageFragmentCache{
  }
 
  private function ineligibleReason(Request $r):?string{
-  // Preserve the original short-circuit order and every security exclusion.
+  // Preserve the original short-circuit order and all substantive security exclusions.
   if(!config('lnn.homepage_microcache',false))return 'disabled';
   if(config('lnn.public_feed_cache_store')!=='redis')return 'non_redis_store';
   if(!$r->isMethod('GET')||!$r->routeIs('home','home.en'))return 'method_or_route';
   if($r->getQueryString()!==null)return 'query_string';
   if($r->getBaseUrl()!=='')return 'nonempty_base_url';
   if(!$r->hasSession())return 'missing_session';
-  if($r->headers->has('Authorization')||$r->headers->has('Range'))return 'authorization_or_range';
+  // Apache/PHP can expose an empty HTTP_AUTHORIZATION variable even for
+  // anonymous requests. Ignore only empty/OWS values, not actual credentials.
+  if($this->hasMeaningfulHeader($r,'Authorization'))return 'authorization_header';
+  foreach(['HTTP_AUTHORIZATION','REDIRECT_HTTP_AUTHORIZATION','PHP_AUTH_USER','PHP_AUTH_PW','PHP_AUTH_DIGEST','REMOTE_USER','REDIRECT_REMOTE_USER'] as $key){
+   $value=$r->server->get($key);
+   if($value!==null&&(!is_string($value)||trim($value," \t")!==''))return 'server_authorization';
+  }
+  if($this->hasMeaningfulHeader($r,'Range'))return 'range_header';
   if($r->headers->has('If-None-Match')||$r->headers->has('If-Modified-Since'))return 'conditional_request';
   if($r->headers->has('X-Requested-With')||$r->expectsJson())return 'non_html_request';
   if($r->headers->hasCacheControlDirective('no-cache'))return 'request_no_cache';
@@ -103,6 +110,15 @@ final class HomepageFragmentCache{
   if(auth('web')->check()||auth('reader')->check())return 'authenticated';
   if(app(ReaderRecommendations::class)->enabled())return 'personalisation';
   return null;
+ }
+
+ private function hasMeaningfulHeader(Request $r,string $name):bool{
+  // Check all values, including duplicated headers. Malformed nonempty
+  // values remain ineligible; do not parse or try to validate credentials.
+  foreach($r->headers->all($name) as $value){
+   if(!is_string($value)||trim($value," \t")!=='')return true;
+  }
+  return false;
  }
 
  private function diagnostic(string $state,string $reason):void{
