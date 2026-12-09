@@ -121,4 +121,21 @@ class DesignTest extends TestCase {
   $this->assertSame('Stack story 3',trim($xpath->query($section.'/h2')->item(1)->textContent));
  }
 
+ public function test_breaking_news_ad_slots_are_independently_configurable_and_render_before_headlines():void{
+  [$site,$owner]=$this->publisher();
+  app(CurrentSite::class)->run($site,function()use($site,$owner){
+   $cat=Category::firstOrFail();
+   Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'title'=>'Breaking banner fixture','slug'=>'breaking-banner-fixture','body'=>'News content','status'=>'published','published_at'=>now()->subMinute()]);
+   foreach(['home_after_breaking_1','home_after_breaking_2'] as $slot){
+    $asset=MediaAsset::create(['name'=>$slot,'user_id'=>$owner->id,'path'=>'sites/'.$site->id.'/library/'.$slot.'.gif']);
+    \App\Models\Advertisement::create(['name'=>$slot,'media_asset_id'=>$asset->id,'placement'=>$slot,'destination'=>'https://example.com','active'=>true,'starts_at'=>now()->subMinute()]);
+   }
+  });
+  $url=$this->url($site,'/newsroom/design');
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('value="home_after_breaking_1"',false)->assertSee('value="home_after_breaking_2"',false);
+  $this->post($url.'/draft',array_replace($this->data(),['headline_layout'=>'image_stack','slots'=>\App\Themes\Design::SLOTS]))->assertRedirect()->assertSessionHasNoErrors();
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $this->get($this->url($site,'/'))->assertOk()->assertSeeInOrder(['class="breaking-bar"','data-ad-slot="home_after_breaking_1"','data-ad-slot="home_after_breaking_2"','headline-image-stack'],false);
+ }
+
 }

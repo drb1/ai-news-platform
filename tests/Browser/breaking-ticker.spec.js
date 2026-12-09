@@ -1,0 +1,21 @@
+import {test,expect} from '@playwright/test';
+test('ticker advances only when its full scroll completes and respects pause',async({page})=>{
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.goto('/');
+ const ticker=page.locator('.breaking-bar'),stories=ticker.locator('.ticker-story');
+ await expect(ticker).toBeVisible();
+ expect(await stories.count()).toBeGreaterThan(1);
+ await page.evaluate(()=>document.fonts.ready);
+ await expect(stories.nth(0)).toBeVisible();
+ await expect(stories.nth(1)).toBeHidden();
+ await stories.nth(0).evaluate(el=>{const motion=el.getAnimations()[0];if(!motion)throw new Error('Missing scroll animation');motion.currentTime=motion.effect.getTiming().duration/2;});
+ await expect(stories.nth(0)).toBeVisible();
+ await stories.nth(0).evaluate(el=>el.getAnimations()[0].finish());
+ await expect(stories.nth(0)).toBeHidden();
+ await expect(stories.nth(1)).toBeVisible();
+ const pause=ticker.locator('.ticker-pause');
+ await pause.click();
+ await expect(pause).toHaveAttribute('aria-pressed','true');
+ await expect(ticker).toHaveClass(/ticker-still/);
+ expect(await stories.nth(1).evaluate(el=>el.getAnimations().length)).toBe(0);
+});

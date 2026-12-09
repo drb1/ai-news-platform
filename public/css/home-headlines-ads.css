@@ -20,3 +20,16 @@
  .public-site .ad-banner:not(.square-ad){margin-bottom:12px}
  .public-site .ad-banner.square-ad{max-width:min(300px,100%)}
 }
+
+/* Breaking ticker: keep the label fixed while one complete headline passes through. */
+.public-site .breaking-bar{margin-bottom:12px;min-width:0}
+.public-site .breaking-bar .ticker-track{min-width:0;flex:1;overflow:hidden;direction:ltr}
+.public-site .breaking-bar .breaking-label{flex:none;white-space:nowrap}
+.public-site .breaking-bar .ticker-story:not([hidden]){display:block;color:inherit}
+.public-site .breaking-bar .ticker-story[hidden],.public-site .breaking-bar .ticker-pause[hidden]{display:none!important}
+.public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){width:max-content;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;animation:none!important;will-change:transform}
+.public-site .breaking-bar.ticker-still .ticker-story:not([hidden]){width:100%;max-width:100%;white-space:normal;overflow-wrap:break-word;text-overflow:clip;transform:none}
+.public-site .breaking-bar.ticker-running .breaking-label{animation:breaking-label-fade 2s ease-in-out infinite}
+.public-site .breaking-bar.ticker-temporarily-paused .breaking-label{animation-play-state:paused}
+@keyframes breaking-label-fade{0%,100%{opacity:1}50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.public-site .breaking-bar .breaking-label{animation:none!important}}

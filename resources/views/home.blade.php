@@ -28,17 +28,17 @@
             @endphp
             @if($tickerStories->isNotEmpty())
             <div class="breaking-bar">
-                <strong>{{ \App\Themes\Edition::say('ताजा अपडेट','Breaking news') }}</strong>
+                <strong class="breaking-label">{{ \App\Themes\Edition::say('ताजा अपडेट','Breaking news') }}</strong>
                 <div class="ticker-track" aria-live="off">
                     @foreach($tickerStories as $tickerStory)
                         <a class="ticker-story" href="{{ \App\Themes\Edition::route('article',$tickerStory) }}" @if(!$loop->first) hidden @endif>{{ \App\Themes\Edition::title($tickerStory) }}</a>
                     @endforeach
                 </div>
-                @if($tickerStories->count()>1)
-                    <button class="ticker-pause" type="button" aria-label="Pause news ticker" aria-pressed="false">Ⅱ</button>
-                @endif
+                <button class="ticker-pause" type="button" aria-label="{{ \App\Themes\Edition::say('समाचार रोक्नुहोस्','Pause news ticker') }}" data-pause-label="{{ \App\Themes\Edition::say('समाचार रोक्नुहोस्','Pause news ticker') }}" data-resume-label="{{ \App\Themes\Edition::say('समाचार चलाउनुहोस्','Resume news ticker') }}" aria-pressed="false" hidden>Ⅱ</button>
             </div>
             @endif
+            @include('advertisement',['placement'=>'home_after_breaking_1'])
+            @include('advertisement',['placement'=>'home_after_breaking_2'])
             @if(($d['headline_layout']??'briefing')==='briefing')
                 @include('themes.daily-briefing',['hero'=>$hero])
             @else
