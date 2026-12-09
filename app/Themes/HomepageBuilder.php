@@ -16,7 +16,7 @@ final class HomepageBuilder
   $result=[];
   foreach(self::blocks($design) as $block)if(($block['type']??null)==='ad'&&is_string($block['placement']??null)){
    $slot=$block['placement'];
-   if(self::validSlot($slot)||in_array($slot,self::legacyPlacements(),true))$result[$slot]=$block['title_en']?:($block['title']?:ucfirst(str_replace('_',' ',$slot)));
+   if(self::validSlot($slot)||in_array($slot,self::legacyPlacements(),true))$result[$slot]=($block['title_en']??'')?:(($block['title']??'')?:ucfirst(str_replace('_',' ',$slot)));
   }
   return $result;
  }
@@ -32,7 +32,7 @@ final class HomepageBuilder
  }
  /** Suggest a starting layout; never silently change an existing public design. */
  public static function suggested(array $d):array{
-  if(isset($d['homepage_blocks'])&&is_array($d['homepage_blocks']))return self::blocks($d);
+  if(!empty($d['homepage_blocks'])&&is_array($d['homepage_blocks']))return self::blocks($d);
   $out=[];$add=function($type,$settings=[])use(&$out){$out[]=array_replace(['id'=>bin2hex(random_bytes(12)),'type'=>$type,'title'=>'','title_en'=>'','layout'=>'grid','category_id'=>null,'video_autoplay'=>true,'video_featured_id'=>null],$settings);};
   $ad=function($slot)use($d,$add){if(in_array($slot,array_merge($d['slots']??[],$d['reader_slots']??[]),true))$add('ad',['placement'=>$slot,'title_en'=>ucfirst(str_replace('_',' ',$slot))]);};
   $add('breaking');$ad('home_after_breaking_1');$ad('home_after_breaking_2');$add('headlines');$ad('home_before_video');$add('hero');$ad('home_after_video');$add('shorts');$ad('home_top');$add('latest');$ad('home_between');
