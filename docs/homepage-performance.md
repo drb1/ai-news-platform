@@ -25,3 +25,14 @@ These commands use estimated EXPLAIN plans; they do not execute the feed SELECTs
 For actual execution metrics, add --analyze during a quiet period (prefer staging with representative data). It executes the bounded SELECTs with EXPLAIN ANALYZE BUFFERS in a read-only transaction, with 3 seconds per statement and 500 ms lock timeout. Any failure stops the audit rather than returning misleading partial results. Never run it during a load test. Index definitions and plans are operator diagnostics; retain privately. This command creates no indexes, changes no database settings persistently, and requires no migration.
 
 Compare estimated and actual row counts, scan types, sort nodes, buffer reads, and execution times before proposing changes. A sequential scan alone is not proof that an index is needed. Review representative Nepali and English editions separately.
+
+
+## Targeted Shorts optimisation
+
+The London Nepal News baseline on 9 December was 109.246 ms and 13,515 shared hit blocks for the four-row Shorts candidate query, versus 5.136 ms for the other twelve measured plans together. These were warm-buffer single-query measurements, not full-page latency.
+
+The homepage now selects bounded candidates from explicit Shorts, the legacy media marker and each of the two recognised video category slugs. Each arm uses the same newest-first ordering and tenant-scoped public visibility. The union deduplicates IDs and applies the final limit. The existing PublicFeed cache still stores IDs only and rechecks the original visibility and Shorts predicate on every hit. The public Shorts archive pagination and other uses of Article::shorts() remain unchanged.
+
+The additive migration creates articles_legacy_shorts_feed_idx for the previously unindexed legacy media marker. Explicit Shorts and category arms can use existing feed indexes. Verify the migration on staging; production installations with RUN_MIGRATIONS=false need an explicit approved migration step. Normal index creation can lock writes, so use a quiet maintenance window; do not deploy blindly with outstanding CI failures. No old indexes are removed and no article flags are rewritten.
+
+Repeat news:public-read-audit --domain=... --edition=ne --analyze after migration. The shorts_candidates entry now measures the exact new bounded union query, not the old OR scan. Then repeat the same external 20-connection, 200-request benchmark and compare TTFB, throughput and CPU. The target is below 5 ms for candidate selection, not a guarantee. The audit excludes candidate hydration, cache access, request rendering and network time.

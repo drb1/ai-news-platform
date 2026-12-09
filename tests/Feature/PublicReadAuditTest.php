@@ -17,7 +17,7 @@ final class PublicReadAuditTest extends TestCase{
    $queries=app(PublicReadAudit::class)->queries(true,['sections'=>[['category_id'=>$category->id,'layout'=>'grid4']]]);
    $this->assertArrayHasKey('section_1_grid4',$queries);
    foreach($queries as $name=>$query){
-    $base=$query->toBase();
+    $base=$query instanceof \Illuminate\Database\Eloquent\Builder?$query->toBase():$query;
     $this->assertStringContainsString('website_id',$base->toSql(),$name);
     $this->assertContains($site->id,$base->getBindings(),$name);
     $this->assertNotNull($base->limit,$name);

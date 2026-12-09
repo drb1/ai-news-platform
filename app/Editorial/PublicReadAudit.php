@@ -16,7 +16,7 @@ final class PublicReadAudit{
    'home_candidates'=>$news()->orderByDesc('featured')->orderByDesc('published_at')->orderByDesc('id')->limit(13)->select('articles.id'),
    'latest_candidates'=>$latest($news())->limit(12)->select('articles.id'),
    'popular_candidates'=>$latest($news()->where('views','>',0)->orderByDesc('views'))->limit(6)->select('articles.id'),
-   'shorts_candidates'=>$latest(Article::visible()->shorts())->limit(4)->select('articles.id'),
+   'shorts_candidates'=>app(ShortsFeed::class)->candidates(4),
    'hero_video'=>$latest(Article::visible()->whereNotNull('youtube_id'))->limit(100),
   ];
   $sections=array_slice($design['sections']??[],0,8);
@@ -48,7 +48,7 @@ final class PublicReadAudit{
     $design=array_replace(app(Design::class)->defaults(),app(Design::class)->record()?->published??[]);
     $plans=[];
     foreach($this->queries($english,$design) as $name=>$query){
-     $base=$query->toBase();
+     $base=$query instanceof Builder?$query->toBase():$query;
      $prefix=$analyze?'EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) ':'EXPLAIN (FORMAT JSON) ';
      $row=(array)$db->selectOne($prefix.$base->toSql(),$base->getBindings(),false);
      $json=json_decode((string)reset($row),true,512,JSON_THROW_ON_ERROR);
