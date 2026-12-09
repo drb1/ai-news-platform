@@ -74,7 +74,7 @@ final class TenantRelocation{
  private function assertSource(Website $site):void{
   if($site->active||$site->remote_server_id||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Deactivate the local source; relocation requires exactly one website in this organisation.');
   $id=$site->id;
-  if(DB::table('wordpress_transfers')->where('website_id',$id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$id)->whereIn('status',['queued','started'])->exists())throw new \RuntimeException('Resolve active transfers and AI jobs before exporting.');
+  if(DB::table('wordpress_transfers')->where('website_id',$id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$id)->whereIn('status',array_merge(['queued','started'],\App\Services\HistoricalTranslationBatch::ACTIVE))->exists())throw new \RuntimeException('Resolve active transfers and AI jobs before exporting.');
   if(DB::table('website_members')->join('users','users.id','=','website_members.user_id')->where('website_members.website_id',$id)->where('users.role','platform_admin')->exists())throw new \RuntimeException('Remove platform administrator membership before relocation.');
  }
  private function copyStream(string $root,string $relative,$in,int $expected):array{

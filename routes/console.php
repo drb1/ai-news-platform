@@ -359,3 +359,24 @@ Artisan::command('news:archive-release {--domain=} {--owner=} {--action=publish}
   $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));return 0;
  }catch(\Throwable $e){$this->error('Archive release stopped: '.($e::class===RuntimeException::class?$e->getMessage():$e::class));return 1;}
 })->purpose('Preview or release unchanged clean archive drafts, or opt in bounded translation candidates');
+
+Artisan::command('news:translation-batch {action=preview} {--domain=} {--owner=} {--limit=10} {--after=0} {--group=} {--provider-batch=} {--confirm-domain=}',function(){
+ try{
+  $domain=(string)$this->option('domain');$action=(string)$this->argument('action');
+  if(!in_array($action,['preview','submit','status','collect','abandon-reserved'],true))throw new RuntimeException('Unknown batch action.');
+  if(in_array($action,['submit','collect','abandon-reserved'],true)&&($domain===''||$domain!==$this->option('confirm-domain')))throw new RuntimeException('Confirm the exact publisher domain.');
+  $site=Website::where('domain',$domain)->firstOrFail();$owner=\App\Models\User::where('email',$this->option('owner'))->firstOrFail();
+  $service=app(\App\Services\HistoricalTranslationBatch::class);
+  $group=$this->option('group');
+  $result=match($action){
+   'preview','submit'=>$service->submit($site,$owner,(int)$this->option('limit'),(int)$this->option('after'),$action==='submit'),
+   'status'=>$service->status($site,$owner,$group),
+   'collect'=>$service->collect($site,$owner,(string)$group,$this->option('provider-batch')),
+   'abandon-reserved'=>$service->abandonReserved($site,$owner,(string)$group),
+  };
+  $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){
+  $this->error('Batch operation stopped: '.($e::class===RuntimeException::class?$e->getMessage():$e::class).'. Check local status before retrying; never resubmit an uncertain batch.');
+  return 1;
+ }
+})->purpose('Preview, explicitly submit or reconcile historical OpenAI translation batches');
