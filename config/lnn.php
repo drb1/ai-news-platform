@@ -1,5 +1,6 @@
 <?php
 return [
+ 'responsive_news_images'=>env('RESPONSIVE_NEWS_IMAGES',false),
  'public_feed_ttl'=>env('PUBLIC_FEED_TTL',20),
  'public_feed_single_flight'=>env('PUBLIC_FEED_SINGLE_FLIGHT',true),
  'public_feed_stale_seconds'=>env('PUBLIC_FEED_STALE_SECONDS',10),
