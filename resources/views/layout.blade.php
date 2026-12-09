@@ -53,7 +53,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=3">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=4">
     @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
@@ -142,7 +142,7 @@
             </dialog>
             <noscript><nav class="wrap" aria-label="Categories"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a> <a href="{{ \App\Themes\Edition::route('shorts') }}" @if(request()->routeIs('shorts','shorts.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>@foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true)) as $cat) <a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a> @endforeach</nav></noscript>
         @else
-            <div class="top"><div class="wrap top-inner">@if($d['show_date'])<span>{{ \App\Themes\Edition::date(now(),true) }}</span>@endif <span>{{ $d['name'] }}</span></div></div>
+            <div class="top"><div class="wrap top-inner">@if($d['show_date'])<time class="header-date-box" datetime="{{ now()->setTimezone(\App\Themes\Edition::timezone())->toDateString() }}">{{ \App\Themes\Edition::date(now(),true) }}</time>@endif <span>{{ $d['name'] }}</span></div></div>
             <div class="wrap masthead"><button type="button" class="reader-theme-toggle" aria-label="Switch colour theme" hidden>☀</button>@include('themes.language-switch')<a href="{{ \App\Themes\Edition::route('home') }}" class="brand">@if($logoUrl)<img class="publisher-logo" src="{{ $logoUrl }}" alt="{{ $d['name'] }}">@else<span class="brand-mark">{{ mb_substr($d['name'],0,1) }}</span>@endif <span><b>{{ $d['name'] }}</b><small>{{ $d['tagline'] }}</small></span></a><form class="public-search" action="{{ \App\Themes\Edition::route('search') }}" method="get"><label class="sr-only" for="search">Search news</label><input id="search" name="q" placeholder="{{ \App\Themes\Edition::say('समाचार खोज्नुहोस्','Search news') }}" maxlength="100" required><button>{{ \App\Themes\Edition::say('खोज्नुहोस्','Search') }}</button></form></div>
             <nav class="nav"><div class="wrap nav-inner"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a><a href="{{ \App\Themes\Edition::route('shorts') }}" @if(request()->routeIs('shorts','shorts.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>@foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true)) as $cat)<a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>@endforeach</div></nav>
         @endif
@@ -154,7 +154,7 @@
         @yield('content')
     </main>
     @include('themes.footer')
-    <script src="/js/news-interactions.js?v=6" defer></script>
+    <script src="/js/news-interactions.js?v=7" defer></script>
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=2" defer></script>
     <script src="/js/shorts-player.js?v=3" defer></script>
