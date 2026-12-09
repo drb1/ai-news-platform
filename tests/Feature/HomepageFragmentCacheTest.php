@@ -122,4 +122,31 @@ final class HomepageFragmentCacheTest extends TestCase{
   app('cache')->forgetDriver('redis');
   $this->get('http://'.$site->domain.'/')->assertOk()->assertHeader('X-Homepage-Cache','BYPASS')->assertSee('LiveFallbackStory');
  }
+
+ public function test_multiple_active_campaigns_in_custom_slot_remain_live_on_fragment_hits():void{
+  $this->seed();$this->enable();
+  $site=Website::firstOrFail();$other=Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Other ad blocks','domain'=>'other-ad-blocks.example.test','active'=>true]);
+  $this->story($site,'AdBlockStory');
+  $id=str_repeat('a',24);$slot=\App\Themes\HomepageBuilder::customSlot($id);
+  $create=function($site,$name,$options=[])use($slot){
+   return app(CurrentSite::class)->run($site,function()use($site,$name,$slot,$options){
+    $user=User::firstOrCreate(['email'=>'fragment-editor@example.test'],['name'=>'Editor','password'=>'test-password-123']);
+    $asset=MediaAsset::create(['user_id'=>$user->id,'name'=>$name,'alt_text'=>$name,'path'=>'sites/'.$site->id.'/library/'.$name.'.png']);
+    return Advertisement::create(array_replace(['media_asset_id'=>$asset->id,'name'=>$name,'placement'=>$slot,'destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subHour(),'ends_at'=>null],$options));
+   });
+  };
+  $first=$create($site,'FirstActiveCampaign');$second=$create($site,'SecondActiveCampaign');
+  $create($site,'PausedCampaign',['active'=>false]);$create($site,'FutureCampaign',['starts_at'=>now()->addHour()]);$create($site,'ExpiredCampaign',['ends_at'=>now()]);
+  $create($other,'ForeignCampaign');
+  app(CurrentSite::class)->run($site,function()use($slot,$id){
+   $settings=array_replace(app(Design::class)->defaults(),['homepage_mode'=>'blocks','homepage_blocks'=>[['id'=>$id,'type'=>'ad','placement'=>$slot,'title'=>'','title_en'=>'Header 1']]]);
+   if($design=WebsiteDesign::first())$design->update(['published'=>$settings]);
+   else WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1]);
+  });
+  $url='http://'.$site->domain.'/';
+  $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSeeInOrder(['SecondActiveCampaign','FirstActiveCampaign'])->assertDontSee('PausedCampaign')->assertDontSee('FutureCampaign')->assertDontSee('ExpiredCampaign')->assertDontSee('ForeignCampaign');
+  $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('FirstActiveCampaign')->assertSee('SecondActiveCampaign');
+  app(CurrentSite::class)->run($site,fn()=>$second->update(['active'=>false]));
+  $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('FirstActiveCampaign')->assertDontSee('SecondActiveCampaign');
+ }
 }
