@@ -61,4 +61,23 @@ final class AdvertisementDashboardTest extends TestCase
   $this->getJson($url.'/media?q=Picker+foreign')->assertOk()->assertJsonCount(0,'items');
   $this->post($url,['name'=>'Foreign asset campaign','placement'=>'home_top','media_asset_id'=>$foreign->id,'destination'=>'https://example.test','starts_at'=>now()->toDateTimeString()])->assertSessionHasErrors('media_asset_id');
  }
+
+ public function test_one_campaign_can_be_saved_in_multiple_placements_and_filtered_without_duplicate_records():void
+ {
+  $this->seed();$site=Website::firstOrFail();
+  $owner=User::create(['name'=>'Placement owner','email'=>'placements-owner@example.test','password'=>'testing-password-123']);
+  $site->members()->attach($owner->id,['role'=>'owner']);
+  $asset=app(CurrentSite::class)->run($site,fn()=>MediaAsset::create(['user_id'=>$owner->id,'name'=>'Multi creative','path'=>'sites/'.$site->id.'/library/multi.png']));
+  $url='http://'.$site->domain.'/newsroom/advertisements';
+  $data=['name'=>'Multi-placement fixture','placements'=>['home_top','article_bottom'],'media_asset_id'=>$asset->id,'destination'=>'https://example.test','starts_at'=>now()->subMinute()->toDateTimeString(),'active'=>1];
+  $this->actingAs($owner)->post($url,$data)->assertRedirect()->assertSessionHasNoErrors();
+  $ad=app(CurrentSite::class)->run($site,fn()=>Advertisement::where('name',$data['name'])->sole());
+  $this->assertSame($data['placements'],$ad->placementKeys());
+  foreach($data['placements'] as $slot)$this->get($url.'?placement='.$slot)->assertOk()->assertViewHas('ads',fn($ads)=>$ads->count()===1&&$ads->first()->id===$ad->id);
+  $this->get($url.'/'.$ad->id.'/edit')->assertOk()->assertSee('name="placements[]"',false);
+  $this->post($url.'/'.$ad->id,array_replace($data,['placements'=>['home_top','home_top']]))->assertSessionHasErrors('placements.1');
+  $this->post($url.'/'.$ad->id,array_replace($data,['placements'=>['hb_'.str_repeat('f',24)]]))->assertSessionHasErrors('placements.0');
+  $this->post($url.'/'.$ad->id,array_replace($data,['placements'=>['article_bottom']]))->assertRedirect()->assertSessionHasNoErrors();
+  app(CurrentSite::class)->run($site,function()use($ad){$this->assertSame(['article_bottom'],$ad->fresh()->placementKeys());});
+ }
 }
