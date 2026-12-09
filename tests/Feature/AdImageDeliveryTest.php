@@ -15,9 +15,10 @@ final class AdImageDeliveryTest extends TestCase
 
     public function test_prepared_ad_is_smaller_and_keeps_live_tenant_and_visibility_checks():void
     {
-        $probe=new Process(['convert','-version']);
-        try{$available=$probe->run()===0;}catch(\Throwable){$available=false;}
-        if(!$available)$this->markTestSkipped('ImageMagick is not installed in this test runner.');
+                foreach([['convert','-version'],['gifsicle','--version'],['gif2webp','-version'],['prlimit','--version']] as $args){
+            try{$available=(new Process($args))->run()===0;}catch(\Throwable){$available=false;}
+            if(!$available)$this->markTestSkipped('Required offline image encoder is not installed: '.$args[0]);
+        }
         $this->seed();
         Storage::fake('local');
         $site=Website::firstOrFail();
