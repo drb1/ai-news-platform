@@ -55,8 +55,17 @@ class NewsController {
   $comments=$tree(0,1)->reverse()->values();
   return view('article',compact('article','english','translation','related','comments'));
  }
- public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article,[],[]);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(\App\Editorial\MediaObjects::exists($media->path),404);return response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($media->path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);}
- public function image(Article $article){$edition=request('edition');$article=$this->getPublic($article,[],in_array($edition,['en','ne'],true)?['translation']:[]);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path&&\App\Editorial\MediaObjects::exists($path),404);$response=response()->file(Storage::disk('local')->path(app(\App\Editorial\NewsImage::class)->path($path)),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);$response->isNotModified(request());return $response;}
+ public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article,[],[]);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(\App\Editorial\MediaObjects::exists($media->path),404);return $this->publicImageResponse($media->path);}
+ public function image(Article $article){$edition=request('edition');$article=$this->getPublic($article,[],in_array($edition,['en','ne'],true)?['translation']:[]);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path&&\App\Editorial\MediaObjects::exists($path),404);return $this->publicImageResponse($path);}
+ private function publicImageResponse(string $path){
+  $width=\App\Editorial\NewsImage::requestedWidth();
+  $target=app(\App\Editorial\NewsImage::class)->path($path,$width);
+  $response=response()->file(Storage::disk('local')->path($target),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);
+  // The derivative filename binds the source and logo contents, renderer version and width.
+  // Revalidate through the live public route before returning 304.
+  $response->setEtag(pathinfo($target,PATHINFO_FILENAME),true);
+  $response->isNotModified(request());return $response;
+ }
  public function audio(Article $article){$kind=request('edition')==='en'?'audio_en':'audio';$article=$this->getPublic($article,[],['translation',$kind]);$output=$article->approved($kind);abort_unless($output&&\App\Editorial\Narration::matches($article,$kind,$output->payload),404);$path=$output->payload['path'];abort_unless(\App\Editorial\MediaObjects::exists($path),404);return \App\Editorial\MediaObjects::response($path,['Content-Type'=>'audio/mpeg','Cache-Control'=>'private, no-cache']);}
  public function legacy(int $legacy){
   $article=Article::visible()->where('legacy_id',$legacy)->firstOrFail();
