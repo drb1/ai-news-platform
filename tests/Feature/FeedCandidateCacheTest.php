@@ -52,4 +52,20 @@ final class FeedCandidateCacheTest extends TestCase{
   catch(\RuntimeException $e){$this->assertSame('Expected failure',$e->getMessage());}
   $this->assertSame([7],$cache->remember($failure,20,fn()=>[7]));
  }
+
+ public function test_dedicated_store_isolated_from_default_cache_and_revision():void{
+  $cache=$this->cache();
+  config(['cache.stores.feed_trial'=>['driver'=>'array','serialize'=>false],'lnn.public_feed_cache_store'=>'feed_trial']);
+  $key='public-feed:trial:'.bin2hex(random_bytes(6));
+  $this->assertSame([17],$cache->remember($key,20,fn()=>[17]));
+  $this->assertNull(Cache::get($key.':single-flight-v1'));
+  $this->assertSame([17],Cache::store('feed_trial')->get($key.':single-flight-v1')['ids']);
+  $revision=\App\Editorial\PublicFeed::key(999999);
+  Cache::put($revision,'default-revision',60);
+  \App\Editorial\PublicFeed::invalidate(999999);
+  $this->assertSame('default-revision',Cache::get($revision));
+  $this->assertIsString(Cache::store('feed_trial')->get($revision));
+  $this->artisan('news:feed-cache-check',['--store'=>'feed_trial'])->assertExitCode(0);
+  $this->artisan('news:feed-cache-check',['--store'=>'missing_feed_store'])->assertExitCode(1);
+ }
 }
