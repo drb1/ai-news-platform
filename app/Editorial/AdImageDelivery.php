@@ -9,13 +9,14 @@ use Symfony\Component\Process\Process;
 /** Private, disposable presentation derivatives. Never converts on HTTP requests. */
 final class AdImageDelivery
 {
-    public const WIDTHS = [720, 1440];
+    public const WIDTHS = [360, 720, 1440];
+    public const LOGO_WIDTHS = [160, 320];
     private const VERSION = 'ad-webp-v1';
 
-    private static function directory(MediaAsset $asset): ?string
+    private static function directory(MediaAsset $asset, bool $logo=false): ?string
     {
         if (!MediaObjects::owned($asset->path)) return null;
-        $signature = [$asset->path, (string)$asset->updated_at, self::VERSION];
+        $signature = [$asset->path, (string)$asset->updated_at, self::VERSION, $logo?'logo':'ad'];
         if (!MediaObjects::remote($asset->path)) {
             $disk = Storage::disk('local');
             if (!$disk->exists($asset->path)) return null;
@@ -35,16 +36,16 @@ final class AdImageDelivery
         } catch (\Throwable) { return null; }
     }
 
-    public static function manifest(MediaAsset $asset): ?array
+    public static function manifest(MediaAsset $asset, bool $logo=false): ?array
     {
         try {
-            $dir = self::directory($asset);
+            $dir = self::directory($asset,$logo);
             $disk = Storage::disk('local');
             if (!$dir || !$disk->exists($dir.'/manifest.json')) return null;
             $data = json_decode($disk->get($dir.'/manifest.json'), true, 8, JSON_THROW_ON_ERROR);
             if (!is_array($data) || !is_int($data['width']??null) || !is_int($data['height']??null) || $data['width']<1 || $data['height']<1 || !is_array($data['variants']??null)) return null;
             $variants=[];
-            foreach (self::WIDTHS as $width) {
+            foreach ($logo?self::LOGO_WIDTHS:self::WIDTHS as $width) {
                 if (isset($data['variants'][$width]) && is_int($data['variants'][$width]) && $data['variants'][$width]>0 && $data['variants'][$width]<=$width && $disk->exists($dir.'/'.$width.'.webp')) $variants[$width]=$data['variants'][$width];
             }
             return ['width'=>$data['width'],'height'=>$data['height'],'variants'=>$variants,'directory'=>$dir];
@@ -59,10 +60,10 @@ final class AdImageDelivery
     }
 
     /** Only call after the live advertisement visibility and tenant checks. */
-    public static function variant(MediaAsset $asset, mixed $width): ?string
+    public static function variant(MediaAsset $asset, mixed $width, bool $logo=false): ?string
     {
-        if (!is_string($width) || !in_array($width,array_map('strval',self::WIDTHS),true)) return null;
-        $meta=self::manifest($asset);
+        if (!is_string($width) || !in_array($width,array_map('strval',$logo?self::LOGO_WIDTHS:self::WIDTHS),true)) return null;
+        $meta=self::manifest($asset,$logo);
         return isset($meta['variants'][(int)$width]) ? Storage::disk('local')->path($meta['directory'].'/'.$width.'.webp') : null;
     }
 
@@ -80,11 +81,11 @@ final class AdImageDelivery
     }
 
     /** CLI only; retain the original, animation, and exact aspect ratio. */
-    public static function prepare(MediaAsset $asset, bool $force=false): string
+    public static function prepare(MediaAsset $asset, bool $force=false, bool $logo=false): string
     {
-        $dir=self::directory($asset);
+        $dir=self::directory($asset,$logo);
         if (!$dir) return 'missing';
-        if (!$force && self::manifest($asset)) return 'existing';
+        if (!$force && self::manifest($asset,$logo)) return 'existing';
         $disk=Storage::disk('local');
         $disk->makeDirectory($dir);
         $folder=$disk->path($dir);
@@ -93,8 +94,8 @@ final class AdImageDelivery
         if (!$lock) throw new \RuntimeException('Cannot lock derivative directory.');
         try {
             if (!flock($lock,LOCK_EX|LOCK_NB)) return 'busy';
-            if (!$force && self::manifest($asset)) return 'existing';
-            return MediaObjects::withFile($asset->path,function(string $source) use($folder) {
+            if (!$force && self::manifest($asset,$logo)) return 'existing';
+            return MediaObjects::withFile($asset->path,function(string $source) use($folder,$logo) {
                 $info=@getimagesize($source);
                 $bytes=filesize($source);
                 if (!$info || !$bytes || $bytes>10*1024*1024 || $info[0]>4096 || $info[1]>4096 || $info[0]<1 || $info[1]<1) throw new \RuntimeException('Unsupported advertisement dimensions or size.');
@@ -106,9 +107,9 @@ final class AdImageDelivery
                 if ($count<1 || $count>300) throw new \RuntimeException('Unsupported advertisement frame count.');
                 $manifest=['width'=>$info[0],'height'=>$info[1],'variants'=>[]];
                 $seen=[];
-                foreach(self::WIDTHS as $width) {
+                foreach($logo?self::LOGO_WIDTHS:self::WIDTHS as $width) {
                     $actual=min($width,$info[0]);
-                    if (isset($seen[$actual])) continue;
+                    if (isset($seen[$actual]) || (!$logo && $width===360 && $info[0]/$info[1]>3)) continue;
                     $seen[$actual]=true;
                     $tmp=$folder.'/'.bin2hex(random_bytes(12)).'.webp';
                     try {
