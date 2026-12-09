@@ -435,6 +435,11 @@ Artisan::command('news:prepare-ad-images {--domain=} {--limit=20} {--force}',fun
  $limit=max(1,min(50,(int)$this->option('limit')));
  return app(CurrentSite::class)->run($site,function()use($limit){
   $errors=0;$processed=0;$seen=[];
+  $design=app(\App\Themes\Design::class);
+  if($logo=$design->logo($design->current())){
+   try{$this->line('Publisher logo: '.\App\Editorial\AdImageDelivery::prepare($logo,(bool)$this->option('force'),true));}
+   catch(\Throwable $e){$errors++;$this->error('Logo conversion failed; original preserved ('.get_class($e).').');}
+  }
   foreach(\App\Models\Advertisement::visible()->with('media')->lazyById(50) as $ad){
    if(!$ad->media||isset($seen[$ad->media_asset_id]))continue;
    $seen[$ad->media_asset_id]=true;
