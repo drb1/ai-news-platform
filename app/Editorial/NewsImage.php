@@ -25,7 +25,7 @@ final class NewsImage{
  // Originals remain in private storage for authorized editors.
  public function path(string $source,?int $width=null):string{
   if($width!==null&&!in_array($width,self::WIDTHS,true))throw new \InvalidArgumentException('Unsupported image width.');
-  $version=self::VERSION.($width===null?'':'|responsive-v1-'.$width);
+  $version=self::VERSION.($width===null?'':'|responsive-v2-'.$width);
   $disk=Storage::disk('local');
   $design=app(Design::class);
   $asset=$design->logo($design->current());
@@ -118,7 +118,7 @@ final class NewsImage{
   imagealphablending($image,true);imagesavealpha($image,true);
   imagecopy($image,$overlay,(int)floor(($w-$mw)/2),(int)floor(($h-$mh)/2),0,0,$mw,$mh);
   ob_start();
-  try{$ok=imagewebp($image,null,$width===null?90:($width<=640?78:84));$bytes=ob_get_contents();}finally{ob_end_clean();}
+  try{$ok=imagewebp($image,null,$width===null?90:($width<=640?72:76));$bytes=ob_get_contents();}finally{ob_end_clean();}
   if(!$ok||!is_string($bytes)||strlen($bytes)<12)throw new \RuntimeException('Cannot encode branded image.');
   return $bytes;
  }

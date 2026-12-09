@@ -57,6 +57,12 @@ class DesignController {
  public function draftLogo(Access $access,Design $design){$access->requireOwner();return $this->logoResponse($design->record()?->draft??$design->defaults(),$design,true);}
  private function logoResponse(array $d,Design $design,bool $preview){
   $asset=$design->logo($d);abort_unless($asset,404);
+  if(!$preview && !$design->preview() && request()->has('w')){
+   $width=request()->query('w');
+   abort_unless(is_string($width)&&in_array($width,array_map('strval',\App\Editorial\AdImageDelivery::LOGO_WIDTHS),true),404);
+   abort_unless(\App\Editorial\MediaObjects::exists($asset->path),404);
+   if($variant=\App\Editorial\AdImageDelivery::variant($asset,$width,true))return response()->file($variant,['Content-Type'=>'image/webp','Cache-Control'=>'private, no-cache','X-Content-Type-Options'=>'nosniff']);
+  }
   return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>$preview?'private, no-store':'private, no-cache','X-Content-Type-Options'=>'nosniff']);
  }
 }

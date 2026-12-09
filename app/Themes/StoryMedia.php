@@ -10,7 +10,9 @@ final class StoryMedia{
   $settings=$design->current();
   $key='story.logo.'.app(\App\Tenancy\CurrentSite::class)->id().'.'.($settings['logo_id']??0).'.'.(int)$design->preview();
   if(!request()->attributes->has($key)){
-   $url=$design->logo($settings)?route($design->preview()?'design.draftLogo':'design.logo',[],false):'/images/news-placeholder.svg';
+   $asset=$design->logo($settings);
+   $width=$asset&&!$design->preview()?\App\Editorial\AdImageDelivery::logoWidth($asset):null;
+   $url=$asset?route($design->preview()?'design.draftLogo':'design.logo',$width?['w'=>$width]:[],false):'/images/news-placeholder.svg';
    request()->attributes->set($key,$url);
   }
   return request()->attributes->get($key);
