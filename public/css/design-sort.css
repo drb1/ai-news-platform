@@ -8,3 +8,4 @@
 .is-dragging{opacity:.5}.sort-target{outline:2px dashed #21418e;outline-offset:2px}
 .design-sort-row .cms-fields{margin:0}.design-sort-status{min-height:1.5em;margin:0}
 @media(max-width:600px){.design-sort-toolbar{gap:5px}.design-sort-toolbar button{padding:8px}.design-sort-row{padding:10px}}
+[data-builder-list]{display:grid;gap:12px;margin-top:12px}[data-builder-panel][hidden],[data-legacy-homepage][hidden],[data-block-category][hidden],[data-block-ad][hidden]{display:none!important}[data-block-drag]{cursor:grab!important;touch-action:manipulation}[data-block-remove]{color:#a12035!important}
