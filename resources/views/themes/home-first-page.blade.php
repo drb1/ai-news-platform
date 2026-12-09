@@ -1,3 +1,6 @@
+@if(\App\Themes\HomepageBuilder::enabled($d))
+    @include('themes.home-blocks')
+@else
 @php
         $hero=$homepageFeeds['hero']??($isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null]);
     @endphp
@@ -89,3 +92,5 @@
     @endif
     @include('themes.most-read')
     @include('advertisement',['placement'=>'home_bottom'])
+
+@endif
