@@ -27,7 +27,7 @@
             @break
         @case('headlines')
             @if($articles->isNotEmpty())
-                <section class="headline-stack{{ ($d['headline_layout']??'briefing')==='image_stack'?' headline-image-stack':'' }}" aria-label="{{ $blockTitle ?: \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
+                <section class="headline-stack{{ ($d['headline_layout']??'briefing')!=='stack'?' headline-image-stack':'' }}" aria-label="{{ $blockTitle ?: \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
                     @if($blockTitle)<div class="section-heading"><h2>{{ $blockTitle }}</h2></div>@endif
                     @foreach($articles->take(3) as $item)
                         @if($loop->first)
