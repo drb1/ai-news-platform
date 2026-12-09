@@ -13,7 +13,7 @@
 </section>
 <section class="card ad-form-panel" data-ad-media-picker data-url="{{ route('editorial.ads.media',[],false) }}">
     <h2>Advertisement creative</h2>
-    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained.</p>
+    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. Standard public banners are displayed at a maximum height of 100px; square placements remain unchanged.</p>
     <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No library image selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
     @if($selected)<details><summary>Preview current creative</summary><img class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.media.image',$selected) }}" alt="{{ $selected->name }}"></details>@endif
     <div class="ad-form-grid">
@@ -33,7 +33,7 @@
         <label>Start (UTC)<input type="datetime-local" name="starts_at" value="{{ old('starts_at',$ad?->starts_at?->format('Y-m-d\TH:i') ?? now()->format('Y-m-d\TH:i')) }}" required></label>
         <label>End (UTC, optional)<input type="datetime-local" name="ends_at" value="{{ old('ends_at',$ad?->ends_at?->format('Y-m-d\TH:i')) }}"></label>
     </div>
-    <input type="hidden" name="active" value="0"><label class="checkbox"><input type="checkbox" name="active" value="1" @checked(old('active',$ad?->active??true))> Enable campaign</label>
+    <input type="hidden" name="active" value="0"><label class="checkbox"><input type="checkbox" name="active" value="1" @checked(old('active',$ad?->active??false))> Enable campaign</label>
 </section>
 <section class="card ad-form-panel">
     <h2>Contract information</h2>
