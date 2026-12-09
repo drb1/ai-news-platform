@@ -20,6 +20,28 @@ final class PublicFeedTest extends TestCase{
    $this->assertNotContains($article->id,$feed->rows($query(),'latest',60,false)->pluck('id')->all());
   });
  }
+ public function test_stale_candidates_are_revalidated_against_live_visibility():void{
+  $this->seed();
+  config(['cache.default'=>'array','lnn.public_feed_ttl'=>20,'lnn.public_feed_stale_seconds'=>10,'lnn.public_feed_single_flight'=>true]);
+  $site=Website::firstOrFail();
+  app(CurrentSite::class)->run($site,function()use($site){
+   $category=\App\Models\Category::firstOrFail();
+   $user=\App\Models\User::create(['name'=>'Stale author','email'=>'stale-feed@example.test','password'=>'test-password-123']);
+   $a=Article::create(['category_id'=>$category->id,'user_id'=>$user->id,'slug'=>'stale-test','title'=>'Stale test','body'=>'Story','status'=>'published','published_at'=>now()->subMinute()]);
+   $query=fn()=>Article::visible()->latest('published_at')->orderByDesc('id');
+   $feed=app(PublicFeed::class);
+   $this->assertContains($a->id,$feed->rows($query(),'stale-test',4,false)->pluck('id')->all());
+   $revision=\Illuminate\Support\Facades\Cache::get(PublicFeed::key($site->id),'initial');
+   $key='public-feed:v1:'.$site->id.':ne:'.$revision.':'.hash('sha256','stale-test:4').':single-flight-v1:refresh';
+   $this->travel(20)->seconds();
+   $lock=\Illuminate\Support\Facades\Cache::lock($key,10);
+   $this->assertTrue($lock->get());
+   try{
+    Article::whereKey($a->id)->toBase()->update(['status'=>'draft']);
+    $this->assertNotContains($a->id,$feed->rows($query(),'stale-test',4,false)->pluck('id')->all());
+   }finally{$lock->release();$this->travelBack();}
+  });
+ }
  public function test_homepage_uses_bounded_feed_without_archive_count_and_keeps_later_pages():void{
   $this->seed();
   config(['lnn.public_feed_ttl'=>60]);

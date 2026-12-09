@@ -18,7 +18,7 @@ final class PublicFeed{
    $ids=$select();
   }else{
    try{$key='public-feed:v1:'.$site.':'.($english?'en':'ne').':'.Cache::get(self::key($site),'initial').':'.hash('sha256',$feed.':'.$limit);
-   $ids=Cache::remember($key,$ttl,$select);}catch(\Throwable){return $query->limit($limit)->get();}
+   $ids=app(FeedCandidateCache::class)->remember($key,$ttl,$select);}catch(\Throwable){return $query->limit($limit)->get();}
   }
   // Recheck visibility, scope, edition, and category on every hit. Never cache HTML or reader state.
   if(!$ids)return new \Illuminate\Database\Eloquent\Collection;
