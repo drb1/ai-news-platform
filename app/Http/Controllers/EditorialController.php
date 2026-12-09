@@ -37,9 +37,9 @@ class EditorialController {
   $filterPlacements=$placements;
   foreach(Advertisement::query()->distinct()->pluck('placement') as $slot)$filterPlacements[$slot]??='Retired placement — '.$slot;
   $stats=[];
-  foreach(['running','scheduled','paused','expired'] as $state)$stats[$state]=Advertisement::campaignStatus($state)->count();
+  foreach(['running','scheduled','paused','expired'] as $state)$stats[$state]=Advertisement::query()->filterCampaignStatus($state)->count();
   $totals=Advertisement::query()->selectRaw('COALESCE(SUM(impressions),0) AS impressions, COALESCE(SUM(clicks),0) AS clicks')->first();
-  $ads=Advertisement::with('media')->campaignStatus($status)->when($placement!=='',fn($b)=>$b->where('placement',$placement))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
+  $ads=Advertisement::with('media')->filterCampaignStatus($status)->when($placement!=='',fn($b)=>$b->where('placement',$placement))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('advertiser','like','%'.$q.'%')->orWhere('contract_reference','like','%'.$q.'%')))->latest('id')->paginate(25)->withQueryString();
   return view('admin.ads',compact('ads','placements','filterPlacements','enabled','stats','totals','q','status','placement')+['assets'=>MediaAsset::orderBy('name')->get()]);
  }
  public function toggleAd(Request $r,Access $access,Advertisement $ad){
