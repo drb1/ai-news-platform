@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild resources/js/news-editor.js --bundle --minify --outfile=public/build/news-editor.js && esbuild resources/css/typography.css --bundle --minify --loader:.woff2=file --loader:.woff=file --asset-names=fonts/[name]-[hash] --outfile=public/build/typography.css && esbuild resources/css/public-reader.css --bundle --minify --loader:.woff2=file --loader:.woff=file --asset-names=fonts/[name]-[hash] --outfile=public/build/public-reader.css",
+    "build": "esbuild resources/js/news-editor.js --bundle --minify --outfile=public/build/news-editor.js && esbuild resources/css/typography.css --bundle --minify --loader:.woff2=file --loader:.woff=file --asset-names=fonts/[name]-[hash] --outfile=public/build/typography.css && esbuild resources/css/public-reader.css --bundle --minify --loader:.woff2=file --loader:.woff=file --asset-names=fonts/[name]-[hash] --outfile=public/build/public-reader.css && node resources/js/finalize-public-css.cjs",
     "test:browser": "playwright test"
   },
   "dependencies": {
