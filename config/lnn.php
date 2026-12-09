@@ -11,6 +11,7 @@ return [
  'homepage_microcache_ttl'=>env('HOMEPAGE_MICROCACHE_TTL',5),
  'homepage_profile'=>env('HOMEPAGE_PROFILE',false),
  'public_page_profile'=>env('PUBLIC_PAGE_PROFILE',false),
+ 'admin_request_profile'=>env('ADMIN_REQUEST_PROFILE',false),
  'homepage_batch_relations'=>env('HOMEPAGE_BATCH_RELATIONS',true),
  'homepage_video_selection'=>env('HOMEPAGE_VIDEO_SELECTION',true),
  'platform_mfa_required'=>env('PLATFORM_MFA_REQUIRED',null),
