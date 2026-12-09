@@ -16,7 +16,7 @@ final class PublisherAnalyticsController{
   return response()->streamDownload(fn()=>app(\App\Tenancy\CurrentSite::class)->run($site,function(){
    $out=fopen('php://output','w');fputcsv($out,['Campaign','Advertiser','Placement','Impressions','Clicks','Contract currency','Contract amount minor','Reference'],',','"','');
    $safe=fn($s)=>preg_match('/^[\x00-\x20]*[=+@-]/u',(string)$s)?"'".$s:(string)$s;
-   foreach(Advertisement::orderBy('id')->lazyById(100) as $a)fputcsv($out,[$safe($a->name),$safe($a->advertiser),$a->placement,$a->impressions,$a->clicks,$a->contract_currency,$a->contract_minor,$safe($a->contract_reference)],',','"','');
+   foreach(Advertisement::orderBy('id')->lazyById(100) as $a)fputcsv($out,[$safe($a->name),$safe($a->advertiser),$safe(implode('; ',$a->placementKeys())),$a->impressions,$a->clicks,$a->contract_currency,$a->contract_minor,$safe($a->contract_reference)],',','"','');
    fclose($out);
   }),'campaign-report.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
  }
