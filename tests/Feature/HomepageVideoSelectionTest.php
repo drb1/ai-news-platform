@@ -39,7 +39,7 @@ final class HomepageVideoSelectionTest extends TestCase{
    $pin=$create($cat,'pinned-video','PinnedVid01',8);
    $create($cat,'future-video','FutureVid01',-1);
    $create($cat,'draft-video','DraftVideo1',0,['status'=>'draft']);
-   $create($cat,'short-video','ShortVideo1',0,['is_short'=>true]);
+   $short=$create($cat,'short-video','ShortVideo1',0,['is_short'=>true]);
    $design=app(Design::class);
    $feeds=app(HomepageFeeds::class);
    $settings=['hero_video_mode'=>'latest','hero_youtube_id'=>'ManualVid01'];
@@ -67,6 +67,8 @@ final class HomepageVideoSelectionTest extends TestCase{
    $this->assertSame('LatestVid01',$rows[1]->youtube_id);
    $this->assertTrue(collect($queries)->contains(fn($q)=>str_contains($q['query'],'"articles"."id", "articles"."youtube_id"')));
    $this->assertSame([$english->id],$feeds->section($cat,['layout'=>'video_showcase','video_featured_id'=>$foreign->id],true,false)['stories']->pluck('id')->all());
+   $short->update(['status'=>'draft']);
+   $this->assertSame($english->id,$design->heroVideo($settings,false)['article']->id);
    $latest->update(['status'=>'draft']);
    $pin->update(['status'=>'draft']);
    $ids=$feeds->section($cat,$section,false,false)['stories']->pluck('id')->all();
@@ -74,11 +76,14 @@ final class HomepageVideoSelectionTest extends TestCase{
    $this->assertNotContains($latest->id,$ids);
    $this->assertNotContains($foreign->id,$ids);
    $this->assertNotContains($invalid->id,$ids);
+   Article::visible()->whereNotNull('youtube_id')->toBase()->update(['status'=>'draft']);
+   $this->assertSame(['id'=>'ManualVid01','article'=>null],$design->heroVideo($settings,false));
+   $this->assertSame(['id'=>null,'article'=>null],$design->heroVideo(['hero_video_mode'=>'latest'],false));
   });
   $this->travelBack();
  }
 
- public function test_selection_crosses_candidate_chunk_and_keeps_empty_manual_fallback():void{
+ public function test_selection_crosses_candidate_chunks_and_handles_empty_results():void{
   $this->seed();
   $site=Website::firstOrFail();
   app(CurrentSite::class)->run($site,function(){
