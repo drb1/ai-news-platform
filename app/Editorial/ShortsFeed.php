@@ -35,8 +35,9 @@ final class ShortsFeed{
   return DB::query()->fromSub($union,'short_candidates')->select('id','published_at')
    ->distinct()->orderByDesc('published_at')->orderByDesc('id')->limit($limit);
  }
- public function rows(bool $english,int $limit=4):Collection{
+ public function rows(bool $english,int $limit=4,bool $hydrate=true):Collection{
   $query=Article::visible()->shorts()->with(['category','user','outputs'])->latest('published_at')->orderByDesc('id');
+  if(!$hydrate)$query->setEagerLoads([]);
   return app(PublicFeed::class)->rows($query,'shorts',$limit,$english,
    fn()=>$this->candidates($limit)->pluck('id')->all());
  }

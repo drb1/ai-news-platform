@@ -18,12 +18,12 @@ class Design {
  /** Select the first item in the newest-published YouTube feed across both editions.
   * No category, featured flag or translation requirement; tenant scope is enforced by Article.
   */
- public function heroVideo(array $d):array{
+ public function heroVideo(array $d,bool $hydrate=true):array{
   $manual=$d['hero_youtube_id']??null;
   $valid=static fn($id)=>is_string($id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$id);
   if(($d['hero_video_mode']??'latest')==='manual'&&$valid($manual))return ['id'=>$manual,'article'=>null];
   $article=Article::visible()->whereNotNull('youtube_id')->latest('published_at')->orderByDesc('id')->lazy(100)->first(fn($a)=>$valid($a->youtube_id));
-  if($article)return ['id'=>$article->youtube_id,'article'=>$article->load(['category','user','outputs'])];
+  if($article)return ['id'=>$article->youtube_id,'article'=>$hydrate?$article->load(['category','user','outputs']):$article];
   return ['id'=>$valid($manual)?$manual:null,'article'=>null];
  }
  public function record():?WebsiteDesign{return WebsiteDesign::first();}

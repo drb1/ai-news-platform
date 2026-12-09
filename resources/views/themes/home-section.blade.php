@@ -1,28 +1,17 @@
 @php
-    $sectionCategories=request()->attributes->get('public.section.categories.'.app(\App\Tenancy\CurrentSite::class)->id());
-    if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect($d['sections'])->pluck('category_id'))->get()->keyBy('id');request()->attributes->set('public.section.categories.'.app(\App\Tenancy\CurrentSite::class)->id(),$sectionCategories);}
-    $cat=$sectionCategories->get((int)$section['category_id']);
-    $layout=$section['layout'];
-    if($cat && in_array($cat->slug,['culture','demo-culture'],true) && $layout==='grid')$layout='rows';
-    $limit=match($layout){'rows'=>4,'shorts'=>4,'feature'=>4,'spotlight'=>6,'wide'=>5,'grid4'=>4,'video_showcase'=>5,default=>6};
+    if(isset($homepageFeeds)){
+        $prepared=$homepageFeeds['sections'][$position]??null;
+        $cat=$prepared['category']??null;
+    }else{
+        $key='public.section.categories.'.app(\App\Tenancy\CurrentSite::class)->id();
+        $sectionCategories=request()->attributes->get($key);
+        if($sectionCategories===null){$sectionCategories=\App\Models\Category::whereIn('id',collect($d['sections'])->pluck('category_id'))->get()->keyBy('id');request()->attributes->set($key,$sectionCategories);}
+        $cat=$sectionCategories->get((int)$section['category_id']);
+        $prepared=$cat?app(\App\Editorial\HomepageFeeds::class)->section($cat,$section,\App\Themes\Edition::english()):null;
+    }
+    if($prepared){$layout=$prepared['layout'];$stories=$prepared['stories'];}
 @endphp
 @if($cat)
-    @php
-        $query=$cat->articles()->visible()->newsOnly()->forEdition(\App\Themes\Edition::english())->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(\App\Editorial\DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))->with(['category','user'])->latest('published_at')->orderByDesc('id');
-        if($layout==='video_showcase'){
-            $query->whereNotNull('youtube_id')->where('is_demo',false)->with('outputs');
-            $valid=static fn($a)=>is_string($a->youtube_id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$a->youtube_id);
-            $pinned=!empty($section['video_featured_id'])?(clone $query)->whereKey((int)$section['video_featured_id'])->first():null;
-            $stories=collect();
-            if($pinned&&$valid($pinned))$stories->push($pinned);
-            foreach((clone $query)->lazy(50) as $candidate){
-                if($valid($candidate)&&!$stories->contains('youtube_id',$candidate->youtube_id))$stories->push($candidate);
-                if($stories->count()>=5)break;
-            }
-        }else{
-            $stories=app(\App\Editorial\PublicFeed::class)->rows($query,'section:'.$cat->id.':'.$layout,$limit,\App\Themes\Edition::english());
-        }
-    @endphp
     @if($stories->isNotEmpty())
         <section class="theme-section block-{{ $layout }}">
             <div class="section-heading">

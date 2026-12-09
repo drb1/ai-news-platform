@@ -40,3 +40,7 @@ Repeat news:public-read-audit --domain=... --edition=ne --analyze after migratio
 ## Runtime bootstrap caches
 
 LARAVEL_PRODUCTION_CACHE=true opts into startup-time configuration, routes and Blade caching. See docs/dokploy-deployment.md for safe rollout and rollback. This targets PHP bootstrap overhead, not the remaining 49 warm database queries. The baseline measured five profiled requests (first 246 ms/60 queries; next four mean 175.5 ms/49 queries). Compare external TTFB and throughput after a verified cached-startup deployment. Do not claim a speedup before testing.
+
+## Request-local relation consolidation
+
+The first public homepage page now collects the same ranked, live-validated feed rows before rendering, then eager-loads categories, authors and approved translations across all feeds in a single collection. It does not share hydrated models across requests or tenants. The hero, latest, Shorts, popular and configured section ordering are unchanged; category/search pagination and owner preview use their existing path. The flag HOMEPAGE_BATCH_RELATIONS=false restores per-feed hydration on redeploy for comparison or rollback. No migration, Redis or rendered HTML cache is introduced. A regression test compares warm query counts and rendered story marker ordering with batching off/on. Verify the same publisher and edition with the profiler enabled briefly; the target of fewer than 25 warm queries is not a guarantee. Re-run the normal benchmark with profiling disabled.

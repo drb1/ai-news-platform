@@ -17,12 +17,12 @@
 
 @else
     @php
-        $hero=$isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null];
+        $hero=$homepageFeeds['hero']??($isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null]);
     @endphp
     @if($articles->count() || ($isLead && $hero['id']))
         @if($isLead)
             @php
-                $latestStories=app(\App\Editorial\PublicFeed::class)->rows(\App\Models\Article::visible()->newsOnly()->forEdition($en)->with(['category','user'])->latest('published_at')->orderByDesc('id'),'latest',12,$en);
+                $latestStories=$homepageFeeds['latest']??app(\App\Editorial\HomepageFeeds::class)->latest($en);
                 $tickerStories=$latestStories->take(5);
                 $videoId=$hero['id'];
             @endphp

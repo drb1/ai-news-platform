@@ -10,8 +10,14 @@ class NewsController {
   // existing ranked, visibility-checked feed cache and fetch one extra row
   // for pagination metadata instead of counting every eligible article.
   if(\Illuminate\Pagination\Paginator::resolveCurrentPage()===1){
+   $batch=config('lnn.homepage_batch_relations',true);
+   if($batch)$query->setEagerLoads([]);
    $rows=app(\App\Editorial\PublicFeed::class)->rows($query,'home',13,$english);
    $articles=new \Illuminate\Pagination\Paginator($rows,12,1,['path'=>\Illuminate\Pagination\Paginator::resolveCurrentPath()]);
+   if($batch){
+    $feeds=app(\App\Editorial\HomepageFeeds::class)->build($articles->getCollection(),app(\App\Themes\Design::class)->current(),$english);
+    return view('home',['articles'=>$articles,'category'=>null,'homepageFeeds'=>$feeds]);
+   }
   }else{$articles=$query->paginate(12);}
   return view('home',['articles'=>$articles,'category'=>null]);
  }
