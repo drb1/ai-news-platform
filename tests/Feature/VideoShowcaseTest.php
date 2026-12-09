@@ -31,6 +31,6 @@ class VideoShowcaseTest extends TestCase
         $response=$this->get('http://'.$site->domain.'/')->assertOk()->assertSee('Video showcase')->assertSee('data-video-showcase',false)->assertSee('data-video-id="showcase001"',false)->assertDontSee('data-video-id="showcase007"',false);
         $this->assertSame(4,substr_count($response->getContent(),'data-showcase-select'));
         $this->assertSame(1,substr_count($response->getContent(),'data-showcase-player'));
-        $this->get($first->publicUrl(false))->assertOk()->assertSee('youtube-nocookie.com/embed/showcase001',false);
+        $this->get('http://'.$site->domain.app(CurrentSite::class)->run($site,fn()=>$first->publicUrl(false,false)))->assertOk()->assertSee('youtube-nocookie.com/embed/showcase001',false);
     }
 }

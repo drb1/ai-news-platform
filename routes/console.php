@@ -348,3 +348,14 @@ Artisan::command('platform:deployment-check {--launch}',function(){
  $this->info($report['passed']?'Configuration checks passed; this is not launch approval.':'Configuration checks failed.');
  return $report['passed']?0:1;
 })->purpose('Check central deployment configuration without revealing secrets or performing external actions');
+
+Artisan::command('news:archive-release {--domain=} {--owner=} {--action=publish} {--limit=100} {--after=0} {--execute} {--confirm-domain=}',function(){
+ try{
+  $domain=(string)$this->option('domain');$execute=(bool)$this->option('execute');
+  if($execute&&($domain===''||$domain!==$this->option('confirm-domain')))throw new RuntimeException('Confirm the exact publisher domain before writing.');
+  if($execute&&$this->call('news:assert-no-bulk')!==0)return 1;
+  $site=Website::where('domain',$domain)->firstOrFail();$owner=\App\Models\User::where('email',$this->option('owner'))->firstOrFail();
+  $result=app(\App\Import\ArchiveRelease::class)->run($site,$owner,(string)$this->option('action'),(int)$this->option('limit'),(int)$this->option('after'),$execute);
+  $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));return 0;
+ }catch(\Throwable $e){$this->error('Archive release stopped: '.($e::class===RuntimeException::class?$e->getMessage():$e::class));return 1;}
+})->purpose('Preview or release unchanged clean archive drafts, or opt in bounded translation candidates');

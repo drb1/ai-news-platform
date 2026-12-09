@@ -19,7 +19,7 @@ remote_dir=
 cleanup(){
  status=$?
  if [ -n "$remote_dir" ]; then docker exec "$APP_CONTAINER" rm -rf -- "$remote_dir" >&2 || status=1; fi
- if [ "$paused" = 1 ]; then docker exec "$APP_CONTAINER" supervisorctl start web news-ai scheduler >&2 || status=1; fi
+ if [ "$paused" = 1 ]; then docker exec "$APP_CONTAINER" supervisorctl start news-ai scheduler >&2 || status=1; fi
  if [ "$maintenance" = 1 ]; then docker exec -u www-data "$APP_CONTAINER" php artisan up >&2 || status=1; fi
  rm -rf -- "$work"
  rm -f -- "$archive.partial"
@@ -44,7 +44,12 @@ docker exec -u www-data "$APP_CONTAINER" php artisan down --retry=60
 maintenance=1
 docker exec -u www-data "$APP_CONTAINER" php artisan news:assert-no-bulk
 paused=1
-docker exec "$APP_CONTAINER" supervisorctl stop web news-ai scheduler
+docker exec "$APP_CONTAINER" supervisorctl stop news-ai scheduler
+# Apache must stay up for Swarm health checks; maintenance mode blocks ordinary requests.
+# Allow in-flight requests to drain; operator must also stop external writers.
+sleep 60
+docker exec "$APP_CONTAINER" curl -fsS --max-time 5 http://127.0.0.1/up >/dev/null
+echo 'Application healthy in maintenance mode.'
 docker exec "$DB_CONTAINER" sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$1" -Fc --no-owner --no-acl' sh "$db" >"$work/database.dump"
 docker exec "$APP_CONTAINER" tar -C /var/www/html/storage/app -cf - private public >"$work/media.tar"
 # Snapshot private object originals as part of the same encrypted media archive.
@@ -66,10 +71,12 @@ tar -C "$work" -cf - database.dump media.tar app-key database.list postgres-imag
 test -s "$archive.partial"
 mv "$archive.partial" "$archive"
 echo "Encrypted backup created: $archive"
+# The verified internal checksums are already in the encrypted archive. Free scratch space before upload spooling.
+rm -rf -- "$work"
 # Resume service before network replication; the immutable encrypted archive is already safe.
 docker exec "$APP_CONTAINER" rm -rf -- "$remote_dir"
 remote_dir=
-docker exec "$APP_CONTAINER" supervisorctl start web news-ai scheduler
+docker exec "$APP_CONTAINER" supervisorctl start news-ai scheduler
 paused=0
 docker exec -u www-data "$APP_CONTAINER" php artisan up
 maintenance=0
