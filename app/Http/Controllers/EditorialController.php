@@ -19,10 +19,12 @@ class EditorialController {
  public function updateMedia(Request $r,MediaAsset $asset,Access $access){$access->requirePublisher();$asset->update($r->validate(['name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']));return back()->with('notice','Media details updated.');}
  public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store'],true);}
  public function upload(Request $r,Access $access){
-  $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp,gif|max:5120','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
+  $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp,gif|max:10240','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
   $path=\App\Editorial\MediaObjects::upload($r->file('image'),'library');abort_unless($path,500,'Upload failed.');
-  unset($d['image']);try{MediaAsset::create($d+['path'=>$path,'user_id'=>$r->user()->id]);}catch(\Throwable $e){\App\Editorial\MediaObjects::delete($path);throw $e;}
-  return back()->with('notice','Image uploaded to the private media library.');
+  unset($d['image']);try{$asset=MediaAsset::create($d+['path'=>$path,'user_id'=>$r->user()->id]);}catch(\Throwable $e){\App\Editorial\MediaObjects::delete($path);throw $e;}
+  $notice='Image uploaded to the private media library.';
+  if($r->expectsJson()){$r->session()->flash('notice',$notice);return response()->json(['uploaded'=>true,'asset_id'=>$asset->id,'redirect'=>route('editorial.media',[],false),'message'=>$notice],201);}
+  return back()->with('notice',$notice);
  }
  public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Access $access){$access->requireOwner();return view('admin.ads',['ads'=>Advertisement::with('media')->latest('id')->paginate(25),'assets'=>MediaAsset::orderBy('name')->get()]);}

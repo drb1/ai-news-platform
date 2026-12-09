@@ -94,4 +94,16 @@ class EditorialTest extends TestCase {
   }
  }
 
+ public function test_media_upload_accepts_ten_megabytes_and_returns_json_confirmation():void{
+  [$site,$owner,$writer,$cat]=$this->setupPublisher();Storage::fake('local');
+  $url=$this->url($site,'/newsroom/media');
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('up to 10 MB')->assertSee('data-upload-progress',false);
+  $file=\Illuminate\Http\UploadedFile::fake()->image('banner.png',300,120)->size(10240);
+  $this->post($url,['image'=>$file,'name'=>'Maximum size'],['Accept'=>'application/json'])->assertCreated()->assertJsonPath('uploaded',true)->assertJsonPath('redirect','/newsroom/media');
+  $this->assertDatabaseHas('media_assets',['website_id'=>$site->id,'name'=>'Maximum size']);
+  $tooLarge=\Illuminate\Http\UploadedFile::fake()->image('oversize.png',300,120)->size(10241);
+  $this->post($url,['image'=>$tooLarge,'name'=>'Too large'],['Accept'=>'application/json'])->assertUnprocessable()->assertJsonValidationErrors('image');
+  $this->assertDatabaseMissing('media_assets',['website_id'=>$site->id,'name'=>'Too large']);
+ }
+
 }
