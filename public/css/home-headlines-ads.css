@@ -33,3 +33,17 @@
 .public-site .breaking-bar.ticker-temporarily-paused .breaking-label{animation-play-state:paused}
 @keyframes breaking-label-fade{0%,100%{opacity:1}50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){.public-site .breaking-bar .breaking-label{animation:none!important}}
+
+/* Reserve the lead image geometry even before loading or a fallback. */
+.public-site .headline-image-stack .headline-lead-picture img,
+.public-site .headline-image-stack .headline-lead-picture img.is-logo-fallback{
+ aspect-ratio:var(--thumbnail-ratio,3/2);width:100%;height:auto;object-fit:contain;
+}
+.public-site .ad-banner>a>img[width][height]{aspect-ratio:attr(width type(<number>)) / attr(height type(<number>))}
+.public-site .breaking-bar .breaking-label{animation:none!important;opacity:1;color:var(--accent-ink,#fff)}
+.public-site .block-video_showcase .showcase-caption [data-showcase-external]{color:var(--ink,#191a1d);text-decoration:underline;text-underline-offset:3px}
+.public-site .edition-switch a{display:inline-flex;align-items:center;justify-content:center;min-width:32px;min-height:32px;box-sizing:border-box}
+.public-site .edition-switch a:focus-visible,.public-site [data-showcase-external]:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+.public-site .media-loading{animation:none;background:var(--soft,#e5e7eb)}
+.public-site .reader-theme-toggle[hidden]{display:block;visibility:hidden}
+@media(max-width:600px){.public-site .edition-switch a{min-width:30px;min-height:32px}}
