@@ -14,6 +14,9 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::get('/analytics',[\App\Http\Controllers\PublisherAnalyticsController::class,'index'])->name('analytics');
  Route::get('/analytics/campaigns.csv',[\App\Http\Controllers\PublisherAnalyticsController::class,'export'])->middleware('throttle:10,1')->name('analytics.export');
  Route::get('/advertisements',[EditorialController::class,'ads'])->name('ads');
+ Route::get('/advertisements/create',[EditorialController::class,'adForm'])->name('ads.new');
+ Route::get('/advertisements/media',[EditorialController::class,'adMedia'])->middleware('throttle:60,1')->name('ads.media');
+ Route::get('/advertisements/{ad}/edit',[EditorialController::class,'adForm'])->whereNumber('ad')->name('ads.edit');
  Route::post('/advertisements',[EditorialController::class,'saveAd'])->name('ads.create');
  Route::post('/advertisements/{ad}',[EditorialController::class,'saveAd'])->name('ads.update');
  Route::post('/advertisements/{ad}/status',[EditorialController::class,'toggleAd'])->name('ads.status');

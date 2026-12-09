@@ -1,54 +1,41 @@
 (()=>{const panels=[...document.querySelectorAll('.site-menu,.site-search')];panels.forEach(p=>p.addEventListener('toggle',()=>{if(p.open)panels.filter(o=>o!==p).forEach(o=>o.open=false)}));document.addEventListener('click',e=>panels.forEach(p=>{if(p.open&&!p.contains(e.target))p.open=false}));document.addEventListener('keydown',e=>{if(e.key==='Escape')panels.forEach(p=>{if(p.open){p.open=false;p.querySelector('summary').focus()}})});})();
 (()=>{document.querySelectorAll('.latest-carousel').forEach(carousel=>{const track=carousel.querySelector('.latest-scroll');if(!track)return;carousel.querySelectorAll('[data-scroll]').forEach(button=>button.addEventListener('click',()=>track.scrollBy({left:Number(button.dataset.scroll)*Math.max(track.clientWidth*.75,140),behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})));});})();
 (()=>{
- const bar=document.querySelector('.breaking-bar'),track=bar?.querySelector('.ticker-track');
- const stories=[...(track?.querySelectorAll('.ticker-story')||[])],button=bar?.querySelector('.ticker-pause');
- if(!track||!stories.length||!button||typeof stories[0].animate!=='function')return;
- const reduced=matchMedia('(prefers-reduced-motion: reduce)');
- let current=0,paused=reduced.matches,motion=null,hovered=false,resizeTimer;
- button.hidden=false;
- function updateButton(){
-  button.textContent=paused?'▶':'Ⅱ';
-  button.setAttribute('aria-pressed',String(paused));
-  button.setAttribute('aria-label',paused?button.dataset.resumeLabel:button.dataset.pauseLabel);
-  bar.classList.toggle('ticker-running',!paused);
-  bar.classList.toggle('ticker-still',paused);
- }
- function stop(){if(motion){motion.onfinish=null;motion.cancel();motion=null;}}
- function blocked(){return paused||document.hidden||hovered||(track.contains(document.activeElement));}
- function sync(){
-  if(!motion)return;
-  if(blocked()){motion.pause();bar.classList.add('ticker-temporarily-paused');}
-  else{motion.play();bar.classList.remove('ticker-temporarily-paused');}
- }
- function start(){
-  stop();
-  stories.forEach((story,i)=>{story.hidden=i!==current;});
-  updateButton();
-  if(paused){bar.classList.remove('ticker-temporarily-paused');return;}
-  const story=stories[current],width=track.clientWidth,textWidth=Math.ceil(story.getBoundingClientRect().width);
-  if(!width||!textWidth)return;
-  const distance=width+textWidth;
-  const duration=Math.max(5000,distance/70*1000);
-  // Each title travels its entire width out of view before changing to the next title.
-  motion=story.animate([{transform:'translateX('+width+'px)'},{transform:'translateX(-'+textWidth+'px)'}],{duration,easing:'linear',fill:'both'});
-  motion.onfinish=()=>{
-   if(paused)return;
-   current=(current+1)%stories.length;
-   start();
-  };
-  sync();
- }
- button.addEventListener('click',()=>{paused=!paused;start();});
- bar.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse'){hovered=true;sync();}});
- bar.addEventListener('pointerleave',()=>{hovered=false;sync();});
- track.addEventListener('focusin',()=>{sync();});
- track.addEventListener('focusout',()=>{queueMicrotask(sync);});
- document.addEventListener('visibilitychange',sync);
- reduced.addEventListener?.('change',e=>{if(e.matches){paused=true;start();}});
- window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(start,150);});
- if(document.fonts?.ready)document.fonts.ready.then(start);
- start();
+ document.querySelectorAll('.breaking-bar').forEach(bar=>{
+  const track=bar.querySelector('.ticker-track'),button=bar.querySelector('.ticker-pause');
+  const stories=[...(track?.querySelectorAll('.ticker-story')||[])];
+  if(!track||!stories.length||!button)return;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let current=0,paused=reduced.matches,hovered=false,first=true,resizeTimer;
+  button.hidden=false;
+  function sync(){
+   bar.classList.toggle('ticker-temporarily-paused',document.hidden||hovered||track.contains(document.activeElement));
+  }
+  function start(){
+   bar.classList.remove('ticker-running');
+   stories.forEach((story,i)=>story.hidden=i!==current);
+   button.textContent=paused?'▶':'Ⅱ';button.setAttribute('aria-pressed',String(paused));button.setAttribute('aria-label',paused?button.dataset.resumeLabel:button.dataset.pauseLabel);
+   bar.classList.toggle('ticker-still',paused);
+   if(paused){sync();return;}
+   const story=stories[current];
+   // Compute natural width independently of the old animation and track clipping.
+   bar.classList.add('ticker-running');
+   const width=track.clientWidth, textWidth=Math.max(story.scrollWidth,story.offsetWidth);
+   const offset=first?0:width;
+   story.style.setProperty('--ticker-start',offset+'px');story.style.setProperty('--ticker-end',-textWidth+'px');story.style.setProperty('--ticker-duration',Math.max(5000,(offset+textWidth)/65*1000)+'ms');
+   bar.classList.remove('ticker-running');void story.offsetWidth;bar.classList.add('ticker-running');
+   first=false;sync();
+  }
+  track.addEventListener('animationend',event=>{if(event.animationName!=='lnn-ticker-scroll'||event.target!==stories[current]||paused)return;current=(current+1)%stories.length;start();});
+  button.addEventListener('click',()=>{paused=!paused;first=true;start();});
+  track.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;sync();}});
+  track.addEventListener('pointerleave',()=>{hovered=false;sync();});
+  track.addEventListener('focusin',sync);track.addEventListener('focusout',()=>queueMicrotask(sync));document.addEventListener('visibilitychange',sync);
+  reduced.addEventListener?.('change',event=>{paused=event.matches;first=true;start();});
+  window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{first=true;start();},150);});
+  if(document.fonts?.ready)document.fonts.ready.then(()=>{first=true;start();});
+  start();
+ });
 })();
 
 

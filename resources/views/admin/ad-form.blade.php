@@ -1,1 +1,46 @@
-<div class="cms-fields"><label>Campaign name<input name="name" value="{{ $ad?->name }}" required></label><label>Placement<select name="placement">@if($ad && !array_key_exists($ad->placement,$placements))<option value="{{ $ad->placement }}" selected>Retired placement — {{ $ad->placement }}</option>@endif @foreach($placements as $slot=>$label)<option value="{{ $slot }}" @selected($ad?->placement===$slot)>{{ $label }} — {{ \App\Themes\Design::adSize($slot) }}{{ in_array($slot,$enabled,true)?'':' (not currently published)' }}</option>@endforeach</select></label><label>Banner image (including animated GIF)<select name="media_asset_id"><option value="">Choose existing media or upload below</option>@foreach($assets as $asset)<option value="{{ $asset->id }}" @selected($ad?->media_asset_id===$asset->id)>{{ $asset->name }}</option>@endforeach</select></label><label>Upload new creative (optional)<input type="file" name="creative_upload" accept="image/jpeg,image/png,image/webp,image/gif"><small>Up to 10 MB. A new upload replaces the chosen media and preserves the original creative in the library.</small></label><label>Destination (HTTPS)<input type="url" name="destination" value="{{ $ad?->destination }}" required></label><label>Start (UTC)<input type="datetime-local" name="starts_at" value="{{ $ad?->starts_at?->format('Y-m-d\TH:i') ?? now()->format('Y-m-d\TH:i') }}" required></label><label>End (UTC, optional)<input type="datetime-local" name="ends_at" value="{{ $ad?->ends_at?->format('Y-m-d\TH:i') }}"></label><label>Advertiser / sponsor<input name="advertiser" maxlength="200" value="{{ $ad?->advertiser }}"></label><label>Contract currency<select name="contract_currency"><option value="">None</option>@foreach(['GBP','NPR','USD','EUR','AUD'] as $currency)<option value="{{ $currency }}" @selected($ad?->contract_currency===$currency)>{{ $currency }}</option>@endforeach</select></label><label>Agreed amount (minor units)<input type="number" name="contract_minor" min="0" max="1000000000" value="{{ $ad?->contract_minor }}"><small>For GBP, 10000 = £100. Contract amount only, not payment received.</small></label><label>Contract reference<input name="contract_reference" maxlength="100" value="{{ $ad?->contract_reference }}"></label></div><label class="checkbox"><input type="checkbox" name="active" value="1" @checked($ad?->active)> Enable campaign</label><button class="button">Save campaign</button>
+<section class="card ad-form-panel">
+    <h2>Campaign details</h2>
+    <div class="ad-form-grid">
+        <label>Campaign name<input name="name" maxlength="200" value="{{ old('name',$ad?->name) }}" required></label>
+        <label>Advertiser / sponsor<input name="advertiser" maxlength="200" value="{{ old('advertiser',$ad?->advertiser) }}"></label>
+        <label>Placement<select name="placement" required>
+            <option value="">Choose placement</option>
+            @if($ad && !array_key_exists($ad->placement,$placements))<option value="{{ $ad->placement }}" @selected(old('placement',$ad->placement)===$ad->placement)>Retired placement — {{ $ad->placement }}</option>@endif
+            @foreach($placements as $slot=>$label)<option value="{{ $slot }}" @selected(old('placement',$ad?->placement)===$slot)>{{ $label }} — {{ \App\Themes\Design::adSize($slot) }}{{ in_array($slot,$enabled,true)?'':' (not published)' }}</option>@endforeach
+        </select></label>
+        <label>Destination (HTTPS)<input type="url" name="destination" value="{{ old('destination',$ad?->destination) }}" required></label>
+    </div>
+</section>
+<section class="card ad-form-panel" data-ad-media-picker data-url="{{ route('editorial.ads.media',[],false) }}">
+    <h2>Advertisement creative</h2>
+    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. Standard public banners are displayed at a maximum height of 100px; square placements remain unchanged.</p>
+    <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No library image selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
+    @if($selected)<details><summary>Preview current creative</summary><img class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.media.image',$selected) }}" alt="{{ $selected->name }}"></details>@endif
+    <div class="ad-form-grid">
+        <label>Search media library<input data-media-search type="search" maxlength="100" placeholder="Search by filename or name"></label>
+        <button type="button" class="button secondary" data-media-find>Find images</button>
+    </div>
+    <div data-media-results hidden>
+        <label>Search results<select data-media-options></select></label>
+        <div class="ad-form-actions"><button type="button" class="button secondary" data-media-use>Use selected image</button><button type="button" class="button secondary" data-media-next disabled>More results</button></div>
+    </div>
+    <p data-media-status role="status" class="muted"></p>
+    <label>Upload new creative<input type="file" name="creative_upload" accept="image/jpeg,image/png,image/webp,image/gif"><small>Up to 10 MB. Upload takes priority over selected media.</small></label>
+</section>
+<section class="card ad-form-panel">
+    <h2>Schedule and visibility</h2>
+    <div class="ad-form-grid">
+        <label>Start (UTC)<input type="datetime-local" name="starts_at" value="{{ old('starts_at',$ad?->starts_at?->format('Y-m-d\TH:i') ?? now()->format('Y-m-d\TH:i')) }}" required></label>
+        <label>End (UTC, optional)<input type="datetime-local" name="ends_at" value="{{ old('ends_at',$ad?->ends_at?->format('Y-m-d\TH:i')) }}"></label>
+    </div>
+    <input type="hidden" name="active" value="0"><label class="checkbox"><input type="checkbox" name="active" value="1" @checked(old('active',$ad?->active??false))> Enable campaign</label>
+</section>
+<section class="card ad-form-panel">
+    <h2>Contract information</h2>
+    <div class="ad-form-grid">
+        <label>Contract currency<select name="contract_currency"><option value="">None</option>@foreach(['GBP','NPR','USD','EUR','AUD'] as $currency)<option value="{{ $currency }}" @selected(old('contract_currency',$ad?->contract_currency)===$currency)>{{ $currency }}</option>@endforeach</select></label>
+        <label>Agreed amount (minor units)<input type="number" name="contract_minor" min="0" max="1000000000" value="{{ old('contract_minor',$ad?->contract_minor) }}"><small>10000 = £100 when currency is GBP. Not payment received.</small></label>
+        <label>Contract reference<input name="contract_reference" maxlength="100" value="{{ old('contract_reference',$ad?->contract_reference) }}"></label>
+    </div>
+</section>
+<div class="ad-form-actions"><button class="button">Save campaign</button><a class="button secondary" href="{{ route('editorial.ads') }}">Cancel</a></div>
