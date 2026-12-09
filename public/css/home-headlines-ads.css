@@ -47,3 +47,12 @@
 .public-site .media-loading{animation:none;background:var(--soft,#e5e7eb)}
 .public-site .reader-theme-toggle[hidden]{display:block;visibility:hidden}
 @media(max-width:600px){.public-site .edition-switch a{min-width:32px;min-height:32px}}
+
+/* Full-width lead photographs keep their intrinsic ratio; no letterboxing. */
+.public-site .headline-image-stack .headline-lead-picture img:not(.is-logo-fallback){display:block;width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto var(--thumbnail-ratio,3/2);object-fit:cover}
+.public-site .site-header .masthead-date time,.public-site .site-header .header-date-box{display:inline-block;max-width:100%;padding:6px 12px;border:1px solid currentColor;border-radius:999px;font-size:clamp(11px,1.1vw,14px);line-height:1.45;text-align:center}
+/* Only compositor-friendly ticker movement, not layout animation. */
+.public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){animation:lnn-ticker-scroll var(--ticker-duration,12s) linear both!important;animation-play-state:running!important;width:max-content;max-width:none;overflow:visible;white-space:nowrap;text-overflow:clip}
+.public-site .breaking-bar.ticker-running.ticker-temporarily-paused .ticker-story:not([hidden]){animation-play-state:paused!important}
+@keyframes lnn-ticker-scroll{from{transform:translate3d(var(--ticker-start,0px),0,0)}to{transform:translate3d(var(--ticker-end,-100%),0,0)}}
+@media(prefers-reduced-motion:reduce){.public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){animation:none!important;transform:none!important}}
