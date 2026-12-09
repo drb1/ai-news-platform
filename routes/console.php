@@ -396,3 +396,35 @@ Artisan::command('news:public-read-audit {--domain=} {--edition=ne} {--analyze}'
   return 1;
  }
 })->purpose('Inspect tenant-scoped public feed PostgreSQL plans and existing indexes; read-only, optional bounded ANALYZE');
+
+
+Artisan::command('news:feed-cache-check {--store= : Cache store to probe without changing configuration}',function(){
+ $storeName=$this->option('store')?:config('lnn.public_feed_cache_store')?:config('cache.default');
+ $key='public-feed:probe:'.bin2hex(random_bytes(16));$lock=null;$held=false;$cache=null;
+ try{
+  $cache=\Illuminate\Support\Facades\Cache::store($storeName);
+  $start=hrtime(true);
+  if(!$cache->put($key,'ok',15)||$cache->get($key)!=='ok')throw new \RuntimeException('Cache write/read mismatch');
+  $roundTrip=round((hrtime(true)-$start)/1e6,3);
+  $lock=$cache->lock($key.':lock',10);
+  $held=$lock->get();
+  if(!$held)throw new \RuntimeException('Cannot acquire probe lock');
+  $contender=$cache->lock($key.':lock',10);
+  if($contender->get()){$contender->release();throw new \RuntimeException('Probe lock did not exclude contender');}
+  if(!$lock->release())throw new \RuntimeException('Cannot release probe lock');
+  $held=false;
+  $next=$cache->lock($key.':lock',10);
+  if(!$next->get())throw new \RuntimeException('Cannot reacquire probe lock');
+  if(!$next->release())throw new \RuntimeException('Cannot release reacquired probe lock');
+  $cache->forget($key);
+  $this->line(json_encode(['store'=>$storeName,'default_store'=>config('cache.default'),'configured_feed_store'=>config('lnn.public_feed_cache_store')?:config('cache.default'),'phpredis_loaded'=>extension_loaded('redis'),'write_read_ms'=>$roundTrip,'atomic_lock'=>'pass'],JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));
+  return 0;
+ }catch(\Throwable $e){
+  // Connection exceptions can include credentials or network details.
+  $this->error('Feed cache probe failed ('.$e::class.'). Check private Redis connectivity and configuration.');
+  return 1;
+ }finally{
+  if($held&&$lock)try{$lock->release();}catch(\Throwable){}
+  if($cache)try{$cache->forget($key);}catch(\Throwable){}
+ }
+})->purpose('Probe cache connectivity and lock exclusion with isolated expiring keys');
