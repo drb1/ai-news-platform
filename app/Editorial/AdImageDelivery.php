@@ -93,7 +93,7 @@ final class AdImageDelivery
     {
         $dir=self::directory($asset,$logo);
         if (!$dir) return 'missing';
-        if (!$force && self::manifest($asset,$logo)) return 'existing';
+        if (!$force && (self::manifest($asset,$logo)['variants']??[])) return 'existing';
         $disk=Storage::disk('local');
         $disk->makeDirectory($dir);
         $folder=$disk->path($dir);
@@ -102,8 +102,8 @@ final class AdImageDelivery
         if (!$lock) throw new \RuntimeException('Cannot lock derivative directory.');
         try {
             if (!flock($lock,LOCK_EX|LOCK_NB)) return 'busy';
-            if (!$force && self::manifest($asset,$logo)) return 'existing';
-            return MediaObjects::withFile($asset->path,function(string $source) use($folder,$logo) {
+            if (!$force && (self::manifest($asset,$logo)['variants']??[])) return 'existing';
+            return MediaObjects::withFile($asset->path,function(string $source) use($folder,$logo,$asset) {
                 $info=@getimagesize($source);
                 $bytes=filesize($source);
                 if (!$info || !$bytes || $bytes>10*1024*1024 || $info[0]>4096 || $info[1]>4096 || $info[0]<1 || $info[1]<1) throw new \RuntimeException('Unsupported advertisement dimensions or size.');
@@ -115,6 +115,7 @@ final class AdImageDelivery
                 $count=$gif?$gif['frames']:(int)strtok($frames,":");
                 if (!$gif && ($count<1 || $count>300)) throw new \RuntimeException('Unsupported advertisement frame count.');
                 $manifest=['width'=>$info[0],'height'=>$info[1],'variants'=>[]];
+                $previous=self::manifest($asset,$logo);
                 $seen=[];$failed=0;$reason=null;
                 foreach($logo?self::LOGO_WIDTHS:self::WIDTHS as $width) {
                     $actual=min($width,$info[0]);
@@ -139,7 +140,8 @@ final class AdImageDelivery
                     } catch (\Throwable $e) { $failed++;$reason=$e instanceof \Symfony\Component\Process\Exception\ProcessTimedOutException?'encoder timeout':($e instanceof \Symfony\Component\Process\Exception\ProcessFailedException?'encoder process failed':'validation or storage error'); } finally { if (is_file($tmp)) unlink($tmp); }
                 }
                 if(!$manifest['variants'] && $failed)throw new \RuntimeException('All variants failed: '.$reason);
-                // Do not replace a working manifest with an empty one after a forced retry.
+                // Keep prior accepted widths when a forced retry cannot improve them.
+                if($previous)$manifest['variants'] += $previous['variants'];
                 if(!$manifest['variants'] && is_file($folder.'/manifest.json'))return 'original retained';
                 $tmp=$folder.'/'.bin2hex(random_bytes(12)).'.json';
                 try {
