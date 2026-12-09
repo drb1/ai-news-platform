@@ -1,0 +1,87 @@
+<?php
+namespace Tests\Feature;
+
+use App\Editorial\PublicFeed;
+use App\Models\{Advertisement,Article,Category,MediaAsset,ReaderAccount,User,Website,WebsiteDesign};
+use App\Tenancy\CurrentSite;
+use App\Themes\Design;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+final class HomepageFragmentCacheTest extends TestCase{
+ use RefreshDatabase;
+
+ private function enable():void{
+  config([
+   'lnn.homepage_microcache'=>true,
+   'lnn.homepage_microcache_ttl'=>5,
+   'lnn.public_feed_cache_store'=>'redis',
+   'cache.stores.redis'=>['driver'=>'array','serialize'=>false],
+   'lnn.deployment_role'=>'production',
+  ]);
+  app('cache')->forgetDriver('redis');
+ }
+
+ private function story(Website $site,string $tag,string $language='ne'):Article{
+  return app(CurrentSite::class)->run($site,function()use($tag,$language){
+   $cat=Category::firstOrCreate(['slug'=>'fragment-news'],['name_ne'=>'News','name_en'=>'News']);
+   $user=User::firstOrCreate(['email'=>'fragment-editor@example.test'],['name'=>'Editor','password'=>'test-password-123']);
+   return Article::create(['category_id'=>$cat->id,'user_id'=>$user->id,'slug'=>$tag,'title'=>$tag,'body'=>'Public news','status'=>'published','featured'=>true,'source_language'=>$language,'published_at'=>now()->subMinute()]);
+  });
+ }
+
+ public function test_guest_cache_isolated_by_publisher_edition_and_session_and_invalidated_by_revision():void{
+  $this->seed();$this->enable();
+  $site=Website::firstOrFail();
+  $other=Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Other fragment','domain'=>'other-fragment.example.test','active'=>true]);
+  $a=$this->story($site,'UniqueFirstNepali');
+  $this->story($site,'UniqueFirstEnglish','en');
+  $this->story($other,'UniqueOtherNepali');
+  $url='http://'.$site->domain;
+  $this->withSession(['_token'=>str_repeat('A',40),'newsletter_notice'=>'Only first session']);
+  $this->get($url.'/')->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSee('UniqueFirstNepali')->assertSee(str_repeat('A',40));
+  $this->withSession(['_token'=>str_repeat('B',40),'newsletter_notice'=>'Only second session']);
+  $this->get($url.'/')->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('UniqueFirstNepali')->assertSee(str_repeat('B',40))->assertDontSee(str_repeat('A',40))->assertDontSee('Only first session')->assertDontSee('UniqueOtherNepali');
+  $this->get($url.'/en')->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSee('UniqueFirstEnglish')->assertDontSee('UniqueFirstNepali');
+  $this->get('http://'.$other->domain.'/')->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSee('UniqueOtherNepali')->assertDontSee('UniqueFirstNepali');
+  app(CurrentSite::class)->run($site,fn()=>$a->update(['status'=>'draft']));
+  // Explicit revision rotation simulates the existing model after-commit hook.
+  PublicFeed::invalidate($site->id);
+  $this->get($url.'/')->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertDontSee('UniqueFirstNepali');
+  $this->travel(6)->seconds();
+  $this->get($url.'/')->assertOk()->assertHeader('X-Homepage-Cache','MISS');
+  $this->travelBack();
+ }
+
+ public function test_ads_are_rendered_live_on_hits_and_session_specific_requests_bypass():void{
+  $this->seed();$this->enable();
+  $site=Website::firstOrFail();$this->story($site,'PublicFragmentStory');
+  $ad=app(CurrentSite::class)->run($site,function(){
+   $settings=array_replace(app(Design::class)->defaults(),['template'=>'lead','slots'=>['home_top']]);
+   $design=WebsiteDesign::first();
+   if($design)$design->update(['published'=>$settings]);
+   else WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
+   $user=User::where('email','fragment-editor@example.test')->firstOrFail();
+   $media=MediaAsset::create(['user_id'=>$user->id,'path'=>'test/ad.png','name'=>'Live ad','alt_text'=>'LiveUniqueAdvertisement']);
+   return Advertisement::create(['media_asset_id'=>$media->id,'name'=>'Live ad','placement'=>'home_top','destination'=>'https://example.test','starts_at'=>now()->subMinute(),'ends_at'=>now()->addMinute(),'active'=>true]);
+  });
+  $url='http://'.$site->domain;
+  $this->get($url.'/')->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSee('LiveUniqueAdvertisement');
+  app(CurrentSite::class)->run($site,fn()=>$ad->update(['active'=>false]));
+  $this->get($url.'/')->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertDontSee('LiveUniqueAdvertisement')->assertDontSee('<!--home-ad:',false);
+  $this->get($url.'/?page=1')->assertOk()->assertHeaderMissing('X-Homepage-Cache');
+  $this->withSession(['reader.interests.'.$site->id.'.enabled'=>true]);
+  $this->get($url.'/')->assertOk()->assertHeaderMissing('X-Homepage-Cache');
+  $this->withSession(['reader.interests.'.$site->id.'.enabled'=>false]);
+  $reader=app(CurrentSite::class)->run($site,fn()=>ReaderAccount::create(['provider'=>'google','provider_subject'=>'fragment-reader','name'=>'Private reader']));
+  $this->actingAs($reader,'reader')->get($url.'/')->assertOk()->assertHeaderMissing('X-Homepage-Cache');
+ }
+
+ public function test_unavailable_store_fails_open():void{
+  $this->seed();$this->enable();
+  $site=Website::firstOrFail();$this->story($site,'LiveFallbackStory');
+  config(['cache.stores.redis'=>['driver'=>'missing-fragment-driver']]);
+  app('cache')->forgetDriver('redis');
+  $this->get('http://'.$site->domain.'/')->assertOk()->assertHeader('X-Homepage-Cache','BYPASS')->assertSee('LiveFallbackStory');
+ }
+}
