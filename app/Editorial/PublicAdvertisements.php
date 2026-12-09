@@ -18,7 +18,7 @@ final class PublicAdvertisements{
   if(!in_array($placement,$slots,true))return collect();
   $key='public.ads.all.'.app(CurrentSite::class)->id().'.'.hash('sha256',json_encode($slots,JSON_THROW_ON_ERROR));
   $attributes=request()->attributes;
-  if(!$attributes->has($key))$attributes->set($key,Advertisement::visible()->whereIn('placement',$slots)->with('media')->orderByDesc('id')->get()->filter(fn($ad)=>$ad->media!==null)->groupBy('placement'));
+  if(!$attributes->has($key))$attributes->set($key,Advertisement::visible()->inPlacements($slots)->with('media')->orderByDesc('id')->get()->filter(fn($ad)=>$ad->media!==null)->flatMap(fn($ad)=>array_map(fn($slot)=>['slot'=>$slot,'ad'=>$ad],array_values(array_intersect($ad->placementKeys(),$slots))))->groupBy('slot')->map(fn($entries)=>$entries->pluck('ad')));
   return $attributes->get($key)->get($placement,collect());
  }
 
