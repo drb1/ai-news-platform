@@ -20,7 +20,7 @@
    const story=stories[current];
    // Compute natural width independently of the old animation and track clipping.
    bar.classList.add('ticker-running');
-   const width=track.clientWidth, textWidth=Math.max(story.scrollWidth,Math.ceil(story.getBoundingClientRect().width));
+   const width=track.clientWidth, textWidth=Math.max(story.scrollWidth,story.offsetWidth);
    const offset=first?0:width;
    story.style.setProperty('--ticker-start',offset+'px');story.style.setProperty('--ticker-end',-textWidth+'px');story.style.setProperty('--ticker-duration',Math.max(5000,(offset+textWidth)/65*1000)+'ms');
    bar.classList.remove('ticker-running');void story.offsetWidth;bar.classList.add('ticker-running');
@@ -28,8 +28,8 @@
   }
   track.addEventListener('animationend',event=>{if(event.animationName!=='lnn-ticker-scroll'||event.target!==stories[current]||paused)return;current=(current+1)%stories.length;start();});
   button.addEventListener('click',()=>{paused=!paused;first=true;start();});
-  bar.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;sync();}});
-  bar.addEventListener('pointerleave',()=>{hovered=false;sync();});
+  track.addEventListener('pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;sync();}});
+  track.addEventListener('pointerleave',()=>{hovered=false;sync();});
   track.addEventListener('focusin',sync);track.addEventListener('focusout',()=>queueMicrotask(sync));document.addEventListener('visibilitychange',sync);
   reduced.addEventListener?.('change',event=>{paused=event.matches;first=true;start();});
   window.addEventListener('resize',()=>{clearTimeout(resizeTimer);resizeTimer=setTimeout(()=>{first=true;start();},150);});
