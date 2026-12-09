@@ -20,3 +20,13 @@ Ad and logo URLs remain tenant scoped. Ads use live active/start/end checks and 
 - Repeat PageSpeed mobile/desktop for / and /en. Compare median of three runs, aim CLS <=0.1, LCP <=2.5s, performance >=90; no score guarantee.
 - Third-party YouTube cache TTL, manual structured-data and trust/safety audits are outside this change. No blanket HSTS/CSP/COOP/Trusted Types changes without integration/security review.
 - Rollback by reverting this release; original files remain unchanged. Rebuild frontend assets. Derived files are not needed by the previous revision.
+
+## Long GIF retry
+
+GIFs now use Gifsicle for bounded resizing and gif2webp for encoding. ImageMagick remains in use for other formats. The GIF path accepts up to 2,000 frames subject to the 10 MiB source, 4,096px canvas, one-billion cumulative canvas-pixel and 30-minute animation limits. Each subprocess has a 512 MiB address-space limit, 32 MiB file limit, 85 CPU-second limit and 90-second wall-clock timeout. The original, total playback duration (normalising browser-short delays) and loop count are checked; an animation that cannot be represented or made smaller is retained. Identical frames may be merged by the WebP encoder. Actual visual quality still requires manual review. Do not weaken resource guards to force a conversion.
+
+After building the updated container, retry only affected active ads, as www-data:
+
+    php artisan news:prepare-ad-images --domain=london-nepal-news.platform.drb.codes --only-id=3 --only-id=4 --only-id=7 --only-id=8 --only-id=10 --limit=5
+
+Empty manifests are retryable; valid previous variants are skipped unless --force is supplied. If multiple ads share one asset, the command processes that asset only once. The same live tenant and campaign checks apply. For remaining unsuitable creatives, evaluate a separately validated video delivery option or request smaller artwork from the advertiser.

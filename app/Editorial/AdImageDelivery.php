@@ -93,7 +93,7 @@ final class AdImageDelivery
     {
         $dir=self::directory($asset,$logo);
         if (!$dir) return 'missing';
-        if (!$force && self::manifest($asset,$logo)) return 'existing';
+        if (!$force && (self::manifest($asset,$logo)['variants']??[])) return 'existing';
         $disk=Storage::disk('local');
         $disk->makeDirectory($dir);
         $folder=$disk->path($dir);
@@ -102,36 +102,47 @@ final class AdImageDelivery
         if (!$lock) throw new \RuntimeException('Cannot lock derivative directory.');
         try {
             if (!flock($lock,LOCK_EX|LOCK_NB)) return 'busy';
-            if (!$force && self::manifest($asset,$logo)) return 'existing';
-            return MediaObjects::withFile($asset->path,function(string $source) use($folder,$logo) {
+            if (!$force && (self::manifest($asset,$logo)['variants']??[])) return 'existing';
+            return MediaObjects::withFile($asset->path,function(string $source) use($folder,$logo,$asset) {
                 $info=@getimagesize($source);
                 $bytes=filesize($source);
                 if (!$info || !$bytes || $bytes>10*1024*1024 || $info[0]>4096 || $info[1]>4096 || $info[0]<1 || $info[1]<1) throw new \RuntimeException('Unsupported advertisement dimensions or size.');
                 $format=match($info[2]) {IMAGETYPE_GIF=>'gif',IMAGETYPE_PNG=>'png',IMAGETYPE_JPEG=>'jpeg',IMAGETYPE_WEBP=>'webp',default=>null};
                 if (!$format) throw new \RuntimeException('Unsupported advertisement format.');
                 $input=$format.':'.$source;
-                $frames=trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n:%T\n',$input]),20));
-                $count=(int)strtok($frames,":");
-                if ($count<1 || $count>300) throw new \RuntimeException('Unsupported advertisement frame count.');
+                $gif=$format==='gif'?AnimatedAdImage::gifMetadata($source):null;
+                $frames=$gif?null:trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n:%T\n',$input]),20));
+                $count=$gif?$gif['frames']:(int)strtok($frames,":");
+                if (!$gif && ($count<1 || $count>300)) throw new \RuntimeException('Unsupported advertisement frame count.');
                 $manifest=['width'=>$info[0],'height'=>$info[1],'variants'=>[]];
-                $seen=[];
+                $previous=self::manifest($asset,$logo);
+                $seen=[];$failed=0;$reason=null;
                 foreach($logo?self::LOGO_WIDTHS:self::WIDTHS as $width) {
                     $actual=min($width,$info[0]);
                     if (isset($seen[$actual]) || (!$logo && $width===360 && $info[0]/$info[1]>3)) continue;
                     $seen[$actual]=true;
                     $tmp=$folder.'/'.bin2hex(random_bytes(12)).'.webp';
                     try {
+                        if($gif){
+                            if(!AnimatedAdImage::convert($source,$tmp,$width,$gif))continue;
+                            $convertedFrames=null;
+                        }else{
                         $args=array_merge(['convert'],self::limits(),[$input]);
                         if ($count>1) $args[]='-coalesce';
                         $args=array_merge($args,['-resize',$width.'x>','-quality','76','-define','webp:method=4','webp:'.$tmp]);
                         self::process($args);
-                        $out=@getimagesize($tmp);
                         $convertedFrames=trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n:%T\n','webp:'.$tmp]),20));
-                        if (!$out || $out[2]!==IMAGETYPE_WEBP || $out[0]!==$actual || abs($out[1]-round($info[1]*$actual/$info[0]))>1 || $convertedFrames!==$frames || filesize($tmp)>=$bytes) continue;
+                        }
+                        $out=@getimagesize($tmp);
+                        if (!$out || $out[2]!==IMAGETYPE_WEBP || $out[0]!==$actual || abs($out[1]-round($info[1]*$actual/$info[0]))>1 || (!$gif && $convertedFrames!==$frames) || filesize($tmp)>=$bytes) continue;
                         if (!rename($tmp,$folder.'/'.$width.'.webp')) throw new \RuntimeException('Cannot publish derivative.');
                         $manifest['variants'][$width]=$out[0];
-                    } finally { if (is_file($tmp)) unlink($tmp); }
+                    } catch (\Throwable $e) { $failed++;$reason=$e instanceof \Symfony\Component\Process\Exception\ProcessTimedOutException?'encoder timeout':($e instanceof \Symfony\Component\Process\Exception\ProcessFailedException?'encoder process failed':'validation or storage error'); } finally { if (is_file($tmp)) unlink($tmp); }
                 }
+                if(!$manifest['variants'] && $failed)throw new \RuntimeException('All variants failed: '.$reason);
+                // Keep prior accepted widths when a forced retry cannot improve them.
+                if($previous)$manifest['variants'] += $previous['variants'];
+                if(!$manifest['variants'] && is_file($folder.'/manifest.json'))return 'original retained';
                 $tmp=$folder.'/'.bin2hex(random_bytes(12)).'.json';
                 try {
                     if (file_put_contents($tmp,json_encode($manifest,JSON_THROW_ON_ERROR))===false || !rename($tmp,$folder.'/manifest.json')) throw new \RuntimeException('Cannot save derivative metadata.');
