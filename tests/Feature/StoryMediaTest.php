@@ -22,4 +22,27 @@ final class StoryMediaTest extends TestCase{
    $a->youtube_id='../bad';$this->assertSame(route('design.logo',[],false),StoryMedia::thumbnail($a,true,false)['src']);
   });
  }
+
+ public function test_priority_and_regular_thumbnail_templates_initialize_all_render_variables():void{
+  $this->seed();$site=Website::firstOrFail();
+  config(['lnn.responsive_news_images'=>true]);
+  \Illuminate\Support\Facades\Storage::fake('local');
+  app(CurrentSite::class)->run($site,function()use($site){
+   $owner=User::create(['name'=>'Thumbnail editor','email'=>'thumbnail-render@example.test','password'=>'test-password-123456']);
+   $path='sites/'.$site->id.'/library/photo.png';
+   \Illuminate\Support\Facades\Storage::disk('local')->put($path,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l8sAAAAASUVORK5CYII='));
+   $a=Article::create(['category_id'=>Category::firstOrFail()->id,'user_id'=>$owner->id,'title'=>'Thumbnail story','slug'=>'thumbnail-render','body'=>'Story','status'=>'published','published_at'=>now()->subMinute(),'image_path'=>$path]);
+   $priority=view('themes.story-thumbnail',['item'=>$a,'priorityImage'=>true,'thumbnailEnglish'=>false])->render();
+   $this->assertStringContainsString('width="1" height="1"',$priority);
+   $this->assertStringContainsString('fetchpriority="high"',$priority);
+   $this->assertStringContainsString('srcset=',$priority);
+   $regular=view('themes.story-thumbnail',['item'=>$a,'latestImage'=>true,'thumbnailEnglish'=>false])->render();
+   $this->assertStringContainsString('sizes="(max-width: 480px) 74vw',$regular);
+   $this->assertStringContainsString('loading="lazy"',$regular);
+   $this->assertStringNotContainsString('fetchpriority="high"',$regular);
+   $a->image_path=null;
+   $fallback=view('themes.story-thumbnail',['item'=>$a,'priorityImage'=>true,'thumbnailEnglish'=>false])->render();
+   $this->assertStringContainsString('width="3" height="2"',$fallback);
+  });
+ }
 }
