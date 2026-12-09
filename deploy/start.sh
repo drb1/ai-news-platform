@@ -25,4 +25,5 @@ case "${LARAVEL_PRODUCTION_CACHE:-false}" in
   false) ;;
   *) echo "LARAVEL_PRODUCTION_CACHE must be true or false." >&2; exit 1 ;;
 esac
+/var/www/html/deploy/runtime-tuning.sh
 exec /usr/bin/supervisord -n -c /etc/supervisor/supervisord.conf

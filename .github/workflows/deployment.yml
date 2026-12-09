@@ -30,7 +30,7 @@ jobs:
             -e APP_URL=http://platform.example.test -e PLATFORM_PUBLIC_HOST=platform.example.test -e PLATFORM_ADMIN_HOST=admin.example.test -e PUBLISHER_BASE_DOMAIN=sites.example.test \
             -e DB_CONNECTION=pgsql -e DB_HOST=news-db -e DB_PORT=5432 -e DB_DATABASE=news_ci -e DB_USERNAME=news_ci -e DB_PASSWORD=ci-only-password \
             -e CACHE_STORE=file -e SESSION_DRIVER=database -e QUEUE_CONNECTION=database -e LOG_CHANNEL=stderr \
-            -e RECAPTCHA_ENABLED=false -e DEMO_AI_ENABLED=false -e RUN_MIGRATIONS=true -e LARAVEL_PRODUCTION_CACHE=true news-platform:ci
+            -e RECAPTCHA_ENABLED=false -e DEMO_AI_ENABLED=false -e RUN_MIGRATIONS=true -e LARAVEL_PRODUCTION_CACHE=true -e RUNTIME_DIAGNOSTICS=true -e APACHE_MAX_REQUEST_WORKERS=24 -e PHP_OPCACHE_MEMORY_MB=256 -e PHP_OPCACHE_MAX_FILES=20000 news-platform:ci
           for i in $(seq 1 90); do
             if curl -fsS -H 'Host: publisher.example.test' http://127.0.0.1:18080/up >/dev/null; then exit 0; fi
             sleep 2
@@ -41,6 +41,9 @@ jobs:
           docker exec -u www-data news-app php -r 'require "vendor/autoload.php"; $app=require "bootstrap/app.php"; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap(); if(!$app->configurationIsCached()||!$app->routesAreCached()||config("app.debug")||config("database.connections.pgsql.host")!=="news-db"){fwrite(STDERR,"Cached boot verification failed\n");exit(1);} echo "Configuration and routes cached with runtime settings\n";'
           docker exec news-app sh -c 'test "$(stat -c %a bootstrap/cache/config.php)" = 600'
           docker exec -u www-data news-app php artisan platform:initialize
+          docker exec news-app curl --noproxy '*' -fsS http://127.0.0.1:18081/opcache.php | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["sapi"]=="apache2handler" and r["opcache_enabled"] and r["configured_memory_mib"]==256 and r["configured_max_files"]==20000'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: platform.example.test' http://127.0.0.1:18080/opcache.php)" = 404
+          docker exec news-app sh -c 'grep -qx "MaxRequestWorkers 24" /etc/apache2/conf-enabled/news-runtime-workers.conf'
           curl -fsS -H 'Host: platform.example.test' http://127.0.0.1:18080/ | grep -q 'Build your news brand. Own your digital future.'
           curl -fsS -H 'Host: admin.example.test' http://127.0.0.1:18080/platform-admin/login >/dev/null
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: unknown.example.test' http://127.0.0.1:18080/)" = 404
