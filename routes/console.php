@@ -430,22 +430,26 @@ Artisan::command('news:feed-cache-check {--store= : Cache store to probe without
 })->purpose('Probe cache connectivity and lock exclusion with isolated expiring keys');
 
 
-Artisan::command('news:prepare-ad-images {--domain=} {--limit=20} {--force}',function(){
+Artisan::command('news:prepare-ad-images {--domain=} {--limit=20} {--only-id=*} {--force}',function(){
  $site=Website::where('domain',strtolower((string)$this->option('domain')))->where('active',true)->firstOrFail();
  $limit=max(1,min(50,(int)$this->option('limit')));
- return app(CurrentSite::class)->run($site,function()use($limit){
+ $ids=$this->option('only-id');
+ if(count($ids)>50||array_filter($ids,fn($id)=>!ctype_digit((string)$id)||(int)$id<1)){$this->error('Use positive advertisement IDs.');return 1;}
+ return app(CurrentSite::class)->run($site,function()use($limit,$ids){
   $errors=0;$processed=0;$seen=[];
   $design=app(\App\Themes\Design::class);
-  if($logo=$design->logo($design->current())){
+  if(!$ids && ($logo=$design->logo($design->current()))){
    try{$this->line('Publisher logo: '.\App\Editorial\AdImageDelivery::prepare($logo,(bool)$this->option('force'),true));}
    catch(\Throwable $e){$errors++;$this->error('Logo conversion failed; original preserved ('.get_class($e).').');}
   }
-  foreach(\App\Models\Advertisement::visible()->with('media')->lazyById(50) as $ad){
+  $ads=\App\Models\Advertisement::visible()->with('media');
+  if($ids)$ads->whereIn('id',array_map('intval',$ids));
+  foreach($ads->lazyById(50) as $ad){
    if(!$ad->media||isset($seen[$ad->media_asset_id]))continue;
    $seen[$ad->media_asset_id]=true;
-   if(!$this->option('force')&&\App\Editorial\AdImageDelivery::manifest($ad->media))continue;
+   if(!$this->option('force')&&(\App\Editorial\AdImageDelivery::manifest($ad->media)['variants']??[]))continue;
    if($processed++ >= $limit)break;
-   try{$this->line('Advertisement '.$ad->id.': '.\App\Editorial\AdImageDelivery::prepare($ad->media,(bool)$this->option('force')));}
+   try{$this->line('Advertisement '.$ad->id.': '.\App\Editorial\AdImageDelivery::prepare($ad->media,(bool)$this->option('force')||!empty($ids)));}
    catch(\Throwable $e){$errors++;$this->error('Advertisement '.$ad->id.': conversion failed; original preserved ('.get_class($e).').');}
   }
   return $errors?1:0;
