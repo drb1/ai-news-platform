@@ -1,5 +1,6 @@
 @php
     $builderRows=old('homepage_blocks',\App\Themes\HomepageBuilder::suggested($d));
+    $builderRows=is_array($builderRows)?array_values(array_filter($builderRows,'is_array')):[];
     $builderMode=old('homepage_mode',$d['homepage_mode']??'legacy');
 @endphp
 <section class="card" id="homepage-builder">
