@@ -26,6 +26,7 @@ final class PublisherAnalyticsController{
    'top'=>(clone $q)->orderByDesc('views')->orderByDesc('id')->limit(20)->get(['id','title','views','published_at']),
    'categoryTotals'=>(clone $period)->selectRaw('category_id,count(*) as stories')->groupBy('category_id')->orderByDesc('stories')->orderBy('category_id')->pluck('stories','category_id'),
    'categories'=>Category::orderBy('name_en')->get(['id','name_en'])->keyBy('id'),'readers'=>ReaderAccount::count(),'comments'=>ReaderComment::where('status','approved')->count(),
+   'recentAdMetrics'=>\Illuminate\Support\Facades\DB::table('advertisement_daily_metrics')->where('website_id',app(\App\Tenancy\CurrentSite::class)->id())->where('day','>=',now('UTC')->subDays(29)->toDateString())->selectRaw('COALESCE(SUM(impressions),0) AS impressions, COALESCE(SUM(clicks),0) AS clicks, COUNT(DISTINCT day) AS measured_days')->first(),
    'campaigns'=>$campaigns,'campaign'=>$campaign,'campaignStatus'=>$campaignStatus,'adTotals'=>$adTotals,'runningCampaigns'=>(clone $ads)->visible()->count(),
    'contractTotals'=>(clone $ads)->whereNotNull('contract_currency')->whereNotNull('contract_minor')->selectRaw('contract_currency,sum(contract_minor) as amount')->groupBy('contract_currency')->orderBy('contract_currency')->pluck('amount','contract_currency')
   ])->header('Cache-Control','private, no-store');
