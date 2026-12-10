@@ -5,8 +5,15 @@ use App\Tenancy\CurrentSite;
 use Illuminate\Support\Facades\Auth;
 final class Access {
  public function role():?string{
-  if(!Auth::id())return null;
-  return app(CurrentSite::class)->get()->members()->where('users.id',Auth::id())->first()?->pivot->role;
+  $id=Auth::id();if(!$id)return null;
+  $site=app(CurrentSite::class)->get();
+  $request=request();$key='editorial.role.'.$site->id.'.'.$id;
+  // Reuse only within a read request, never across requests or mutation operations.
+  $read=$request->isMethod('GET')||$request->isMethod('HEAD');
+  if($read&&$request->attributes->has($key))return $request->attributes->get($key);
+  $role=$site->members()->where('users.id',$id)->value('website_members.role');
+  if($read)$request->attributes->set($key,$role);
+  return $role;
  }
  public function publisher():bool{return in_array($this->role(),['owner','editor'],true);}
  public function requirePublisher():void{abort_unless($this->publisher(),403);}
