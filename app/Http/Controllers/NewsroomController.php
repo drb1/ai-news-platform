@@ -15,7 +15,28 @@ class NewsroomController {
   return view('admin.index',['articles'=>$q->select(['id','category_id','user_id','title','author_name','source_language','image_path','status','scheduled_at','updated_at'])->with(['category:id,name_en','user:id,name'])->latest('updated_at')->orderByDesc('id')->simplePaginate(20)->withQueryString(),'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get()]);
  }
  private function form(Article $article){
-  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(),'outputs'=>$article->exists&&$this->access()->publisher()?$article->outputs()->where('source_hash',$article->sourceHash())->get()->keyBy('kind'):collect(),'assets'=>$this->access()->publisher()?\App\Models\MediaAsset::orderBy('name')->get():collect(),'canPublish'=>$this->access()->publisher(),'authors'=>$this->access()->publisher()?app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']):collect(),'aiJobs'=>$article->exists&&$this->access()->publisher()?\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$article->sourceHash())->latest('id')->get()->unique('kind')->keyBy('kind'):collect(),'events'=>$article->exists?$article->events()->with('actor')->latest('id')->limit(20)->get():collect()]);
+  $canPublish=$this->access()->publisher();$outputs=collect();$assets=collect();$authors=collect();$aiJobs=collect();
+  // Load only already-referenced media. Search the remaining library on demand.
+  $inlineMedia=$article->inline_media??[];
+  $oldMedia=old('structured_media');if(is_string($oldMedia)){try{$decoded=json_decode($oldMedia,true,512,JSON_THROW_ON_ERROR);if(is_array($decoded)&&array_is_list($decoded))$inlineMedia=$decoded;}catch(\Throwable){}}
+  elseif(is_array(old('inline_media')))$inlineMedia=old('inline_media');
+  $inlineMedia=array_values(array_filter($inlineMedia,fn($m)=>is_array($m)));
+  $selectedId=old('media_asset_id');
+  if($canPublish){
+   $ids=collect($inlineMedia)->pluck('asset_id')->push($selectedId)->filter(fn($id)=>is_scalar($id)&&ctype_digit((string)$id)&&(int)$id>0)->map(fn($id)=>(int)$id)->unique()->values();
+   if($ids->isNotEmpty())$assets=\App\Models\MediaAsset::whereIn('id',$ids)->orderBy('name')->get(['id','name','alt_text']);
+   $authors=app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']);
+   if($article->exists){
+    $hash=$article->sourceHash();
+    $currentOutputs=$article->outputs()->where('source_hash',$hash)->get();
+    $outputs=$currentOutputs->keyBy('kind');
+    $article->setRelation('outputs',$currentOutputs);
+    $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$hash);
+    $latest=(clone $jobs)->selectRaw('MAX(id)')->groupBy('kind');
+    $aiJobs=$jobs->whereIn('id',$latest)->get()->keyBy('kind');
+   }
+  }
+  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(['id','name_ne','name_en']),'outputs'=>$outputs,'assets'=>$assets,'inlineMedia'=>$inlineMedia,'canPublish'=>$canPublish,'authors'=>$authors,'aiJobs'=>$aiJobs,'events'=>$article->exists?$article->events()->with('actor:id,name')->latest('id')->limit(20)->get():collect()]);
  }
  public function create(){return $this->form(new Article);}
  public function store(Request $r){
