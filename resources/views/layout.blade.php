@@ -5,7 +5,8 @@
     $isLead=$d['template']==='lead';
     $accent=\App\Themes\Design::color($d['accent'],'#de1c3e');
     $header=\App\Themes\Design::color($d['header'],'#21418e');
-    if($d['template']==='nepal-hd'){
+    $whiteBrandInk=\App\Themes\Design::prefersWhiteBrandInk($d,app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile??[]);
+    if($whiteBrandInk){
         $accent=\App\Themes\Design::whiteInkBackground($accent);
         $header=\App\Themes\Design::whiteInkBackground($header);
     }
@@ -63,6 +64,9 @@
         <link rel="stylesheet" href="/css/nepal-hd.css?v={{ substr(hash_file('sha256',public_path('css/nepal-hd.css')),0,16) }}">
         <script src="/js/nepal-hd.js?v=1" defer></script>
     @endif
+    @if($whiteBrandInk)
+        <link rel="stylesheet" href="/css/white-brand-ink.css?v={{ substr(hash_file('sha256',public_path('css/white-brand-ink.css')),0,16) }}">
+    @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
     @else
@@ -83,7 +87,7 @@
 @media(max-width:600px){.theme-lead .site-header .lead-masthead{padding-block:6px}.theme-lead .center-brand img.tenant-masthead-logo{max-height:54px;max-width:min(130px,100%)}}
 </style>
 </head>
-<body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
+<body class="public-site{{ $whiteBrandInk?' white-brand-ink':'' }} theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($design->preview())
         <div class="preview-banner">Private design preview · Not published <a href="{{ route('design.index') }}">Back to design</a></div>
     @endif
