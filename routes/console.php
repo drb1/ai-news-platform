@@ -529,6 +529,7 @@ Artisan::command('news:admin-preview-check {--domain=} {--limit=3}',function(){
     $path=$article->image_path;$original=\App\Editorial\MediaObjects::disk($path)->size($path);
     $start=hrtime(true);$first=$service->response($path,160);$firstMs=round((hrtime(true)-$start)/1e6,3);
     $start=hrtime(true);$second=$service->response($path,160);$warmMs=round((hrtime(true)-$start)/1e6,3);
+    if($first->headers->get('X-Admin-Preview')==='original-fallback'||$second->headers->get('X-Admin-Preview')==='original-fallback')throw new \RuntimeException('Derivative unavailable.');
     $bytes=$second->getFile()->getSize();
     $rows[]=['article_id'=>$article->id,'original_bytes'=>$original,'preview_bytes'=>$bytes,'saving_percent'=>$original>0?round(100*(1-$bytes/$original),2):null,'first_read_ms'=>$firstMs,'warm_read_ms'=>$warmMs];
    }catch(\Throwable){$rows[]=['article_id'=>$article->id,'error'=>'Preview unavailable'];}
@@ -536,4 +537,4 @@ Artisan::command('news:admin-preview-check {--domain=} {--limit=3}',function(){
   $this->line(json_encode($rows,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
   return collect($rows)->contains(fn($row)=>isset($row['error']))?1:0;
  });
-})->purpose('Measure up to five authorized publisher admin thumbnail samples; may generate missing derivatives');
+})->purpose('Measure up to five authorized publisher admin thumbnail samples; run as the web server user');
