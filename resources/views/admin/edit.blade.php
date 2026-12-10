@@ -74,7 +74,21 @@
 @endif
 <div class="category-field"><label>Primary category<select id="article-category" name="category_id"><option value="">Select category</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected((string)old('category_id',$article->category_id)===(string)$category->id)>{{ $category->name_ne }} / {{ $category->name_en }}</option>@endforeach</select></label>
 <input type="hidden" name="additional_categories_present" value="1">
-<fieldset style="border:1px solid var(--line);padding:12px;border-radius:8px"><legend>Additional categories</legend><small class="muted">The article will appear in the primary and every selected additional category.</small><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;max-height:240px;overflow:auto">@foreach($categories as $category)<label class="checkbox"><input type="checkbox" name="additional_category_ids[]" value="{{ $category->id }}" @checked(in_array((int)$category->id,array_map('intval',(array)(old('additional_categories_present')?old('additional_category_ids',[]):($article->additional_category_ids??[]))),true))>{{ $category->name_ne }} / {{ $category->name_en }}</label>@endforeach</div></fieldset>
+@php
+ $provinceDesign=app(\App\Themes\Design::class)->current();
+ $provinceMappings=$provinceDesign['province_categories']??[];
+ $provinceChoices=collect();
+ foreach(\App\Themes\NepalHd::PROVINCES as $provinceSlug=>$provinceLabel){
+  $provinceCat=isset($provinceMappings[$provinceSlug])?$categories->firstWhere('id',(int)$provinceMappings[$provinceSlug]):($categories->firstWhere('slug',$provinceSlug)??$categories->firstWhere('slug','province-'.$provinceSlug));
+  if($provinceCat)$provinceChoices->push($provinceCat);
+ }
+ $provinceChoices=$provinceChoices->unique('id')->values();
+ $selectedAdditional=array_map('intval',(array)(old('additional_categories_present')?old('additional_category_ids',[]):($article->additional_category_ids??[])));
+@endphp
+@if($provinceChoices->isNotEmpty())
+<fieldset style="border:1px solid var(--line);padding:12px;border-radius:8px"><legend>Province news / प्रदेश समाचार</legend><small class="muted">Select one or more provinces. The primary category is kept separately.</small><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px">@foreach($provinceChoices as $category)<label class="checkbox"><input type="checkbox" name="additional_category_ids[]" value="{{ $category->id }}" @checked(in_array((int)$category->id,$selectedAdditional,true))>{{ $category->name_ne }} / {{ $category->name_en }}</label>@endforeach</div></fieldset>
+@endif
+<fieldset style="border:1px solid var(--line);padding:12px;border-radius:8px"><legend>Additional categories</legend><small class="muted">The article will appear in the primary and every selected additional category.</small><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;max-height:240px;overflow:auto">@foreach($categories->whereNotIn('id',$provinceChoices->pluck('id')) as $category)<label class="checkbox"><input type="checkbox" name="additional_category_ids[]" value="{{ $category->id }}" @checked(in_array((int)$category->id,$selectedAdditional,true))>{{ $category->name_ne }} / {{ $category->name_en }}</label>@endforeach</div></fieldset>
 @if($canPublish)
 <details @if(old('new_category_name')) open @endif class="inline-category"><summary>+ Create a new category</summary><div class="two-fields"><label>Nepali category name<input name="new_category_name" maxlength="150" value="{{ old('new_category_name') }}"></label><label>English category name<input name="new_category_english" maxlength="150" value="{{ old('new_category_english') }}"></label></div><small class="muted">A filled new category is created and assigned when you save the article.</small></details>
 @endif
