@@ -16,7 +16,7 @@
  document.getElementById('discard-draft').addEventListener('click',async()=>{await io('readwrite',s=>s.delete(key));try{await remote('DELETE')}catch{}blocked=false;panel.hidden=true;prior=null;});
  document.getElementById('restore-draft').addEventListener('click',()=>{if(!prior||form.dataset.editorBusy)return;if(prior.rev!==rev&&!confirm('The article changed since this recovery draft. Restore local fields over the current editor?'))return;
   const values=new Map(prior.values);
-  for(const el of form.elements){if(!el.name||!allowed(el.name))continue;const v=values.get(el.name);if(el.type==='file'){if(v instanceof File){try{const dt=new DataTransfer();dt.items.add(v);el.files=dt.files}catch{status.textContent='Some files must be selected again.'}}else el.value='';}else if(el.type==='checkbox')el.checked=values.has(el.name);else if(v!==undefined&&typeof v==='string')el.value=v;}
+  for(const el of form.elements){if(!el.name||!allowed(el.name))continue;const v=values.get(el.name);if(el.type==='file'){if(v instanceof File){try{const dt=new DataTransfer();dt.items.add(v);el.files=dt.files}catch{status.textContent='Some files must be selected again.'}}else el.value='';}else if(el.type==='checkbox')el.checked=el.name.endsWith('[]')?prior.values.some(([name,value])=>name===el.name&&String(value)===el.value):values.has(el.name);else if(v!==undefined&&typeof v==='string')el.value=v;}
   form.dispatchEvent(new Event('draft:restore'));blocked=false;panel.hidden=true;mark();
  });
  setInterval(save,10000);

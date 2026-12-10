@@ -2,7 +2,15 @@
 use App\Http\Controllers\EditorialController;
 use Illuminate\Support\Facades\Route;
 Route::get('/advertisements/{advertisement}/image',[EditorialController::class,'adImage'])->name('advertisement.image');
+Route::get('/website-notices',[\App\Http\Controllers\WebsiteNoticeController::class,'publicList'])->name('website.notices.public');
+Route::get('/website-notices/{notice}/image',[\App\Http\Controllers\WebsiteNoticeController::class,'image'])->whereNumber('notice')->name('website.notice.image');
 Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->group(function(){
+ Route::get('/notices',[\App\Http\Controllers\WebsiteNoticeController::class,'index'])->name('notices');
+ Route::get('/notices/create',[\App\Http\Controllers\WebsiteNoticeController::class,'form'])->name('notices.new');
+ Route::get('/notices/{notice}/edit',[\App\Http\Controllers\WebsiteNoticeController::class,'form'])->whereNumber('notice')->name('notices.edit');
+ Route::post('/notices',[\App\Http\Controllers\WebsiteNoticeController::class,'save'])->name('notices.store');
+ Route::post('/notices/{notice}',[\App\Http\Controllers\WebsiteNoticeController::class,'save'])->whereNumber('notice')->name('notices.update');
+ Route::delete('/notices/{notice}',[\App\Http\Controllers\WebsiteNoticeController::class,'destroy'])->whereNumber('notice')->name('notices.delete');
  Route::get('/categories',[EditorialController::class,'categories'])->name('categories');
  Route::post('/categories',[EditorialController::class,'saveCategory'])->name('categories.create');
  Route::post('/categories/{category}',[EditorialController::class,'saveCategory'])->name('categories.update');

@@ -53,7 +53,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=8">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=9">
     @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
@@ -154,6 +154,8 @@
         @yield('content')
     </main>
     @include('themes.footer')
+    @include('themes.opening-notices')
+    <script src="/js/sticky-reader-header.js?v=1" defer></script>
     <script src="/js/news-interactions.js?v=7" defer></script>
     <script src="/js/editorial-reveal.js?v=2" defer></script>
     <script src="/js/hero-player.js?v=2" defer></script>

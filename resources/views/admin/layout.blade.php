@@ -24,7 +24,7 @@
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=2">
 @if(request()->routeIs('publisher.password.*'))
-<script src="/js/reader-theme.js?v=2"></script>
+<script src="/js/reader-theme.js?v=3"></script>
 <link rel="stylesheet" href="/css/auth-contrast.css?v=1">
 @endif
 <link rel="stylesheet" href="/css/publisher-branding.css?v=1">
@@ -46,7 +46,7 @@
         }
         if($role==='owner'){
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
-            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
+            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['editorial.notices','Website notices','editorial.notices*','◉'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
             $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
             $groups['Advanced'][]=['publisher.monitoring','Monitoring','publisher.monitoring','≋'];
             $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];

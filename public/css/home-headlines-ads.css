@@ -71,3 +71,50 @@
 .public-site .ad-banner[hidden]{display:none!important}
 
 @media(max-width:600px){.public-site .ad-banner:not(.square-ad)>a{height:50px}}
+
+/* Stable masthead and ticker share one sticky region; avoid font clipping and glyph spacing. */
+.public-site .site-header{position:sticky;top:0;z-index:40;background:var(--paper);overflow:visible}
+.theme-lead .site-header{background:#090909;color:#eee}
+[data-reader-theme=light] .theme-lead .site-header{background:#fff;color:#191a1d}
+.public-site .site-header .breaking-bar{margin:0 auto;max-width:1208px;width:100%;border-radius:0}
+.public-site .reader-theme-toggle:not([hidden]){display:grid;place-items:center;padding:0;line-height:1;box-sizing:border-box}
+.public-site .reader-theme-toggle svg{display:block;flex:none}
+.public-site .reader-theme-toggle[hidden]{visibility:hidden}
+.public-site :lang(ne){font-family:"Noto Sans Devanagari","Kohinoor Devanagari","Mangal","Noto Sans",sans-serif;letter-spacing:normal;font-feature-settings:normal;font-variant-ligatures:normal;font-kerning:normal}
+.public-site :lang(ne):is(h1,h2,h3,h4,h5,h6),.public-site :lang(ne) :is(h1,h2,h3,h4,h5,h6){line-height:1.5;word-break:normal;overflow-wrap:break-word}
+.public-site .article-page>h1{font-size:calc(var(--heading-1,52px) + 2px)!important}
+.public-site .article-body h2{font-size:calc(var(--heading-2,30px) + 2px)!important}
+.public-site .article-body h3{font-size:calc(var(--heading-3,23px) + 2px)!important}
+.public-site .article-body h4{font-size:calc(var(--heading-4,19px) + 2px)!important}
+.public-site .article-body h5{font-size:calc(var(--heading-5,16px) + 2px)!important}
+.public-site .article-body h6{font-size:calc(var(--heading-6,14px) + 2px)!important}
+.opening-notices{width:min(600px,calc(100% - 24px));max-height:calc(100dvh - 32px);padding:0;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);box-shadow:0 20px 60px #0005;overflow:auto;overscroll-behavior:contain}
+.opening-notices::backdrop{background:#0009}
+.opening-notice-bar,.opening-notice-actions{position:sticky;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;background:var(--paper);border-bottom:1px solid var(--line);top:0}
+.opening-notice-bar button{width:38px;height:38px;border:1px solid var(--line);border-radius:50%;background:var(--soft);color:var(--ink);font-size:26px;line-height:1;cursor:pointer}
+.opening-notice-actions{top:auto;bottom:0;border-top:1px solid var(--line);border-bottom:0;justify-content:flex-end}
+.opening-notices [data-notice-stage]{padding:16px;display:grid;gap:12px;overflow-wrap:break-word}
+.opening-notices [data-notice-stage] h2{margin:0;font-size:clamp(22px,4vw,30px)!important}
+.opening-notices [data-notice-stage] p{margin:0;white-space:pre-wrap}
+.opening-notices [data-notice-stage] img,.opening-notices [data-notice-stage] video{display:block;width:100%;max-height:55dvh;object-fit:contain;border-radius:8px}
+@media(max-width:600px){
+ .public-site{--heading-1:36px;--heading-2:25px;--heading-3:21px;--heading-4:19px;--heading-5:17px;--heading-6:15px}
+ .public-site .story h2{font-size:20px!important;line-height:1.5}
+ .public-site .story.lead h2,.public-site .journal-lead .story h2{font-size:26px!important}
+ .public-site .feature-side .story h2,.public-site .spotlight-left .story h2,.public-site .spotlight-right .story h2,.public-site .block-shorts .story h2{font-size:19px!important}
+ .public-site .headline-stack .first-headline{font-size:clamp(28px,7.3vw,38px)!important;line-height:1.5}
+ .public-site .headline-stack .support-headline{font-size:clamp(24px,6.5vw,31px)!important;line-height:1.5}
+ .public-site .section-heading h2{font-size:30px!important;line-height:1.5}
+ .public-site .story-meta{font-size:12px;line-height:1.6}
+ .public-site .latest-tile strong{font-size:20px;line-height:1.6}
+ .public-site .breaking-bar,.public-site .ticker-story{font-size:16px;line-height:1.5}
+ .public-site .theme-section,.public-site .story-content{min-width:0}
+ .public-site .reader-theme-toggle:not([hidden]){width:30px;height:30px}
+ .public-site .site-header .masthead-actions{align-items:center}
+ .public-site .site-header .reader-theme-toggle svg{width:18px;height:18px}
+}
+
+html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
+.public-site .site-header .breaking-bar{position:relative;top:auto}
+.public-site .opening-notices:not([open]){display:none}
+.public-site .opening-notices[open]{display:block}

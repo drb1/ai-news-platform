@@ -10,7 +10,7 @@ final class RevisionController{
  $access->requirePublisher();abort_unless($revision->article_id===$article->id,404);
  DB::transaction(function()use($r,$article,$revision){
   $a=Article::lockForUpdate()->findOrFail($article->id);abort_unless($r->integer('revision')===$a->revision,409,'Article changed.');
-  $data=array_intersect_key($revision->snapshot,array_flip(ArticleRevision::FIELDS));Category::findOrFail($data['category_id']);$data['source_language']=$data['source_language']??'ne';$data['is_short']=(bool)($data['is_short']??false);$data['featured']=(bool)($data['featured']??false);
+  $data=array_intersect_key($revision->snapshot,array_flip(ArticleRevision::FIELDS));Category::findOrFail($data['category_id']);$data['additional_category_ids']=array_values(array_filter(array_map('intval',$data['additional_category_ids']??[]),fn($id)=>$id!==(int)$data['category_id']));abort_unless(Category::whereIn('id',$data['additional_category_ids'])->count()===count($data['additional_category_ids']),422,'A historical category is missing.');$data['source_language']=$data['source_language']??'ne';$data['is_short']=(bool)($data['is_short']??false);$data['featured']=(bool)($data['featured']??false);
   if(!empty($data['image_path'])&&!\App\Editorial\MediaObjects::exists($data['image_path']))abort(422,'The historical featured image is missing.');
   foreach($data['inline_media']??[] as $m){$asset=MediaAsset::findOrFail($m['asset_id']);abort_unless(\App\Editorial\MediaObjects::exists($asset->path),422,'A historical inline image is missing.');}
   if(($data['body_format']??'plain')==='html')$data['body']=ArticleText::sanitize($data['body']);

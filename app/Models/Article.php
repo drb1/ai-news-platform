@@ -5,7 +5,7 @@ use Illuminate\Database\Eloquent\Builder;
 class Article extends Model {use \App\Tenancy\BelongsToWebsite;
  protected $hidden=['legacy_data'];
  protected $attributes=['source_language'=>'ne','is_short'=>false,'featured'=>false];
- protected $fillable=['retained_translation','source_language','category_id','user_id','slug','legacy_id','title','body','status','published_at','image_path','image_credit','featured','body_format','revision','scheduled_at','seo_description','youtube_id','author_name','is_short','inline_media'];
+ protected $fillable=['retained_translation','source_language','category_id','additional_category_ids','user_id','slug','legacy_id','title','body','status','published_at','image_path','image_credit','featured','body_format','revision','scheduled_at','seo_description','youtube_id','author_name','is_short','inline_media'];
  protected static function booted():void{static::saving(function(Article $a){$a->current_source_hash=$a->sourceHash();});}
  public function isShortFormat():bool{return (bool)$this->is_short||$this->demo_media_type==='shorts'||($this->youtube_id&&in_array($this->category?->slug,['shorts','demo-shorts'],true));}
  public function scopeShorts(Builder $q):Builder{return $q->where(fn($b)=>$b->where('is_short',true)->orWhere('demo_media_type','shorts')->orWhere(fn($v)=>$v->whereNotNull('youtube_id')->whereHas('category',fn($c)=>$c->whereIn('slug',['shorts','demo-shorts']))));}
@@ -40,7 +40,8 @@ class Article extends Model {use \App\Tenancy\BelongsToWebsite;
   return $q->where(fn($b)=>$b->where('articles.source_language',$english?'en':'ne')->orWhereHas('outputs',fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->orWhereNotNull('articles.retained_translation'))
    ->with(['outputs'=>fn($o)=>$o->where('kind','translation')->whereNotNull('approved_at')]);
  }
- protected function casts(): array{return ['published_at'=>'datetime','featured'=>'boolean','scheduled_at'=>'datetime','revision'=>'integer','is_demo'=>'boolean','is_short'=>'boolean','inline_media'=>'array','retained_translation'=>'array','legacy_data'=>'array','import_translation'=>'boolean'];}
+ protected function casts(): array{return ['published_at'=>'datetime','featured'=>'boolean','scheduled_at'=>'datetime','revision'=>'integer','is_demo'=>'boolean','is_short'=>'boolean','additional_category_ids'=>'array','inline_media'=>'array','retained_translation'=>'array','legacy_data'=>'array','import_translation'=>'boolean'];}
+ public function scopeInCategory(Builder $q,int $id):Builder{return $q->where(fn($b)=>$b->where('articles.category_id',$id)->orWhereJsonContains('articles.additional_category_ids',$id));}
  public function category(){return $this->belongsTo(Category::class);} public function user(){return $this->belongsTo(User::class);} public function outputs(){return $this->hasMany(AiOutput::class);}
  public function scopeVisible(Builder $q): Builder{return $q->where('status','published')->where('published_at','<=',now())->when(!\App\Editorial\DemoNews::allowed(),fn($q)=>$q->where('is_demo',false));}
  // Compare actual source values, not the stored hash: edits and imports can

@@ -21,14 +21,14 @@ final class HomepageFeeds{
   $layout=$section['layout'];
   if(in_array($cat->slug,['culture','demo-culture'],true)&&$layout==='grid')$layout='rows';
   $limit=match($layout){'rows','shorts','feature','grid4'=>4,'spotlight'=>6,'wide','video_showcase'=>5,default=>6};
-  $q=$cat->articles()->visible()->newsOnly()->forEdition($english)
+  $q=Article::inCategory($cat->id)->visible()->newsOnly()->forEdition($english)
    ->when(in_array($layout,['video','shorts'],true),fn($q)=>$q->where(fn($v)=>$v->whereNotNull('youtube_id')->when(DemoNews::allowed(),fn($v)=>$v->orWhere(fn($demo)=>$demo->where('is_demo',true)->where('demo_media_type',$layout)))))
    ->with(['category','user'])->latest('published_at')->orderByDesc('id');
   if($layout==='video_showcase')$q->whereNotNull('youtube_id')->where('is_demo',false)->with('outputs');
-  if(!$hydrate)$q->getQuery()->setEagerLoads([]);
+  if(!$hydrate)$q->setEagerLoads([]);
   if($layout!=='video_showcase')return ['layout'=>$layout,'stories'=>app(PublicFeed::class)->rows($q,'section:'.$cat->id.':'.$layout,$limit,$english)];
   if(config('lnn.homepage_video_selection',true)){
-   $stories=app(HomepageVideoSelection::class)->choose($q->getQuery(),5,!empty($section['video_featured_id'])?(int)$section['video_featured_id']:null);
+   $stories=app(HomepageVideoSelection::class)->choose($q,5,!empty($section['video_featured_id'])?(int)$section['video_featured_id']:null);
    return ['layout'=>$layout,'stories'=>$stories];
   }
   $valid=static fn($a)=>is_string($a->youtube_id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$a->youtube_id);
