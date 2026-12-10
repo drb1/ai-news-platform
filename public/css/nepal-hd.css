@@ -72,3 +72,17 @@ html[data-reader-theme="dark"] .theme-nepal-hd{--nnh-paper:#0d1623;--nnh-soft:#1
 @media(max-width:500px){.theme-nepal-hd .nnh-grid{grid-template-columns:1fr}.theme-nepal-hd .nnh-topic-sections .nnh-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.theme-nepal-hd .nnh-heading h1,.theme-nepal-hd .nnh-heading h2{font-size:21px}.theme-nepal-hd .nnh-date{font-size:10px}.theme-nepal-hd .nnh-actions{gap:4px}.theme-nepal-hd .nnh-brand strong{font-size:20px}}
 
 .theme-nepal-hd .nnh-epaper{background:var(--navy);color:var(--header-ink)}.theme-nepal-hd .nnh-mobile-link{display:none}@media(max-width:780px){.theme-nepal-hd .nnh-mobile-link{display:inline-block}}
+
+/* Filled controls share an AA white-ink palette from the Nepal HD layout.
+   Keep outlined and icon-only controls readable on their own surfaces. */
+.theme-nepal-hd :is(.nnh-signin,.nnh-date,.edition-switch a[aria-current=true],.button:not(.secondary),.footer-subscribe-row button,.footer-search button){color:#fff}
+.theme-nepal-hd :is(.nnh-signin,.edition-switch a[aria-current=true],.button:not(.secondary),.footer-subscribe-row button,.footer-search button):is(:hover,:focus-visible){color:#fff}
+.theme-nepal-hd .nnh-epaper,.theme-nepal-hd .nnh-trend-inner>strong{color:#fff}
+.theme-nepal-hd .nnh-actions .edition-switch a:not([aria-current=true]){background:var(--nnh-paper);color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-actions .reader-theme-toggle{background:var(--nnh-paper);color:var(--nnh-ink);border-color:var(--nnh-line)}
+.theme-nepal-hd .button.secondary:not(.auth-card .button){background:var(--nnh-soft);color:var(--nnh-ink);border-color:var(--nnh-line)}
+.theme-nepal-hd .button.secondary:not(.auth-card .button):is(:hover,:focus-visible){background:var(--nnh-soft);color:var(--nnh-ink);border-color:var(--red)}
+.theme-nepal-hd .nnh-search button,.theme-nepal-hd .nnh-menu-toggle{color:var(--nnh-ink)}
+.theme-nepal-hd .site-footer :is(.footer-brand,.footer-brand strong,.footer-links h3,.footer-links a,.footer-bottom,.footer-identity p,.footer-newsletter label){color:#eaf0f8}
+.theme-nepal-hd .site-footer .footer-subscribe-row button{color:#fff}
+.theme-nepal-hd :is(.nnh-signin,.edition-switch a[aria-current=true],.button:not(.secondary)):focus-visible{outline:2px solid currentColor;outline-offset:-3px}
