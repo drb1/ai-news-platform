@@ -40,7 +40,7 @@ final class CentralMediaHost{
   }
   if(!preg_match('~^/media/([1-9][0-9]{0,17})/([1-9][0-9]{0,17})/(ne|en)/(featured|inline/([1-9][0-9]{0,17}))\\.webp$~D',$r->getPathInfo(),$m))return $error(404);
   $query=$r->query->all();
-  if(array_diff(array_keys($query),['w'])||(array_key_exists('w',$query)&&(!config('lnn.responsive_news_images',false)||!is_string($query['w'])||!in_array($query['w'],array_map('strval',NewsImage::WIDTHS),true))))return $error(404);
+  if(array_diff(array_keys($query),['w','v'])||(array_key_exists('v',$query)&&(!is_string($query['v'])||!preg_match('/^[a-f0-9]{24}$/D',$query['v'])))||(array_key_exists('w',$query)&&(!config('lnn.responsive_news_images',false)||!is_string($query['w'])||!in_array($query['w'],array_map('strval',NewsImage::WIDTHS),true))))return $error(404);
   // Reject partial requests rather than allowing a range response into an edge cache.
   if($r->headers->has('Range'))return $error(416);
   $siteId=(int)$m[1];
@@ -51,6 +51,7 @@ final class CentralMediaHost{
     $article=Article::visible()->where('is_demo',false)->with(['outputs'=>fn($q)=>$q->where('kind','translation')->whereNotNull('approved_at')])->find((int)$m[2]);
     $english=$m[3]==='en';
     if(!$article||!$article->hasEdition($english))return $error(404);
+    if($r->query->has('v')&&!hash_equals(CentralMedia::revision($article,$english),(string)$r->query('v')))return $error(404);
     if($m[4]==='featured')$path=$article->editionImage($english);
     else{
      $asset=(int)$m[5];
