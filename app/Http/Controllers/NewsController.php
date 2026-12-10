@@ -72,6 +72,9 @@ class NewsController {
   $response=response()->file(Storage::disk('local')->path($target),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);
   // The derivative filename binds the source and logo contents, renderer version and width.
   // Revalidate through the live public route before returning 304.
+  if(!\App\Editorial\DemoNews::allowed()&&!app(\App\Themes\Design::class)->preview()&&!auth('web')->check()&&!auth('reader')->check()){
+   request()->attributes->set('news.image.cdn_eligible',true);
+  }
   $response->headers->set('X-News-Image-Cache',request()->attributes->get('news.image.cache','MISS'));
   $response->setEtag(pathinfo($target,PATHINFO_FILENAME),true);
   $response->isNotModified(request());return $response;
