@@ -13,7 +13,7 @@ final class CdnController{
  private function back(string $message){return redirect()->route('platform.cdn.index')->with('notice',$message);}
  public function index(CloudflareCdn $api){
   $this->central();
-  return view('platform.cdn',['settings'=>$api->settings(),'sites'=>Website::orderBy('id')->paginate(30),'host'=>CentralMedia::host(),'ttl'=>max(0,min(60,(int)config('lnn.news_image_cdn_ttl',0))),'pending'=>DB::table('cdn_purges')->count(),'failed'=>DB::table('cdn_purges')->whereNotNull('last_error')->count()]);
+  return view('platform.cdn',['settings'=>$api->settings(),'sites'=>Website::orderBy('id')->paginate(30),'host'=>CentralMedia::host(),'ttl'=>max(0,min(60,(int)config('lnn.news_image_cdn_ttl',0))),'pending'=>DB::table('cdn_purges')->count(),'failed'=>DB::table('cdn_purges')->whereNotNull('last_error')->count(),'dnsPending'=>DB::table('cdn_dns_jobs')->count(),'dnsFailed'=>DB::table('cdn_dns_jobs')->whereNotNull('last_error')->count()]);
  }
  public function save(Request $r,CloudflareCdn $api){
   $this->central();$d=$r->validate(['zone_id'=>'required|regex:/^[a-f0-9]{32}$/D','zone_name'=>'required|string|max:253','cdn_api_token'=>'nullable|string|min:20|max:512','origin_ipv4'=>'nullable|ipv4','auto_dns'=>'nullable|boolean']);
@@ -51,8 +51,7 @@ final class CdnController{
   return redirect()->route('platform.cdn.index')->with('cdn_stats',$stats+['scope'=>$site?->domain??'All central media']);
  }
  public function health(){
-  $this->central();$host=CentralMedia::host();$s=app(CloudflareCdn::class)->settings();abort_unless($s&&$host&&str_ends_with($host,'.'.$s->zone_name),422,'Configure the verified CDN zone first.');
-  try{$response=Http::connectTimeout(3)->timeout(5)->withoutRedirecting()->get('https://'.$host.'/robots.txt');$healthy=$response->ok()&&str_contains($response->body(),'User-agent:');}catch(\Throwable){$healthy=false;}
+  $this->central();$healthy=app(\App\Hosting\CdnOperations::class)->health();abort_if($healthy===null,422,'Configure the verified CDN zone first.');
   return $this->back($healthy?'CDN HTTPS robots endpoint reachable. This does not verify cached image delivery or direct-origin TLS.':'CDN HTTPS health check failed.');
  }
 }
