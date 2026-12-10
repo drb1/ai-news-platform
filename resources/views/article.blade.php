@@ -14,7 +14,7 @@
     $shareUrl=$article->publicUrl($english);
     $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
     $editionImage=$article->editionImage($english);$editionCredit=$article->editionCredit($english);
-    $shareImage=$editionImage?route('article.image',$article->retainedEdition($english)?['article'=>$article->slug,'edition'=>$english?'en':'ne']:$article->slug):null;
+    $shareImage=$editionImage?\App\Editorial\CentralMedia::featured($article,$english,true,false):null;
     $shareSite=app(\App\Themes\Design::class)->current()['name'];
 @endphp
 @section('lang', $english?'en':'ne')
@@ -106,7 +106,7 @@
     @if($block['type']==='text')
         {!! $block['html'] !!}
     @elseif($block['type']==='image')
-        @php($inlineImageUrl=route('article.inlineImage',['article'=>$article->slug,'asset'=>$block['asset']->id]))
+        @php($inlineImageUrl=\App\Editorial\CentralMedia::inline($article,(int)$block['asset']->id,$english))
          <figure class="inline-news-image"><img @if($responsiveSources=\App\Editorial\NewsImage::srcset($inlineImageUrl)) srcset="{{ $responsiveSources }}" sizes="(max-width: 900px) 96vw, 900px" @endif src="{{ $inlineImageUrl }}" alt="{{ $block['asset']->alt_text??'' }}" data-gallery-image loading="lazy" decoding="async"><figcaption>{{ $block['caption'] }} @if($block['asset']->credit) · {{ $block['asset']->credit }} @endif</figcaption></figure>
     @else
         @include('advertisement',['placement'=>$block['slot']])

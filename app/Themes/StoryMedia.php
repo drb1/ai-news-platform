@@ -21,9 +21,10 @@ final class StoryMedia{
   $english??=Edition::english();
   $logo=self::logo();
   $image=$article->editionImage($english);
-  $photo=$image?route('article.image',['article'=>$article->slug,'edition'=>$english?'en':'ne'],false):null;
+  $origin=$image?route('article.image',['article'=>$article->slug,'edition'=>$english?'en':'ne'],false):null;
+  $photo=$image?\App\Editorial\CentralMedia::featured($article,$english,false):null;
   $youtube=is_string($article->youtube_id)&&preg_match('/^[A-Za-z0-9_-]{11}$/D',$article->youtube_id)?'https://i.ytimg.com/vi/'.$article->youtube_id.'/hqdefault.jpg':null;
-  $sources=array_values(array_unique(array_filter($preferVideo?[$youtube,$photo,$logo,'/images/news-placeholder.svg']:[$photo,$youtube,$logo,'/images/news-placeholder.svg'])));
+  $sources=array_values(array_unique(array_filter($preferVideo?[$youtube,$photo,$origin,$logo,'/images/news-placeholder.svg']:[$photo,$origin,$youtube,$logo,'/images/news-placeholder.svg'])));
   return ['src'=>$sources[0],'fallbacks'=>array_slice($sources,1),'logo'=>$logo,'is_logo'=>$sources[0]===$logo||$sources[0]==='/images/news-placeholder.svg'];
  }
 }

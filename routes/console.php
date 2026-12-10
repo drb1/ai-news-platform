@@ -611,3 +611,27 @@ Artisan::command('news:recover-wordpress-categories {--domain=} {--province-only
   return 0;
  });
 })->purpose('Preview or append retained WordPress categories for one publisher; never modifies media or publication state');
+
+
+Artisan::command('platform:central-media {--domain=} {--enable} {--disable}',function(){
+ $enable=(bool)$this->option('enable');$disable=(bool)$this->option('disable');
+ if($enable&&$disable){$this->error('Choose enable or disable.');return 1;}
+ $host=\App\Editorial\CentralMedia::host();
+ $collision=$host!==''&&Website::where('domain',$host)->exists();
+ if($enable&&($host===''||$collision)){$this->error('Configure a distinct unused CENTRAL_MEDIA_HOST on the central installation first.');return 1;}
+ $domain=strtolower(trim((string)$this->option('domain')));
+ if(!$domain&&!$enable&&!$disable){
+  $this->line(json_encode(['host'=>$host?:null,'host_collision'=>$collision,'edge_ttl'=>max(0,min(60,(int)config('lnn.news_image_cdn_ttl',0))),'publishers'=>Website::whereNull('remote_server_id')->orderBy('id')->get(['id','domain','active','publisher_profile'])->map(fn($site)=>['id'=>$site->id,'domain'=>$site->domain,'enabled'=>\App\Editorial\CentralMedia::enabled($site)])->all()],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));return 0;
+ }
+ $site=Website::where('domain',$domain)->whereNull('remote_server_id')->first();
+ if(!$site||($enable&&!$site->active)){$this->error('Specify an eligible local publisher domain.');return 1;}
+ if($enable||$disable){
+  $site=DB::transaction(function()use($site,$enable){
+   $fresh=Website::lockForUpdate()->findOrFail($site->id);abort_if($fresh->remote_server_id!==null||($enable&&!$fresh->active),409);
+   $profile=$fresh->publisher_profile??[];$profile['central_media_enabled']=$enable;$fresh->update(['publisher_profile'=>$profile]);return $fresh;
+  });
+  \App\Editorial\PublicFeed::invalidate($site->id);
+ }
+ $this->line(json_encode(['host'=>$host?:null,'website_id'=>$site->id,'domain'=>$site->domain,'enabled'=>\App\Editorial\CentralMedia::enabled($site),'host_collision'=>$collision],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+ return 0;
+})->purpose('Inspect or explicitly enable/disable central public media per local publisher');
