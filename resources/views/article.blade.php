@@ -68,7 +68,7 @@
     <figure>
         <img class="article-image" @if($responsiveSources=\App\Editorial\NewsImage::srcset($shareImage)) srcset="{{ $responsiveSources }}" sizes="(max-width: 900px) 96vw, 900px" @endif src="{{ $shareImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
         @if($editionCredit)
-            <figcaption>{{ $editionCredit==='AI-generated illustration'?($english?'AI-generated illustration (not a photograph)':'एआईद्वारा सिर्जित चित्र (वास्तविक तस्बिर होइन)'):'Photo: '.$editionCredit }}</figcaption>
+            <figcaption>{{ $editionCredit==='AI-generated illustration'?($english?'Digitally generated illustration (not a photograph)':'डिजिटल रूपमा सिर्जित चित्र (वास्तविक तस्बिर होइन)'):'Photo: '.$editionCredit }}</figcaption>
         @endif
     </figure>
 @endif
@@ -80,28 +80,24 @@
         <span class="audio-label">{{ $english?'Listen to this article':'समाचार सुन्नुहोस्' }}</span>
     </div>
     <div class="audio-box">
-        <span class="eyebrow">{{ $english?'AI AUDIO • ENGLISH':'एआई अडियो • नेपाली' }}</span>
+        <span class="eyebrow">{{ $english?'ENGLISH AUDIO':'नेपाली अडियो' }}</span>
         <audio controls preload="none" src="{{ route('article.audio',['article'=>$article->slug,'edition'=>$english?'en':'ne']) }}">Audio is not supported by your browser.</audio>
-        <small>{{ $english?'AI-generated narration reviewed by the newsroom.':'सम्पादकीय समीक्षा गरिएको एआई आवाज।' }}</small>
+        <small>{{ $english?'Synthetic narration.':'कृत्रिम आवाजमा वाचन।' }}</small>
     </div>
 @endif
 
 @if($summaryPoints)
 <section class="summary">
-    <span class="eyebrow">AI SUMMARY</span>
     <h2>{{ $english?'Article summary':'समाचार सारांश' }}</h2>
     <ul>
     @foreach($summaryPoints as $point)
         <li>{{ $point }}</li>
     @endforeach
     </ul>
-    @unless($article->is_demo)
-        <small>{{ $english?'Reviewed by the newsroom.':'सम्पादकीय समीक्षा गरिएको सारांश।' }}</small>
-    @endunless
 </section>
 @endif
 @if(!$original && !$article->is_demo)
-    <p class="disclosure">{{ $english?'AI-assisted English translation reviewed by the newsroom.':'एआईको सहयोगमा अनुवादित तथा सम्पादकीय समीक्षा गरिएको समाचार।' }}</p>
+    <p class="disclosure">{{ $english?'Translated English edition.':'अनूदित नेपाली संस्करण।' }}</p>
 @endif
 
 <div class="article-body formatted">
