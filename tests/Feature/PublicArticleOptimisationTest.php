@@ -31,8 +31,8 @@ final class PublicArticleOptimisationTest extends TestCase{
    return [$a,$category];
   });
   $root='http://'.$site->domain;
-  $this->get($root.'/news/'.$article->slug)->assertOk()->assertSee('Original marker')->assertSee('Related marker')->assertSee('Optimisation author')->assertDontSee('Unapproved secret marker');
-  $this->get($root.'/en/news/'.$article->slug)->assertOk()->assertSee('Approved English marker')->assertDontSee('Unapproved secret marker');
+  $this->get($root.'/news/'.$article->slug)->assertOk()->assertSee('id="reader-page-loading"',false)->assertSee('समाचार खुल्दैछ…')->assertSee('Original marker')->assertSee('Related marker')->assertSee('Optimisation author')->assertDontSee('Unapproved secret marker');
+  $this->get($root.'/en/news/'.$article->slug)->assertOk()->assertSee('Loading article…')->assertSee('Approved English marker')->assertDontSee('Unapproved secret marker');
   $this->assertDatabaseHas('articles',['id'=>$article->id,'views'=>2]);
   $this->get($root.'/category/'.$category->slug)->assertOk()->assertViewHas('articles',fn($p)=>$p instanceof \Illuminate\Pagination\LengthAwarePaginator&&$p->count()===24&&$p->lastPage()>=2&&$p->getCollection()->every(fn($a)=>$a->relationLoaded('category')&&(int)$a->category->id===(int)$category->id));
   $this->get($root.'/category/'.$category->slug.'?page=2')->assertOk()->assertViewHas('articles',fn($p)=>$p->currentPage()===2&&$p->count()>0);
