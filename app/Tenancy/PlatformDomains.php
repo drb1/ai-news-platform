@@ -7,7 +7,7 @@ final class PlatformDomains {
  private const RESERVED=['admin','api','app','www','mail','smtp','imap','pop','ftp','cdn','assets','static','status','support','billing','auth','login','platform','root','ns','ns1','ns2','autodiscover','webmail'];
  public static function publicHost():string{return strtolower(trim((string)config('lnn.public_host','')));}
  public static function baseDomain():string{return strtolower(trim((string)config('lnn.publisher_base_domain','')));}
- public static function reservedHosts():array{return array_values(array_unique(array_filter([self::publicHost(),self::baseDomain(),strtolower((string)config('lnn.platform_host','localhost'))])));}
+ public static function reservedHosts():array{return array_values(array_unique(array_filter([self::publicHost(),self::baseDomain(),strtolower(trim((string)config('lnn.central_media_host',''))),strtolower((string)config('lnn.platform_host','localhost'))])));}
  public static function validHost(string $host):bool{return strlen($host)<=253 && (bool)preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$host);}
  /** The public apex may also be the managed publisher suffix; admin must remain separate. */
  public static function validConfiguration():bool{
