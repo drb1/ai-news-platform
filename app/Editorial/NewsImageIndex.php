@@ -21,9 +21,17 @@ final class NewsImageIndex{
   if(!MediaObjects::remote($path))return $operation();
   abort_unless(MediaObjects::owned($path),404);
   $revision=self::revisionPath($path);
-  self::write($revision,'busy');
-  try{return $operation();}
-  finally{self::write($revision,bin2hex(random_bytes(16)));}
+  $disk=Storage::disk('local');$locks=self::root().'/locks';$disk->makeDirectory($locks);
+  $lock=fopen($disk->path($locks.'/'.substr(hash('sha256',$path),0,2).'.lock'),'c');
+  if(!$lock)throw new \RuntimeException('Cannot lock media mutation.');
+  try{
+   $until=microtime(true)+5;
+   do{if($held=flock($lock,LOCK_EX|LOCK_NB))break;usleep(25000);}while(microtime(true)<$until);
+   if(!$held)throw new \RuntimeException('Media mutation busy.');
+   self::write($revision,'busy');
+   try{return $operation();}
+   finally{self::write($revision,bin2hex(random_bytes(16)));}
+  }finally{fclose($lock);}
  }
  public static function signature(string $path):?array{
   if(!MediaObjects::owned($path))return null;
