@@ -45,6 +45,13 @@ Artisan::command('news:publish-due',function(){
  }
  $this->info('Published '.$count.' scheduled articles.');return 0;
 });
+Artisan::command('news:optimise-ad-creatives {--limit=1}',function(){
+ $result=app(\App\Editorial\AdOptimisation::class)->run((int)$this->option('limit'));
+ $this->info('Creative jobs processed: '.$result['processed'].'; failed: '.$result['failed']);
+ return $result['failed']?1:0;
+})->purpose('Prepare new or missing advertisement derivatives automatically across local publishers');
+\Illuminate\Support\Facades\Schedule::command('news:optimise-ad-creatives --limit=1')->everyTwoMinutes()->withoutOverlapping(20)->runInBackground();
+
 \Illuminate\Support\Facades\Schedule::command('news:publish-due')->everyMinute()->withoutOverlapping();
 
 Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section configuration and publish the demo layout} {--archive : Archive demo articles only}',function(){
