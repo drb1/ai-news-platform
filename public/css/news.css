@@ -3,7 +3,7 @@
 .cms-panel{margin-block:20px}.cms-fields,.cms-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}.cms-filters{margin-bottom:16px}.cms-filters label{display:grid;font-size:13px;font-weight:700;gap:5px}.cms-filters input,.cms-filters select{padding:9px;border:1px solid #cdd0d5;border-radius:5px;color:var(--ink);background:white;min-width:0;width:100%}.cms-row{padding:16px 0;border-bottom:1px solid var(--line)}.cms-block{display:block}.media-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:16px}.media-grid img{width:100%;aspect-ratio:4/3;object-fit:cover}.ad-banner{margin:0 auto 24px;text-align:center;max-width:970px}.ad-banner small{display:block;color:var(--muted);font-size:11px;letter-spacing:.04em}.ad-banner img{display:block;width:100%;max-height:220px;object-fit:contain;margin:auto}.article-body.formatted{white-space:normal}.formatted img{max-width:100%;height:auto}.formatted a{text-decoration:underline}.formatted pre{overflow:auto}.stats{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}.admin-links{flex-wrap:wrap}.status.review{background:#fff5d9;color:#795500}.status.scheduled{background:#e9eef8;color:#24477b}
 
 /* Use the previous body-size baseline for each heading, avoiding compounded sizes in nested spans. */
-.public-site .article-body h1{font-size:calc(var(--article-original-size,20px) * 2 + 2px)}
+.public-site .article-body h1{font-size:clamp(32px,calc(5vw + 2px),50px)}
 .public-site .article-body h2{font-size:calc(var(--article-original-size,20px) * 1.5 + 2px)}
 .public-site .article-body h3{font-size:calc(var(--article-original-size,20px) * 1.17 + 2px)}
 .public-site .article-body h4{font-size:calc(var(--article-original-size,20px) + 2px)}
