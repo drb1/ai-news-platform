@@ -22,6 +22,10 @@ class NewsController {
    $rows=app(\App\Editorial\PublicFeed::class)->rows($query,'home',13,$english);
    $articles=new \Illuminate\Pagination\Paginator($rows,12,1,['path'=>\Illuminate\Pagination\Paginator::resolveCurrentPath()]);
    if($batch){
+    if(app(\App\Themes\Design::class)->current()['template']==='nepal-hd'){
+     $articles->getCollection()->load(['category','user','outputs'=>fn($q)=>$q->where('kind','translation')->whereNotNull('approved_at')]);
+     return view('home',['articles'=>$articles,'category'=>null]);
+    }
     $feeds=app(\App\Editorial\HomepageFeeds::class)->build($articles->getCollection(),app(\App\Themes\Design::class)->current(),$english);
     return view('home',['articles'=>$articles,'category'=>null,'homepageFeeds'=>$feeds]);
    }
