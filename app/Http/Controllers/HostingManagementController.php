@@ -16,14 +16,18 @@ final class HostingManagementController {
  private function dimensions():array{return ['cpu'=>'required|integer|min:1|max:10000','ram_mib'=>'required|integer|min:512|max:16777216','disk_gib'=>'required|integer|min:1|max:10000000','ipv4'=>'required|integer|min:0|max:100000'];}
  public function index(Request $r,HostingCapacity $capacity,StorageInventory $inventory){
   $this->central();
-  $pools=DB::table('hosting_pools')->orderBy('name')->get();
-  $allocations=DB::table('hosting_allocations')->where('state','!=','released')->orderBy('id')->get()->groupBy('hosting_pool_id');
-  $used=[];foreach($pools as $pool)$used[$pool->id]=$capacity->used($pool->id);
-  $sites=Website::when($r->integer('website')>0,fn($q)=>$q->where('id',$r->integer('website')))->orderBy('name')->paginate(30)->withQueryString();
+  $filters=$r->validate(['website'=>'nullable|integer|min:1','pool'=>'nullable|integer|min:1','pools'=>'nullable|integer|min:1|max:100000','allocations'=>'nullable|integer|min:1|max:100000','page'=>'nullable|integer|min:1|max:100000']);
+  $poolId=(int)($filters['pool']??0);
+  $pools=DB::table('hosting_pools')->orderBy('name')->orderBy('id')->simplePaginate(10,['*'],'pools')->withQueryString();
+  $allocations=DB::table('hosting_allocations')->join('hosting_pools','hosting_pools.id','=','hosting_allocations.hosting_pool_id')
+   ->where('hosting_allocations.state','!=','released')->when($poolId>0,fn($q)=>$q->where('hosting_allocations.hosting_pool_id',$poolId))
+   ->select('hosting_allocations.*','hosting_pools.name as pool_name')->orderBy('hosting_allocations.id')->simplePaginate(20,['*'],'allocations')->withQueryString();
+  $used=$capacity->usedForPools($pools->pluck('id')->all());
+  $sites=Website::when(isset($filters['website']),fn($q)=>$q->where('id',$filters['website']))->select('id','name','domain','active','remote_server_id','publisher_profile')->orderBy('name')->orderBy('id')->paginate(30)->withQueryString();
   $contracts=DB::table('hosting_contracts')->whereIn('publisher_site_id',$sites->pluck('id'))->get()->keyBy('publisher_site_id');
-  $dedicated=DB::table('hosting_allocations')->whereNotNull('remote_server_id')->where('kind','resale')->where('state','!=','released')->get()->keyBy('remote_server_id');
-  $snapshots=[];foreach($sites as $site)if(!$site->remote_server_id)$snapshots[$site->id]=$inventory->snapshot($site->id);
-  return view('platform.hosting',['pools'=>$pools,'allocations'=>$allocations,'used'=>$used,'sites'=>$sites,'contracts'=>$contracts,'dedicated'=>$dedicated,'snapshots'=>$snapshots,'servers'=>RemoteServer::orderBy('name')->get(['id','name']),'poolCost'=>(int)$pools->sum('monthly_cost_pence'),'sharedRevenue'=>(int)DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->whereNull('websites.remote_server_id')->sum('monthly_price_pence'),'resaleRevenue'=>(int)DB::table('hosting_allocations')->where('kind','resale')->where('state','confirmed')->sum('monthly_price_pence')]);
+  $dedicated=DB::table('hosting_allocations')->whereIn('remote_server_id',$sites->pluck('remote_server_id')->filter()->values())->where('kind','resale')->where('state','!=','released')->get()->keyBy('remote_server_id');
+  $snapshots=$inventory->snapshots($sites->whereNull('remote_server_id')->pluck('id')->all());
+  return view('platform.hosting',['pools'=>$pools,'allocations'=>$allocations,'used'=>$used,'sites'=>$sites,'contracts'=>$contracts,'dedicated'=>$dedicated,'snapshots'=>$snapshots,'servers'=>RemoteServer::orderBy('name')->get(['id','name']),'poolCost'=>(int)DB::table('hosting_pools')->sum('monthly_cost_pence'),'sharedRevenue'=>(int)DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->whereNull('websites.remote_server_id')->sum('monthly_price_pence'),'resaleRevenue'=>(int)DB::table('hosting_allocations')->where('kind','resale')->where('state','confirmed')->sum('monthly_price_pence'),'selectedPool'=>$poolId]);
  }
  public function pool(Request $r,HostingCapacity $capacity,?int $pool=null){
   $this->central();
