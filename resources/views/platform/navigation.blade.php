@@ -6,6 +6,7 @@
  ];
  if(!config('remote.mode')){
   $groups['Workspace'][]=['platform.enquiries','Publisher enquiries','platform.enquiries'];
+  $groups['Infrastructure'][]=['platform.cdn.index','CDN management','platform.cdn.*'];
   $groups['Infrastructure'][]=['platform.cloudStorage.index','Cloud storage','platform.cloudStorage.*'];
   $groups['Infrastructure'][]=['platform.hosting.index','Hosting & quotas','platform.hosting.index|platform.hosting.pool.*|platform.hosting.allocation.*|platform.hosting.quota'];
   $groups['Infrastructure'][]=['platform.hosting.operations','Health & alerts','platform.hosting.operations'];
