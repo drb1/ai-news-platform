@@ -2,7 +2,7 @@
 @section('title','Advertisement management')
 @section('content')
 <div class="section-heading"><div><span class="eyebrow">COMMERCIAL</span><h1>Advertisement management</h1><p class="muted">Manage sponsors, schedules, creative assets, placements and campaign performance.</p></div><a class="button" href="{{ route('editorial.ads.new') }}">+ New campaign</a></div>
-<link rel="stylesheet" href="/css/advertisement-manager.css?v=3">
+<link rel="stylesheet" href="/css/advertisement-manager.css?v=4">
 <div class="ad-manager-stats">
     @foreach(['running'=>'Running','scheduled'=>'Scheduled','paused'=>'Paused','expired'=>'Expired'] as $key=>$label)
     <a class="card ad-stat" href="{{ route('editorial.ads',['status'=>$key]) }}"><span>{{ $label }}</span><strong>{{ number_format($stats[$key]) }}</strong></a>
@@ -21,10 +21,10 @@
         <button class="button">Filter</button><a class="button secondary" href="{{ route('editorial.ads') }}">Reset</a>
     </form>
     <p class="muted">{{ $ads->total() }} matching campaigns</p>
-    <div class="ad-manager-list">
+    <div class="ad-manager-list" data-optimisation-source="{{ route('editorial.ads.optimisation-status',[],false) }}">
     @forelse($ads as $ad)
-        <article class="ad-manager-row">
-            <div class="ad-manager-creative"><span>{{ $ad->media?->name ?? 'No creative' }}</span><div class="muted" style="font-size:12px;margin-top:6px">{{ $optimisations[$ad->media_asset_id]['status'] ?? 'Unavailable' }}</div></div>
+        <article class="ad-manager-row" data-optimisation-id="{{ $ad->id }}">
+            <div class="ad-manager-creative"><span>{{ $ad->media?->name ?? 'No creative' }}</span>@include('admin.ad-optimisation-indicator',['state'=>$optimisations[$ad->media_asset_id]??['status'=>'Unavailable']])</div>
             <div>
                 <strong>{{ $ad->name }}</strong>
                 <p class="muted">{{ $ad->advertiser ?: 'No advertiser specified' }} · {{ count($ad->placementKeys()) }} {{ count($ad->placementKeys())===1?'placement':'placements' }}</p>
@@ -43,7 +43,7 @@
                 <span><strong>{{ $ad->impressions?number_format(100*$ad->clicks/$ad->impressions,2):'0.00' }}%</strong> CTR</span>
                 <form method="post" action="{{ route('editorial.ads.status',$ad) }}">@csrf<input type="hidden" name="active" value="{{ $ad->active?'0':'1' }}"><button class="button secondary">{{ $ad->active?'Pause':'Enable' }}</button></form>
             </div>
-            <div class="ad-manager-edit"><a class="button secondary" href="{{ route('editorial.ads.edit',$ad) }}">Edit campaign</a>@if($optimisations[$ad->media_asset_id]['retry']??false)<form method="post" action="{{ route('editorial.ads.optimisation',$ad) }}">@csrf<button class="button secondary">Retry optimisation</button></form>@endif</div>
+            <div class="ad-manager-edit"><a class="button secondary" href="{{ route('editorial.ads.edit',$ad) }}">Edit campaign</a><form data-optimisation-retry data-ad-busy="Queuing retry…" method="post" action="{{ route('editorial.ads.optimisation',$ad) }}" @if(!($optimisations[$ad->media_asset_id]['retry']??false)) hidden @endif>@csrf<button class="button secondary">Retry optimisation</button></form></div>
         </article>
     @empty
         <p>No campaigns match these filters.</p>
@@ -51,4 +51,5 @@
     </div>
     {{ $ads->links() }}
 </section>
+<script src="/js/ad-loading.js?v=1" defer></script>
 @endsection
