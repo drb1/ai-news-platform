@@ -10,7 +10,8 @@ use Illuminate\Support\Facades\DB;
 final class PlatformSeeder extends Seeder {
  public function run():void {
   if(config('remote.mode')){
-   // A remote installation receives its actual entitlements from the central system.
+   // Preserve the previous remote initialization fallback. Never seed central commercial packages here.
+   Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>5,'active'=>true]);
    return;
   }
   DB::transaction(function(){
