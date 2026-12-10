@@ -80,6 +80,9 @@
         @case('popular')
             @include('themes.most-read',['builderPopular'=>$block])
             @break
+        @case('province')
+            @include('themes.province-news',['provinceHeading'=>$blockTitle])
+            @break
         @case('category')
             @include('themes.home-section',['section'=>$block,'position'=>$loop->iteration])
             @break
