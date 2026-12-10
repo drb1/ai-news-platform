@@ -55,6 +55,10 @@
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
 <link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=9"><link rel="stylesheet" href="/css/reader-page-loading.css?v=1">
     @endif
+    @if($d['template']==='nepal-hd')
+        <link rel="stylesheet" href="/css/nepal-hd.css?v=1">
+        <script src="/js/nepal-hd.js?v=1" defer></script>
+    @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
     @else
@@ -88,7 +92,9 @@
     @endif
     <div class="page-scroll-progress" aria-hidden="true"><span></span></div>
     <header class="site-header">
-        @if($isLead)
+        @if($d['template']==='nepal-hd')
+            @include('themes.nepal-hd.header')
+        @elseif($isLead)
             <div class="wrap lead-masthead">
                 <div class="masthead-start"><button class="mobile-menu-toggle" type="button" aria-controls="lead-drawer" aria-expanded="false" aria-label="Open menu" hidden><svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><div class="masthead-date">
                     @if($d['show_date'])
@@ -155,7 +161,7 @@
         @endif
     </header>
     <main class="wrap main">
-        @if(!$isLead && !\App\Themes\HomepageBuilder::enabled($d) && request()->routeIs('home','home.en','design.preview'))
+        @if(!$isLead && $d['template']!=='nepal-hd' && !\App\Themes\HomepageBuilder::enabled($d) && request()->routeIs('home','home.en','design.preview'))
             @include('advertisement',['placement'=>'home_top'])
         @endif
         @yield('content')
