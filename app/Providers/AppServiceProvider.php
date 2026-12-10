@@ -25,7 +25,7 @@ class AppServiceProvider extends ServiceProvider {
   \App\Models\WebsiteDesign::created(fn($row)=>$queue($row));
   \App\Models\MediaAsset::updated(function($row)use($queue){if($row->wasChanged('path'))$queue($row);});
   \App\Models\MediaAsset::deleted(fn($row)=>$queue($row));
-  \App\Models\Advertisement::updated(fn($row)=>$queue($row));
+  \App\Models\Advertisement::updated(function($row)use($queue){if($row->wasChanged(['media_asset_id','placement','additional_placements','starts_at','ends_at','active']))$queue($row);});
   \App\Models\Advertisement::deleted(fn($row)=>$queue($row));
   \App\Models\Website::updated(function($row){$id=(int)$row->id;if($row->wasChanged(['active','name','domain','publisher_profile','search_indexing']))\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($id));});
   \App\Models\Website::deleted(function($row){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($id));});
