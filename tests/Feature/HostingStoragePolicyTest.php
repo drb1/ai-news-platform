@@ -15,13 +15,13 @@ final class HostingStoragePolicyTest extends TestCase{
   $this->actingAs($admin,'platform');
   $site=Website::firstOrFail();$site->update(['active'=>false]);
   $data=['name'=>'Cloud plan','price_pence'=>500,'storage_type'=>'cloud','local_allowance_gib'=>0,'cloud_allowance_gib'=>50,'enforce_storage'=>1,'extra_cloud_pence'=>10];
-  $this->post(route('platform.hosting.package'),$data)->assertRedirect()->assertSessionHasNoErrors();
+  $this->post('http://localhost/platform-admin/hosting/packages',$data)->assertRedirect()->assertSessionHasNoErrors();
   $id=DB::table('hosting_packages')->where('name','Cloud plan')->value('id');
-  $this->post(route('platform.hosting.schedule',$site->id),['package_id'=>$id,'billing_interval'=>'monthly'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->post('http://localhost/platform-admin/hosting/schedule/'.$site->id,['package_id'=>$id,'billing_interval'=>'monthly'])->assertRedirect()->assertSessionHasNoErrors();
   $policy=$site->fresh()->publisher_profile['hosting_storage_policy'];
   $this->assertSame(50,$policy['cloud_gib']);
   $this->assertTrue($policy['hard']);
-  $this->post(route('platform.hosting.package.update',$id),array_replace($data,['cloud_allowance_gib'=>100,'active'=>1]))->assertRedirect()->assertSessionHasNoErrors();
+  $this->post('http://localhost/platform-admin/hosting/packages/'.$id.'/edit',array_replace($data,['cloud_allowance_gib'=>100,'active'=>1]))->assertRedirect()->assertSessionHasNoErrors();
   $this->assertSame($policy,$site->fresh()->publisher_profile['hosting_storage_policy']);
   $this->assertEquals($policy,StoragePolicy::decode(DB::table('hosting_contracts')->where('publisher_site_id',$site->id)->value('storage_policy')));
   $this->assertSame('90%',StoragePolicy::level(966367642,1));
