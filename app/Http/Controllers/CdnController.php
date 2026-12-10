@@ -4,7 +4,7 @@ use App\Editorial\{CentralMedia,PublicFeed};
 use App\Hosting\{CloudflareCdn,CdnPurgeQueue};
 use App\Models\{CdnSetting,PlatformAudit,Website};
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,DB,Http};
+use Illuminate\Support\Facades\{Auth,DB};
 use Illuminate\Validation\ValidationException;
 
 final class CdnController{
@@ -23,7 +23,7 @@ final class CdnController{
   try{$api->verify($s);}catch(\Throwable){return $this->back('Connection failed. Check zone ID, active zone and Zone Read permission. Existing configuration retained.');}
   if($s->auto_dns&&(!filter_var($s->origin_ipv4,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE)||\App\Tenancy\PlatformDomains::baseDomain()!==$s->zone_name))throw ValidationException::withMessages(['origin_ipv4'=>'Automatic DNS requires a public origin IPv4 and matching publisher base domain.']);
   DB::transaction(function()use($s){$target=CdnSetting::find(1)??new CdnSetting;$target->id=1;$target->fill(['zone_id'=>$s->zone_id,'zone_name'=>$s->zone_name,'token'=>$s->token,'origin_ipv4'=>$s->origin_ipv4,'auto_dns'=>$s->auto_dns]);$target->save();$this->audit('settings_saved',1,['zone'=>$s->zone_name,'auto_dns'=>$s->auto_dns]);});
-  return $this->back('Cloudflare zone verified; settings encrypted and saved.');
+  return $this->back('Cloudflare zone verified; settings encrypted and saved. Purge, DNS and analytics permissions are checked separately when used.');
  }
  public function publisher(Request $r,int $website){
   $this->central();$r->validate(['enabled'=>'required|boolean','commercial'=>'nullable|boolean','versioned'=>'nullable|boolean']);
