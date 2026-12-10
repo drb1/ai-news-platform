@@ -67,7 +67,7 @@
         }
         if($role==='owner'){
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
-            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*','▣'],['editorial.notices','Website notices','editorial.notices*','◉'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
+            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*|editorial.sponsorship.*','▣'],['editorial.notices','Website notices','editorial.notices*','◉'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
             $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
             $groups['Advanced'][]=['publisher.monitoring','Monitoring','publisher.monitoring','≋'];
             $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
@@ -91,7 +91,7 @@
                     @if($label==='Advanced')<details class="newsroom-menu-group" @if(request()->routeIs('publisher.wordpress.*','publisher.monitoring')) open @endif><summary class="newsroom-advanced-label">Advanced settings</summary>@else<section class="newsroom-menu-group"><h2>{{ $label }}</h2>@endif
                         @foreach($links as [$name,$title,$pattern,$symbol])
                             @php
-                                $selected=request()->routeIs($pattern)||($name==='admin.index'&&request()->routeIs('admin.edit','admin.revisions'));
+                                $selected=request()->routeIs(...explode('|',$pattern))||($name==='admin.index'&&request()->routeIs('admin.edit','admin.revisions'));
                             @endphp
                             <a href="{{ route($name) }}" class="newsroom-menu-link{{ $selected?' active':'' }}" @if($selected) aria-current="page" @endif><span aria-hidden="true" class="newsroom-menu-symbol">{{ $symbol }}</span><span>{{ $title }}</span></a>
                         @endforeach

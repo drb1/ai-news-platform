@@ -20,7 +20,7 @@
  document.querySelectorAll('.ad-banner').forEach(el=>{
   const img=el.querySelector('img');if(!img)return;
   let registered=false;
-  const failed=()=>{observer?.unobserve(el);pending.delete(el);el.hidden=true;};
+  const failed=()=>{observer?.unobserve(el);pending.delete(el);el.hidden=true;el.style.display='none';};
   const loaded=()=>{
    if(!img.naturalWidth){failed();return;}
    if(el.dataset.impressionUrl&&observer&&!registered){registered=true;pending.add(el);observer.observe(el);}
@@ -30,7 +30,7 @@
   if(img.complete&&(img.currentSrc||img.getAttribute('src')))loaded();
   const link=el.querySelector('a');
   if(el.dataset.clickUrl&&link){
-   const click=event=>{if(event.defaultPrevented||(event.type==='auxclick'&&event.button!==1))return;send(el.dataset.clickUrl);};
+   const click=event=>{if(!img.complete||!img.naturalWidth||el.hidden||!el.getClientRects().length||event.defaultPrevented||(event.type==='auxclick'&&event.button!==1))return;send(el.dataset.clickUrl);};
    link.addEventListener('click',click);
    link.addEventListener('auxclick',click);
   }

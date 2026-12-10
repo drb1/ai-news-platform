@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/advertisements/{advertisement}/image',[EditorialController::class,'adImage'])->name('advertisement.image');
 Route::get('/website-notices',[\App\Http\Controllers\WebsiteNoticeController::class,'publicList'])->name('website.notices.public');
 Route::get('/website-notices/{notice}/image',[\App\Http\Controllers\WebsiteNoticeController::class,'image'])->whereNumber('notice')->name('website.notice.image');
+Route::get('/sponsorship/reports/{advertisement}/{token}',[\App\Http\Controllers\SponsorshipController::class,'shared'])->whereNumber('advertisement')->middleware('throttle:30,1')->name('sponsorship.report.shared');
 Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->group(function(){
  Route::get('/notices',[\App\Http\Controllers\WebsiteNoticeController::class,'index'])->name('notices');
  Route::get('/notices/create',[\App\Http\Controllers\WebsiteNoticeController::class,'form'])->name('notices.new');
@@ -23,6 +24,13 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::get('/media/{asset}/image',[EditorialController::class,'mediaImage'])->name('media.image');
  Route::get('/analytics',[\App\Http\Controllers\PublisherAnalyticsController::class,'index'])->name('analytics');
  Route::get('/analytics/campaigns.csv',[\App\Http\Controllers\PublisherAnalyticsController::class,'export'])->middleware('throttle:10,1')->name('analytics.export');
+ Route::get('/sponsorship/diagnostics',[\App\Http\Controllers\SponsorshipController::class,'diagnostics'])->name('sponsorship.diagnostics');
+ Route::post('/sponsorship/settings',[\App\Http\Controllers\SponsorshipController::class,'settings'])->name('sponsorship.settings');
+ Route::get('/sponsorship/articles',[\App\Http\Controllers\SponsorshipController::class,'articles'])->name('sponsorship.articles');
+ Route::post('/sponsorship/articles/{article}',[\App\Http\Controllers\SponsorshipController::class,'saveArticle'])->whereNumber('article')->name('sponsorship.article.save');
+ Route::get('/sponsorship/reports/{ad}',[\App\Http\Controllers\SponsorshipController::class,'report'])->whereNumber('ad')->name('sponsorship.report');
+ Route::post('/sponsorship/reports/{ad}/share',[\App\Http\Controllers\SponsorshipController::class,'share'])->whereNumber('ad')->middleware('throttle:10,1')->name('sponsorship.share');
+ Route::get('/sponsorship/reports/{ad}/csv',[\App\Http\Controllers\SponsorshipController::class,'csv'])->whereNumber('ad')->name('sponsorship.csv');
  Route::get('/advertisements',[EditorialController::class,'ads'])->name('ads');
  Route::get('/advertisements/create',[EditorialController::class,'adForm'])->name('ads.new');
  Route::get('/advertisements/media',[EditorialController::class,'adMedia'])->middleware('throttle:60,1')->name('ads.media');

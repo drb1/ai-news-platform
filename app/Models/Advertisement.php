@@ -4,6 +4,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Builder;
 class Advertisement extends Model {
  use \App\Tenancy\BelongsToWebsite;
+ protected $hidden=['report_share_hash'];
  protected $fillable=['media_asset_id','name','placement','additional_placements','destination','starts_at','ends_at','active','advertiser','contract_currency','contract_minor','contract_reference'];
  protected function casts():array{return ['starts_at'=>'datetime','ends_at'=>'datetime','active'=>'boolean','contract_minor'=>'integer','additional_placements'=>'array'];}
  public function media(){return $this->belongsTo(MediaAsset::class,'media_asset_id');}
