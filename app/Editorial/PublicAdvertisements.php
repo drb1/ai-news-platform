@@ -43,7 +43,7 @@ final class PublicAdvertisements{
   $ads=Advertisement::visible()->inPlacements($slots)->with('media')->orderByDesc('id')->get();
   $groups=collect();
   foreach($ads as $ad){
-   if(!$ad->media)continue;
+   if(!$ad->media||!is_string($ad->destination)||!str_starts_with($ad->destination,'https://')||!filter_var($ad->destination,FILTER_VALIDATE_URL))continue;
    foreach(array_intersect($ad->placementKeys(),$slots) as $slot){
     if(!$groups->has($slot))$groups->put($slot,collect());
     $groups->get($slot)->push($ad);

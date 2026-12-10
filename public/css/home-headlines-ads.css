@@ -64,5 +64,10 @@
 
 
 /* Horizontal creatives fill the complete content width. Reserve geometry before loading. */
-.public-site .ad-banner:not(.square-ad)>a{display:block;width:100%;height:clamp(60px,10vw,100px);overflow:hidden}
+.public-site .ad-banner:not(.square-ad)>a{display:block;width:100%;height:clamp(50px,10vw,100px);overflow:hidden}
 .public-site .ad-banner:not(.square-ad)>a>img{display:block;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:fill;margin:0}
+
+/* A failed creative must not reserve a permanently empty banner. */
+.public-site .ad-banner[hidden]{display:none!important}
+
+@media(max-width:600px){.public-site .ad-banner:not(.square-ad)>a{height:50px}}

@@ -39,6 +39,7 @@ require __DIR__.'/design.php';
 Route::get('/search',[NewsController::class,'search'])->middleware('throttle:60,1')->name('search');
 
 Route::post('/metrics/ad/{advertisement}/impression',[\App\Http\Controllers\MetricsController::class,'impression'])->middleware('throttle:60,1')->name('metrics.impression');
+Route::post('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'recordClick'])->middleware('throttle:60,1')->name('metrics.click.record');
 Route::get('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'click'])->middleware('throttle:60,1')->name('metrics.click');
 
 Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){

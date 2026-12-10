@@ -147,6 +147,8 @@ final class HomepageFragmentCacheTest extends TestCase{
   $url='http://'.$site->domain.'/';
   $this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','MISS')->assertSeeInOrder(['SecondActiveCampaign','FirstActiveCampaign'])->assertDontSee('PausedCampaign')->assertDontSee('FutureCampaign')->assertDontSee('ExpiredCampaign')->assertDontSee('ForeignCampaign');
   $html=$this->get($url)->assertOk()->assertHeader('X-Homepage-Cache','HIT')->assertSee('FirstActiveCampaign')->assertSee('SecondActiveCampaign')->getContent();
+  $this->assertStringContainsString('href="https://example.test"',$html);
+  $this->assertStringContainsString('data-click-url=',$html);
   $this->assertSame(2,substr_count($html,'alt="FirstActiveCampaign"'));
   $this->assertSame(1,substr_count($html,'alt="SecondActiveCampaign"'));
   $this->assertStringContainsString('data-ad-slot="'.$otherSlot.'"',$html);
