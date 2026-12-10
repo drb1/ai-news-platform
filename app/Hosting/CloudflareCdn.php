@@ -30,7 +30,7 @@ final class CloudflareCdn{
   $this->verify($s);$host=$site->domain;
   if($site->remote_server_id!==null||!PlatformDomains::managed($host)||PlatformDomains::baseDomain()!==$s->zone_name||!filter_var($s->origin_ipv4,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4|FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE))throw new \RuntimeException('Not an eligible managed central publisher.');
   $records=$this->api($s,'GET','/dns_records',['name'=>$host,'per_page'=>100]);
-  if($records){foreach($records as $record)if(($record['type']??'')==='A'&&($record['content']??'')===$s->origin_ipv4)return 'existing';throw new \RuntimeException('An existing DNS record conflicts; no changes made.');}
+  if($records){$matching=false;foreach($records as $record){if(($record['type']??'')==='A'&&($record['content']??'')===$s->origin_ipv4)$matching=true;elseif(in_array($record['type']??'',['A','AAAA','CNAME'],true))throw new \RuntimeException('An existing DNS record conflicts; no changes made.');}if($matching)return 'existing';}
   $this->api($s,'POST','/dns_records',['type'=>'A','name'=>$host,'content'=>$s->origin_ipv4,'ttl'=>300,'proxied'=>false,'comment'=>'Managed central publisher '.$site->id]);
   return 'created';
  }
