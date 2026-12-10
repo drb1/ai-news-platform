@@ -37,7 +37,7 @@ final class SponsorshipController{
   return response()->view('admin.sponsored-articles',compact('articles','q','only'))->header('Cache-Control','private, no-store');
  }
  public function saveArticle(Request $r,Access $access,Article $article){
-  $access->requireOwner();$d=$r->validate(['sponsor_name'=>'nullable|string|max:200','sponsor_url'=>'nullable|url:https|max:2048|required_with:sponsor_name']);
+  $access->requireOwner();$d=$r->validate(['sponsor_name'=>'nullable|string|max:200','sponsor_url'=>'nullable|url:https|max:2048']);
   abort_if($article->is_demo||$article->isShortFormat(),422);
   $name=trim((string)($d['sponsor_name']??''));
   $article->forceFill(['sponsor_name'=>$name!==''?$name:null,'sponsor_url'=>$name!==''?($d['sponsor_url']??null):null])->save();
