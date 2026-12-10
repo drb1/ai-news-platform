@@ -9,14 +9,14 @@ final class CdnOperations{
  public static function enqueueDns(int $website):void{
   if(config('remote.mode'))return;
   try{
-   if(!Schema::hasTable('cdn_dns_jobs')||!app(CloudflareCdn::class)->settings()?->auto_dns)return;
+   if(!Schema::hasTable('cdn_dns_jobs')||!(app(CloudflareCdn::class)->settings()?->auto_dns))return;
    $site=Website::find($website);
    if(!$site||$site->remote_server_id!==null||!PlatformDomains::managed($site->domain))return;
    DB::table('cdn_dns_jobs')->upsert([['website_id'=>$website,'domain'=>$site->domain,'generation'=>bin2hex(random_bytes(16)),'attempts'=>0,'due_at'=>now(),'last_error'=>null,'created_at'=>now(),'updated_at'=>now()]],['website_id'],['domain','generation','attempts','due_at','last_error','updated_at']);
   }catch(\Throwable){Log::warning('CDN DNS queue unavailable',['website_id'=>$website]);}
  }
  public function processDns():int{
-  $api=app(CloudflareCdn::class);$s=$api->settings();if(!$s?->auto_dns)return 0;
+  $api=app(CloudflareCdn::class);$s=$api->settings();if(!($s?->auto_dns))return 0;
   $rows=DB::table('cdn_dns_jobs')->where('due_at','<=',now())->orderBy('due_at')->limit(5)->get();$done=0;
   foreach($rows as $row){
    $q=DB::table('cdn_dns_jobs')->where('website_id',$row->website_id)->where('generation',$row->generation);
