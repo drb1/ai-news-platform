@@ -8,7 +8,8 @@ class NewsroomController {
   $grouped=(clone $q)->toBase()->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total','status');
   $counts=['all'=>(int)$grouped->sum()];foreach(['draft','review','scheduled','published','archived'] as $s)$counts[$s]=(int)($grouped[$s]??0);
   $language=$r->query('language');if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
-  $status=(string)$r->query('status','');$search=trim((string)$r->query('q',''));$category=$r->integer('category');
+  $filters=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|string|max:24','language'=>'nullable|string|max:2','category'=>'nullable|integer|min:0']);
+  $status=$filters['status']??'';$search=trim($filters['q']??'');$category=(int)($filters['category']??0);
   if(in_array($status,['draft','review','scheduled','published','archived'],true))$q->where('status',$status);
   if($search!=='')$q->where('title','like','%'.$search.'%');
   if($category>0)$q->inCategory($category);
