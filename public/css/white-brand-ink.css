@@ -1,0 +1,16 @@
+/* Explicitly scoped to publishers using white filled-brand text. Never apply to neutral controls. */
+body.white-brand-ink{--accent-ink:#fff!important;--header-ink:#fff!important;--admin-accent-ink:#fff!important}
+body.public-site.white-brand-ink .breaking-bar{background:var(--red);color:#fff!important}
+body.public-site.white-brand-ink .breaking-bar :is(.breaking-label,.ticker-track,.ticker-story,time){color:#fff!important}
+body.public-site.white-brand-ink .breaking-bar .ticker-pause{background:#161616;color:#fff!important}
+body.public-site.white-brand-ink .breaking-bar .ticker-story:is(:hover,:focus-visible){color:#fff!important;text-decoration:underline}
+body.public-site.white-brand-ink .breaking-bar :is(.ticker-story,.ticker-pause):focus-visible{outline:2px solid #fff;outline-offset:-2px}
+body.public-site.white-brand-ink :is(.button:not(.secondary),.edition-switch a[aria-current=true],.nnh-signin,.nnh-date,.footer-subscribe-row button,.footer-search button,.search-dropdown button,.row-more span,.demo-ad-1){color:#fff!important}
+body.public-site.white-brand-ink :is(.public-search button,.nnh-epaper,.nnh-trend-inner>strong,.demo-ad-3){color:#fff!important}
+body.public-site.white-brand-ink :is(.hero-overlay-controls button,.hero-youtube-link,.share-button):is(:hover,:focus-visible){color:#fff!important}
+body.public-site.white-brand-ink :is(.button:not(.secondary),.edition-switch a[aria-current=true],.nnh-signin,.footer-subscribe-row button,.footer-search button,.search-dropdown button):is(:hover,:focus-visible){color:#fff!important}
+body.public-site.white-brand-ink .auth-card :is(button,.button){color:#fff!important}
+body.admin-body.white-brand-ink :is(.button:not(.secondary),.newsroom-menu-link.active,.newsroom-menu-link.active span,.newsroom-topbar,.newsroom-topbar-title,.newsroom-account>a,.newsroom-user,.newsroom-menu-toggle,.newsroom-topbar .button.secondary){color:#fff!important}
+body.admin-body.white-brand-ink .newsroom-menu-link.active{background:var(--red)}
+body.admin-body.white-brand-ink :is(.newsroom-menu-toggle,.newsroom-topbar .button.secondary):is(:hover,:focus-visible){background:var(--navy);color:#fff!important}
+body.admin-body.white-brand-ink .auth-card :is(button,.button){color:#fff!important}
