@@ -6,6 +6,7 @@
 <div class="card">
  <h2>Configuration</h2>
  <p>Media host: <strong>{{ $host ?: 'Not configured' }}</strong> · Edge TTL: {{ $ttl }} seconds · Pending purges: {{ $pending }} · Retry pending: {{ $failed }}</p>
+ <p>Pending DNS jobs: {{ $dnsPending }} · DNS retries: {{ $dnsFailed }} · HTTPS health: {{ $settings?->health_status ?? 'Not checked' }} @if($settings?->health_checked_at) ({{ $settings->health_checked_at }} UTC) @endif</p>
  <form method="post" action="{{ route('platform.cdn.save') }}">@csrf
  <label>Cloudflare zone ID<input name="zone_id" required maxlength="32" value="{{ old('zone_id',$settings?->zone_id) }}"></label>
  <label>Zone name<input name="zone_name" required value="{{ old('zone_name',$settings?->zone_name ?? config('lnn.publisher_base_domain')) }}"></label>
