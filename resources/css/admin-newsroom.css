@@ -1,0 +1,8 @@
+/* Preserve the exact shared admin cascade, including bilingual fonts. */
+@import "../../public/css/news.css";
+@import "../../public/css/themes.css";
+@import "../../public/css/newsroom-sidebar.css";
+@import "./typography.css";
+@import "../../public/css/editorial-quality.css";
+@import "../../public/css/publisher-branding.css";
+@import "../../public/css/admin-navigation.css";
