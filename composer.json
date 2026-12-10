@@ -38,13 +38,13 @@
         "block": true,
         "ignore-id": {
           "PKSA-4hy6-m98j-dz9f": {
-            "on-block": false,
-            "on-audit": true,
+            "on-block": true,
+            "on-audit": false,
             "reason": "Temporary Packagist range metadata correction (2026-12-10): GHSA-5wcm-3v2w-8362 lists Laravel 13.27.0 as patched; root requires >=13.46.0. Retain audit reporting. Remove when Packagist corrects the range."
           },
           "PKSA-8qx3-n5y5-vvnd": {
-            "on-block": false,
-            "on-audit": true,
+            "on-block": true,
+            "on-audit": false,
             "reason": "Temporary Packagist range metadata correction (2026-12-10): GHSA-78fx-h6xr-vch4 affects 12.0.0 through <12.1.1 and older branches, not Laravel 13.46.0. Retain audit reporting. Remove when Packagist corrects the range."
           }
         }
