@@ -29,6 +29,8 @@ class AppServiceProvider extends ServiceProvider {
   \App\Models\Advertisement::deleted(fn($row)=>$queue($row));
   \App\Models\Website::updated(function($row){$id=(int)$row->id;if($row->wasChanged(['active','name','domain','publisher_profile','search_indexing']))\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($id));});
   \App\Models\Website::deleted(function($row){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($id));});
+  \App\Models\Website::created(function($row){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnOperations::enqueueDns($id));});
+  \App\Models\Website::updated(function($row){if($row->wasChanged('domain')){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnOperations::enqueueDns($id));}});
   // Only changes affecting dashboard membership/counts invalidate this cache.
   $invalidateCounts=static function($row):void{
    $id=(int)$row->website_id;
