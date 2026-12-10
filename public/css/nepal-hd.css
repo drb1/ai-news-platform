@@ -1,0 +1,72 @@
+/* Nepal News HD v4-inspired portal. Every selector is scoped to this tenant-selected theme. */
+.theme-nepal-hd{--nnh-paper:#fff;--nnh-soft:#f5f7fa;--nnh-line:#e6eaf0;--nnh-ink:#172335;--nnh-muted:#637286;background:var(--nnh-paper);color:var(--nnh-ink)}
+html[data-reader-theme="dark"] .theme-nepal-hd{--nnh-paper:#0d1623;--nnh-soft:#162339;--nnh-line:#2b3b53;--nnh-ink:#eaf0f8;--nnh-muted:#a1adc0}
+.theme-nepal-hd .wrap{width:100%;max-width:1290px;padding-inline:23px;margin-inline:auto}
+.theme-nepal-hd .site-header{background:var(--nnh-paper);color:var(--nnh-ink);position:relative;box-shadow:none}
+.theme-nepal-hd .nnh-topbar,.theme-nepal-hd .nnh-navline,.theme-nepal-hd .nnh-trending{border-bottom:1px solid var(--nnh-line)}
+.theme-nepal-hd .nnh-top-inner{min-height:105px;display:grid;grid-template-columns:235px minmax(180px,1fr) auto;align-items:center;gap:28px}
+.theme-nepal-hd .nnh-brand{display:block;color:var(--navy);font-size:27px;font-weight:900}
+.theme-nepal-hd .nnh-brand img{width:220px;max-height:87px;object-fit:contain;object-position:left;display:block}
+.theme-nepal-hd .nnh-search{display:flex;background:var(--nnh-soft);border:1px solid var(--nnh-line);border-radius:30px;overflow:hidden;width:100%;max-width:525px;margin:auto}
+.theme-nepal-hd .nnh-search input{border:0;background:transparent;color:var(--nnh-ink);padding:11px 17px;flex:1;min-width:0}
+.theme-nepal-hd .nnh-search button{border:0;background:transparent;padding:0 20px;color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-actions{display:flex;align-items:center;gap:10px}
+.theme-nepal-hd .nnh-signin{background:var(--red);color:var(--accent-ink);padding:9px 12px;border-radius:5px;font-size:12px;font-weight:700;white-space:nowrap}
+.theme-nepal-hd .nnh-nav-inner{display:flex;align-items:center;justify-content:space-between;min-height:59px;gap:15px}
+.theme-nepal-hd .nnh-date{background:var(--red);color:var(--accent-ink);border-radius:30px;padding:9px 13px;font-size:12px;font-weight:700;white-space:nowrap}
+.theme-nepal-hd .nnh-nav{min-width:0}
+.theme-nepal-hd .nnh-menu{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px;justify-content:flex-end;padding-block:10px}
+.theme-nepal-hd .nnh-menu a,.theme-nepal-hd .nnh-trend-inner a{font-size:14px;font-weight:750;color:var(--nnh-ink);text-decoration:none}
+.theme-nepal-hd .nnh-menu-toggle{display:none;background:transparent;color:var(--nnh-ink);border:0;font-size:24px}
+.theme-nepal-hd .nnh-trend-inner{display:flex;align-items:stretch;gap:15px;min-height:55px}
+.theme-nepal-hd .nnh-trend-inner>strong{background:var(--navy);color:var(--header-ink);padding:13px 32px 12px 15px;clip-path:polygon(0 0,100% 0,91% 100%,0 100%);white-space:nowrap;min-width:180px}
+.theme-nepal-hd .nnh-trend-inner>div{display:flex;align-items:center;gap:24px;overflow-x:auto;white-space:nowrap;min-width:0}
+.theme-nepal-hd .main{padding-block:36px 60px}
+.theme-nepal-hd .nnh-section{margin-bottom:42px;min-width:0}
+.theme-nepal-hd .nnh-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:2px solid var(--nnh-line);padding-bottom:12px;margin-bottom:22px;position:relative}
+.theme-nepal-hd .nnh-heading:after{content:'';position:absolute;left:0;bottom:-2px;height:4px;width:67px;background:var(--red)}
+.theme-nepal-hd .nnh-heading h1,.theme-nepal-hd .nnh-heading h2{font-size:23px;line-height:1.4;margin:0;font-weight:850;color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-heading>a{font-size:13px;font-weight:800;color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-province-layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:25px}
+.theme-nepal-hd .nnh-provinces{border-right:1px solid var(--nnh-line);padding-right:17px}
+.theme-nepal-hd .nnh-provinces a{display:block;border-bottom:1px solid var(--nnh-line);padding:13px 0;font-weight:750;color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-provinces a[aria-current]{color:var(--red)}
+.theme-nepal-hd .nnh-towns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:9px;background:var(--nnh-soft);padding:14px;border-radius:7px;margin-bottom:22px}
+.theme-nepal-hd .nnh-town{text-align:center;min-width:0;color:var(--nnh-ink);font-weight:750;font-size:11px}
+.theme-nepal-hd .nnh-town img,.theme-nepal-hd .nnh-town-placeholder{width:100%;height:84px;object-fit:cover;border-radius:7px;display:block;margin-bottom:6px}
+.theme-nepal-hd .nnh-town-placeholder{display:grid;place-items:center;background:var(--nnh-line);padding:6px}
+.theme-nepal-hd .nnh-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.theme-nepal-hd .nnh-home .story{display:block;min-width:0;background:transparent;border:0;box-shadow:none;padding:0;margin:0;color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-home .story-image{display:block;aspect-ratio:1.65;overflow:hidden;border-radius:5px;background:var(--nnh-soft)}
+.theme-nepal-hd .nnh-home .story-image img{width:100%;height:100%;object-fit:cover}
+.theme-nepal-hd .nnh-home .story-content{padding:9px 0 0}
+.theme-nepal-hd .nnh-home .story h2{font-size:17px;line-height:1.55;margin:4px 0 7px;font-weight:800;overflow-wrap:anywhere}
+.theme-nepal-hd .nnh-home .story h2 a{color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-home .story .eyebrow{color:var(--red);font-size:12px}
+.theme-nepal-hd .nnh-home .story-meta{font-size:12px;color:var(--nnh-muted)}
+.theme-nepal-hd .nnh-featured{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) 280px;gap:23px}
+.theme-nepal-hd .nnh-lead .story h2{font-size:27px;line-height:1.4}
+.theme-nepal-hd .nnh-lead .story p{font-size:15px;color:var(--nnh-muted)}
+.theme-nepal-hd .nnh-stack{display:grid;gap:16px;align-content:start}
+.theme-nepal-hd .nnh-stack .story{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;align-items:start}
+.theme-nepal-hd .nnh-stack .story-content{padding:0}
+.theme-nepal-hd .nnh-stack .story h2{font-size:15px}
+.theme-nepal-hd .nnh-headlines,.theme-nepal-hd .nnh-article-sidebar{background:var(--nnh-soft);padding:20px;border-radius:7px;align-self:start}
+.theme-nepal-hd .nnh-headlines h2{font-size:20px;border-bottom:3px solid var(--red);padding-bottom:9px;margin:0 0 14px}
+.theme-nepal-hd .nnh-headlines ol{padding-left:24px;margin:0}
+.theme-nepal-hd .nnh-headlines li{padding:10px 0;border-bottom:1px solid var(--nnh-line);font-weight:750}
+.theme-nepal-hd .nnh-headlines a{color:var(--nnh-ink)}
+.theme-nepal-hd .nnh-topic-sections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 32px}
+.theme-nepal-hd .nnh-topic-sections .nnh-grid{gap:15px}
+.theme-nepal-hd .nnh-topic-sections .story h2{font-size:14px}
+.theme-nepal-hd .nnh-article-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:35px}
+.theme-nepal-hd .nnh-article-column{min-width:0}
+.theme-nepal-hd .nnh-article-column .article-page{max-width:none;width:100%;margin:0}
+.theme-nepal-hd .nnh-article-column .article-page h1{font-size:clamp(28px,4vw,39px);line-height:1.35}
+.theme-nepal-hd .nnh-article-sidebar .section-grid{display:grid;grid-template-columns:1fr;gap:18px}
+.theme-nepal-hd .nnh-article-sidebar .story h2{font-size:16px}
+.theme-nepal-hd .site-footer{background:#0c2d4f;color:#d5e3f1}
+.theme-nepal-hd .nnh-skip:focus{position:absolute!important;z-index:100;top:8px;left:8px;width:auto;height:auto;clip:auto;background:var(--nnh-paper);padding:10px}
+@media(max-width:1150px){.theme-nepal-hd .nnh-featured{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.theme-nepal-hd .nnh-headlines{grid-column:1/-1}.theme-nepal-hd .nnh-towns{display:flex;overflow-x:auto}.theme-nepal-hd .nnh-town{flex:0 0 115px}.theme-nepal-hd .nnh-top-inner{grid-template-columns:185px 1fr auto;gap:15px}}
+@media(max-width:780px){.theme-nepal-hd .wrap{padding-inline:15px}.theme-nepal-hd .nnh-top-inner{grid-template-columns:1fr auto;gap:10px;min-height:auto;padding-block:10px}.theme-nepal-hd .nnh-brand img{max-width:165px;max-height:62px}.theme-nepal-hd .nnh-search{grid-column:1/-1;grid-row:2;max-width:none}.theme-nepal-hd .nnh-signin{display:none}.theme-nepal-hd .nnh-nav-inner{align-items:flex-start;flex-wrap:wrap;padding-block:8px}.theme-nepal-hd .nnh-menu-toggle:not([hidden]){display:block}.theme-nepal-hd .nnh-menu.nnh-enhanced:not(.nnh-open){display:none}.theme-nepal-hd .nnh-menu{justify-content:flex-start}.theme-nepal-hd .nnh-nav{flex:1}.theme-nepal-hd .nnh-trend-inner>strong{min-width:120px;font-size:12px;padding-inline:10px 20px}.theme-nepal-hd .main{padding-top:23px}.theme-nepal-hd .nnh-province-layout,.theme-nepal-hd .nnh-featured,.theme-nepal-hd .nnh-topic-sections,.theme-nepal-hd .nnh-article-layout{grid-template-columns:1fr}.theme-nepal-hd .nnh-provinces{display:flex;gap:17px;overflow-x:auto;white-space:nowrap;border-right:0;padding:0}.theme-nepal-hd .nnh-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:500px){.theme-nepal-hd .nnh-grid{grid-template-columns:1fr}.theme-nepal-hd .nnh-topic-sections .nnh-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.theme-nepal-hd .nnh-heading h1,.theme-nepal-hd .nnh-heading h2{font-size:21px}.theme-nepal-hd .nnh-date{font-size:10px}.theme-nepal-hd .nnh-actions{gap:4px}.theme-nepal-hd .nnh-brand strong{font-size:20px}}
