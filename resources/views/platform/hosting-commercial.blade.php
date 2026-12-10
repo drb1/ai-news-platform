@@ -20,6 +20,7 @@
             <h3>{{ $p->name }} · {{ $p->active?'Available':'Retired' }}</h3>
             <p><strong>£{{ number_format($p->price_pence/100,2) }}/month</strong> · £{{ number_format($p->price_pence*12/100,2) }}/year</p>
             <p>Storage warning: {{ $p->storage_warning_gib===null?'Not set':$p->storage_warning_gib.' GiB' }}</p>
+            @include('platform.storage-policy-summary',['storagePolicy'=>$p->storage_policy])
             <details @if((string)old('editing_package')===(string)$p->id && $errors->any()) open @endif>
                 <summary>Edit package</summary>
                 <form method="post" action="{{ route('platform.hosting.package.update',$p->id) }}">
@@ -31,7 +32,8 @@
                         <label>Storage warning (GiB)<input type="number" name="storage_warning_gib" min="1" max="100000" value="{{ (string)old('editing_package')===(string)$p->id?old('storage_warning_gib',$p->storage_warning_gib):$p->storage_warning_gib }}"></label>
                         <label>Availability<select name="active"><option value="1" @selected($p->active)>Available for new publishers</option><option value="0" @selected(!$p->active)>Retired — existing contracts retained</option></select></label>
                     </div>
-                    <p class="muted">Storage warnings are advisory. A hard media quota is configured separately per publisher.</p>
+                    @include('platform.storage-policy-fields',['storagePolicy'=>$p->storage_policy])
+                    <p class="muted">Legacy combined warnings and existing manual hard quotas remain independent.</p>
                     <button>Save package</button>
                 </form>
             </details>
@@ -50,6 +52,7 @@
             <label>Storage warning (GiB)<input type="number" name="storage_warning_gib" min="1" max="100000" placeholder="4" value="{{ old('editing_package')?null:old('storage_warning_gib') }}"></label>
         </div>
         <p class="muted">Use the agreed monthly price in pounds. For example, 2.99 means £2.99 per month. Leave the storage warning blank if no advisory budget is agreed.</p>
+        @include('platform.storage-policy-fields',['storagePolicy'=>null])
         <button>Create package</button>
     </form>
 </section>
@@ -60,9 +63,9 @@
 <label>Package
 <select name="package_id">
     @if($c->contract_id)
-        <option value="keep">Keep existing agreed price and storage warning</option>
+        <option value="keep">Keep existing agreed price and storage terms</option>
     @endif
-    <option value="">Custom price and storage warning</option>
+    <option value="">Custom price and storage terms</option>
     @foreach($packages as $p)
         @if($p->active)
             <option value="{{ $p->id }}">{{ $p->name }} — £{{ number_format($p->price_pence/100,2) }}/month</option>
@@ -73,6 +76,9 @@
 </label>
 <label>Custom monthly price (£) <input type="number" name="price_gbp" min="0" max="100000" step="0.01" value="{{ $c->monthly_price_pence===null?'':number_format($c->monthly_price_pence/100,2,'.','') }}"></label>
 <label>Custom storage warning (GiB) <input type="number" name="storage_warning_gib" min="1" value="{{ $c->storage_warning_gib }}"></label>
+@include('platform.storage-policy-summary',['storagePolicy'=>$c->storage_policy])
+@include('platform.storage-policy-fields',['storagePolicy'=>$c->storage_policy])
+<p class="muted">Custom storage fields apply only when Custom terms is selected. Deactivate and stop media writers before changing allowances for an existing publisher.</p>
 <label>Frequency <select name="billing_interval"><option value="monthly" @selected(($c->billing_interval??'monthly')==='monthly')>Monthly</option><option value="annual" @selected($c->billing_interval==='annual')>Annual</option></select></label>
 <label>Start billing (optional) <input type="date" name="next_bill_on" value="{{ $c->next_bill_on }}"></label><button>{{ $c->contract_id?'Save schedule':'Assign hosting terms' }}</button></form></details>
 @empty<p>No centrally hosted publishers. Create a publisher first.</p>@endforelse
