@@ -4,9 +4,9 @@ use App\Models\{Article,Category,AiOutput};use App\Services\NewsAi;use Illuminat
 class NewsroomController {
  private function access():\App\Editorial\Access{return app(\App\Editorial\Access::class);}
  public function index(Request $r){
-  $q=Article::newsOnly();if(!$this->access()->publisher())$q->where('user_id',$r->user()->id);
-  $grouped=(clone $q)->toBase()->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total','status');
-  $counts=['all'=>(int)$grouped->sum()];foreach(['draft','review','scheduled','published','archived'] as $s)$counts[$s]=(int)($grouped[$s]??0);
+  $author=$this->access()->publisher()?null:(int)$r->user()->id;
+  $q=Article::newsOnly();if($author!==null)$q->where('user_id',$author);
+  $counts=app(\App\Editorial\NewsroomCounters::class)->get($author);
   $language=$r->query('language');if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
   $filters=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|string|max:24','language'=>'nullable|string|max:2','category'=>'nullable|integer|min:0']);
   $status=$filters['status']??'';$search=trim($filters['q']??'');$category=(int)($filters['category']??0);
