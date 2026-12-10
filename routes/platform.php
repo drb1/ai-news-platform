@@ -52,6 +52,9 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   });
  });
  Route::middleware(RequirePlatformAdmin::class)->group(function(){
+  Route::get('/cdn',[\App\Http\Controllers\CdnController::class,'index'])->name('cdn.index');
+  foreach(['save','health','analytics'] as $action)Route::post('/cdn/'.$action,[\App\Http\Controllers\CdnController::class,$action])->middleware('throttle:6,1,platform-cdn:')->name('cdn.'.$action);
+  foreach(['publisher','purge','dns'] as $action)Route::post('/cdn/'.$action.'/{website}',[\App\Http\Controllers\CdnController::class,$action])->whereNumber('website')->middleware('throttle:10,1,platform-cdn-write:')->name('cdn.'.$action);
   Route::get('/commercial/terms',[\App\Http\Controllers\CommercialTermsController::class,'admin'])->name('commercial.terms');
   Route::post('/commercial/terms',[\App\Http\Controllers\CommercialTermsController::class,'agreement'])->name('commercial.agreement');
   Route::post('/commercial/promotions',[\App\Http\Controllers\CommercialTermsController::class,'promotion'])->name('commercial.promotion');
