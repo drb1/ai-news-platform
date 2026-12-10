@@ -1,5 +1,5 @@
 @extends('admin.layout')
-@php($editingShort=$article->exists&&$article->isShortFormat())
+@php $editingShort=$article->exists&&$article->isShortFormat(); @endphp
 @section('title',$editingShort?'Edit short':($article->exists?'Edit article':'New article'))
 @section('content')
 <div class="section-heading"><div><a class="small-link" href="{{ route($editingShort?'publisher.shorts':'admin.index') }}">{{ $editingShort?'← All shorts':'← All articles' }}</a><h1>{{ $editingShort?'Edit short':($article->exists?'Edit article':'New article') }}</h1><p class="muted">Write, review and publish. AI never publishes on its own.</p></div>@if($article->exists && $article->status==='published')<a class="button secondary" href="{{ $article->publicUrl($article->sourceLanguage()==='en') }}">{{ $editingShort?'View live short':'View live article' }} ↗</a>@endif</div>
@@ -83,14 +83,14 @@
 <button class="button">{{ $editingShort?'Save short and status':'Save article and status' }}</button></form></section>
 @if($canPublish)<aside class="card ai-panel"><span class="eyebrow">AI STUDIO</span><h2>AI editorial tools</h2>@if($article->is_demo)<p class="muted">Demo AI uses configured providers and may incur actual API charges. Results remain labelled demo content.</p>@endif<p class="muted">Generate once per saved revision. Review all output for accuracy before approval.</p>@if(!$article->exists)<p>Save the article as a draft to enable AI tools.</p>@else
 @foreach(['thumbnail'=>['AI thumbnail','Generate a labelled editorial illustration from the saved article. Shorts use a 9:14 portrait image; other articles use landscape. Review before applying. Provider charges may apply.'],'editor'=>['Editorial assistant','Copyedit in the original language and suggest a headline and SEO description.'],'summary'=>['News summary','Generate 3–5 key points in the original language.'],'translation'=>[$article->targetLanguage()==='en'?'English translation':'Nepali translation','Translate the original article while preserving its layout and images.'],'audio'=>['Nepali newsreader','Natural Nepali neural narration of the approved Nepali edition.'],'audio_en'=>['English newsreader','Natural British English neural narration of the approved English edition.'],'categorise'=>['AI categorisation','Suggest an existing category and tags.'],'seo'=>['AI SEO assistant','Suggest metadata and keywords.'],'duplicate'=>['Duplicate detection','Find similar published stories.'],'factcheck'=>['Fact-checking assistant','Extract claims and verification steps; not verified facts.'],'social'=>['Social media assistant','Draft social captions.'],'embedding'=>['Semantic index','Generate a reusable multilingual article vector.']] as $kind=>[$title,$desc])
-@php($out=$outputs->get($kind))
-@php($job=$aiJobs->get($kind))<section class="ai-tool" id="ai-{{ $kind }}"><div class="tool-title"><h3>{{ $title }}</h3>@if($out && (!$job || !in_array(\App\Editorial\AiGeneration::effectiveStatus($job),['queued','started'],true)))<span class="status {{ $out->approved_at?'published':'draft' }}">{{ $out->approved_at?'Approved':'Generated' }}</span>@endif</div><p>{{ $desc }}</p><div class="ai-tool-result" data-ai-kind="{{ $kind }}" data-ai-status-url="{{ route('admin.aiJobs',$article) }}" data-ai-source="{{ $article->sourceHash() }}">
+@php $out=$outputs->get($kind); @endphp
+@php $job=$aiJobs->get($kind); @endphp<section class="ai-tool" id="ai-{{ $kind }}"><div class="tool-title"><h3>{{ $title }}</h3>@if($out && (!$job || !in_array(\App\Editorial\AiGeneration::effectiveStatus($job),['queued','started'],true)))<span class="status {{ $out->approved_at?'published':'draft' }}">{{ $out->approved_at?'Approved':'Generated' }}</span>@endif</div><p>{{ $desc }}</p><div class="ai-tool-result" data-ai-kind="{{ $kind }}" data-ai-status-url="{{ route('admin.aiJobs',$article) }}" data-ai-source="{{ $article->sourceHash() }}">
     @include('admin.ai-result')
 </div>
 </section>@endforeach
 @endif</aside>@endif</div>@if($article->exists)<section class="card cms-panel"><h2>Editorial activity</h2><a class="button secondary" href="{{ route('admin.revisions',$article) }}">Revision history</a><div class="table-scroll"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Status</th><th>Revision</th></tr></thead><tbody>@foreach($events as $event)<tr><td>{{ $event->created_at }}</td><td>{{ $event->actor?->name ?? "Scheduler" }}</td><td>{{ $event->action }}</td><td>{{ $event->from_status }} → {{ $event->to_status }}</td><td>{{ $event->revision }}</td></tr>@endforeach</tbody></table></div></section>@endif
-@php($editorSupport=public_path('build/admin-editor-support.js'))
-@php($editorBundle=public_path('build/news-editor.js'))
+@php $editorSupport=public_path('build/admin-editor-support.js'); @endphp
+@php $editorBundle=public_path('build/news-editor.js'); @endphp
 @if(!is_file($editorSupport) && $canPublish)<script src="/js/editor-media-picker.js?v=2" defer></script>@endif
 @if(is_file($editorBundle))<script src="/build/news-editor.js?v={{ substr(hash_file('sha256',$editorBundle),0,16) }}" defer></script>@endif
 @if(is_file($editorSupport))
