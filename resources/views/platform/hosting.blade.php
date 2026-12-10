@@ -22,21 +22,7 @@
 @include('platform.hosting-pool-fields',['p'=>$pool])
 <button>Save pool</button>
 </form></details>
-@foreach($allocations[$pool->id] ?? [] as $a)
-<details>
-<summary>{{ $a->label }} — {{ $a->kind }} / {{ $a->state }} — {{ $a->cpu }} vCPU, {{ $a->ram_mib }} MiB RAM, {{ $a->disk_gib }} GiB, {{ $a->ipv4 }} IPv4</summary>
-<form method="post" action="{{ route('platform.hosting.allocation.update',[$pool->id,$a->id]) }}">
-@csrf
-@include('platform.hosting-allocation-fields',['a'=>$a])
-<button>Save allocation</button>
-</form>
-<form method="post" action="{{ route('platform.hosting.allocation.release',[$pool->id,$a->id]) }}">
-@csrf
-<label><input type="checkbox" name="provider_reconciled" value="1" required> I verified the provider resources are unused or released and no live service depends on them.</label>
-<button class="secondary">Release ledger reservation only</button>
-</form>
-</details>
-@endforeach
+<p><a href="{{ route('platform.hosting.index',array_filter(['pool'=>$pool->id,'pools'=>request('pools'),'website'=>request('website')])) }}#resource-allocations">View allocations for this pool</a></p>
 <details><summary>Reserve independent VPS or our central server</summary>
 <form method="post" action="{{ route('platform.hosting.allocation.create',$pool->id) }}">
 @csrf
@@ -46,7 +32,29 @@
 </details>
 </section>
 @endforeach
-</details><section class="card"><h2>Publisher hosting terms</h2>
+{{ $pools->links() }}
+</details>
+<section class="card" id="resource-allocations"><h2>Resource allocations</h2>
+@if($selectedPool)<p>Showing selected resource pool. <a href="{{ route('platform.hosting.index',request()->only(['website','pools'])) }}#resource-allocations">Show all allocations</a></p>@endif
+@foreach($allocations as $a)
+<details>
+<summary>{{ $a->pool_name }} · {{ $a->label }} — {{ $a->kind }} / {{ $a->state }} — {{ $a->cpu }} vCPU, {{ $a->ram_mib }} MiB RAM, {{ $a->disk_gib }} GiB, {{ $a->ipv4 }} IPv4</summary>
+<form method="post" action="{{ route('platform.hosting.allocation.update',[$a->hosting_pool_id,$a->id]) }}">
+@csrf
+@include('platform.hosting-allocation-fields',['a'=>$a])
+<button>Save allocation</button>
+</form>
+<form method="post" action="{{ route('platform.hosting.allocation.release',[$a->hosting_pool_id,$a->id]) }}">
+@csrf
+<label><input type="checkbox" name="provider_reconciled" value="1" required> I verified the provider resources are unused or released and no live service depends on them.</label>
+<button class="secondary">Release ledger reservation only</button>
+</form>
+</details>
+@endforeach
+
+@if($allocations->isEmpty())<p>No active allocations on this page.</p>@endif
+{{ $allocations->links() }}
+</section><section class="card"><h2>Publisher hosting terms</h2>
 <p>Integrated sites share the central application and do not consume a separate VPS or IP. Warning budgets are advisory; the optional original-media quota blocks managed uploads when exceeded. CPU, RAM, database, temporary imports, generated caches and bandwidth are not hard per-tenant limits. Overdue dates are informational and never suspend editorial access automatically.</p>
 @foreach($sites as $site)
 <div><h3>{{ $site->name }} — {{ $site->domain }}</h3>
