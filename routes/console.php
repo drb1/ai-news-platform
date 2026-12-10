@@ -462,3 +462,37 @@ Artisan::command('news:prepare-ad-images {--domain=} {--limit=20} {--only-id=*} 
   return $errors?1:0;
  });
 })->purpose('Prepare smaller responsive animated WebP ads offline without changing originals or live campaign tracking');
+
+
+Artisan::command('news:admin-query-plan {--domain=} {--search=} {--author=} {--article-id=} {--analyze}',function(){
+ if(DB::connection()->getDriverName()!=='pgsql'){$this->error('This report requires PostgreSQL.');return 1;}
+ $site=Website::where('domain',strtolower((string)$this->option('domain')))->where('active',true)->first();
+ if(!$site){$this->error('Specify an active publisher domain.');return 1;}
+ $search=(string)$this->option('search');$author=$this->option('author');$article=$this->option('article-id');
+ if(mb_strlen($search)>100||array_filter([$author,$article],fn($id)=>$id!==null&&(!ctype_digit((string)$id)||(int)$id<1))){$this->error('Use a search of up to 100 characters and positive numeric IDs.');return 1;}
+ if($author!==null&&!$site->members()->where('users.id',(int)$author)->exists()){$this->error('Author not found in publisher.');return 1;}
+ return app(CurrentSite::class)->run($site,function()use($search,$author,$article){
+  if($article!==null&&!\App\Models\Article::whereKey((int)$article)->exists()){$this->error('Article not found in publisher.');return 1;}
+  $report=app(\App\Editorial\AdminQueryPlan::class)->run($search,$author===null?null:(int)$author,$article===null?null:(int)$article,(bool)$this->option('analyze'));
+  $this->line(json_encode($report,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+  return collect($report)->contains(fn($row)=>isset($row['error']))?1:0;
+ });
+})->purpose('Inspect bounded tenant-scoped PostgreSQL admin SELECT plans; --analyze executes the SELECTs');
+
+Artisan::command('news:prepare-admin-search {--install-extension}',function(){
+ if(DB::connection()->getDriverName()!=='pgsql'){$this->error('PostgreSQL is required.');return 1;}
+ try{
+  return DB::transaction(function(){
+   DB::statement('SET LOCAL lock_timeout = 3000');
+   DB::statement('SET LOCAL statement_timeout = 120000');
+   if($this->option('install-extension'))DB::statement('CREATE EXTENSION IF NOT EXISTS pg_trgm');
+   if(!DB::selectOne("SELECT 1 FROM pg_opclass WHERE opcname='gin_trgm_ops' AND pg_opclass_is_visible(oid) LIMIT 1")){
+    $this->error('pg_trgm is not available on the search path. Ask your database administrator to enable it or run with --install-extension if authorised.');return 1;
+   }
+   DB::statement('CREATE INDEX IF NOT EXISTS articles_admin_title_trgm_idx ON articles USING gin (title gin_trgm_ops)');
+   DB::statement('CREATE INDEX IF NOT EXISTS media_assets_admin_name_trgm_idx ON media_assets USING gin (name gin_trgm_ops)');
+   $this->info('Admin headline and media name search indexes are ready.');
+   return 0;
+  });
+ }catch(\Throwable){$this->error('Search index preparation failed. Check PostgreSQL permissions and locks; no partial index changes committed.');return 1;}
+})->purpose('Optional maintenance-window creation of PostgreSQL substring search indexes');
