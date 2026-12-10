@@ -10,6 +10,20 @@ final class StorageInventory{
  public static function key(int $id):string{return 'platform:storage:site:'.$id;}
  public static function requestKey(int $id):string{return 'platform:storage:request:'.$id;}
  public function snapshot(int $id):?array{return Cache::get(self::key($id));}
+ public function snapshots(array $ids):array{
+  $keys=[];foreach($ids as $id)$keys[(int)$id]=self::key((int)$id);
+  if(!$keys)return [];
+  $values=Cache::many(array_values($keys));$result=[];
+  foreach($keys as $id=>$key)$result[$id]=$values[$key]??null;
+  return $result;
+ }
+ public function pendingMany(array $ids):array{
+  $keys=[];foreach($ids as $id)$keys[(int)$id]=self::requestKey((int)$id);
+  if(!$keys)return [];
+  $values=Cache::many(array_values($keys));$result=[];
+  foreach($keys as $id=>$key)$result[$id]=(bool)($values[$key]??false);
+  return $result;
+ }
  public function request(int $id):void{Cache::put(self::requestKey($id),true,now()->addDay());}
  public function pending(int $id):bool{return (bool)Cache::get(self::requestKey($id),false);}
  public function scan(Website $site):array{

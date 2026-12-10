@@ -2,7 +2,7 @@
 @section('title','Publishers')
 @section('content')
 <h1>Publishers</h1><p class="muted">Manage existing publishers or set up a new website.</p>@unless(config('remote.mode'))<div class="workspace-actions"><a class="workspace-button" href="#new-publisher">Add publisher</a></div>@endunless
-<section class="panel"><form method="get" action="{{ route('platform.organisations') }}" class="inline"><label>Search publishers<input name="q" value="{{ $q }}"></label><button>Search</button></form>
+<section class="panel"><form method="get" action="{{ route('platform.organisations') }}" class="inline"><label>Search publishers<input name="q" maxlength="100" value="{{ $q }}"></label><button>Search</button></form>
 <div class="table-scroll"><table><thead><tr><th>Publisher</th><th>Licence</th><th>Plan</th><th>Websites</th></tr></thead><tbody>@forelse($organisations as $org)<tr><td><a href="{{ route('platform.organisation',$org) }}">{{ $org->name }}</a><small>{{ $org->slug }}</small></td><td>{{ $org->licence?->kind ?? 'None' }} / {{ $org->licence?->isActive() ? 'Active' : 'Inactive' }}</td><td>{{ $org->licence?->plan?->name ?? '—' }}</td><td>{{ $org->websites_count }}</td></tr>@empty<tr><td colspan="4">No matching publishers.</td></tr>@endforelse
 </tbody></table></div>{{ $organisations->links() }}</section>
 

@@ -52,4 +52,30 @@ final class HostingManagementTest extends TestCase {
   $this->get($url)->assertOk()->assertSee('Client-owned / unassigned remote installation');
   config(['remote.mode'=>true]);$this->get($url)->assertNotFound();
  }
+
+ public function test_dashboard_bounds_allocations_and_preserves_global_totals():void{
+  $this->operator();$url='http://localhost/platform-admin/hosting';
+  $stamp=now();$ids=[];
+  for($i=1;$i<=12;$i++){
+   $ids[]=DB::table('hosting_pools')->insertGetId(['name'=>sprintf('Pool %02d',$i),'provider'=>'Test','cpu'=>100,'ram_mib'=>100000,'disk_gib'=>1000,'ipv4'=>100,'monthly_cost_pence'=>100,'created_at'=>$stamp,'updated_at'=>$stamp]);
+  }
+  for($i=1;$i<=25;$i++)DB::table('hosting_allocations')->insert(['hosting_pool_id'=>$ids[0],'label'=>'Allocation '.$i,'kind'=>'resale','state'=>'confirmed','cpu'=>1,'ram_mib'=>512,'disk_gib'=>10,'ipv4'=>1,'monthly_price_pence'=>200,'created_at'=>$stamp,'updated_at'=>$stamp]);
+  DB::table('hosting_allocations')->insert(['hosting_pool_id'=>$ids[0],'label'=>'Released','kind'=>'resale','state'=>'released','cpu'=>50,'ram_mib'=>512,'disk_gib'=>10,'ipv4'=>1,'monthly_price_pence'=>999,'created_at'=>$stamp,'updated_at'=>$stamp]);
+  $capacity=app(\App\Hosting\HostingCapacity::class);
+  DB::enableQueryLog();DB::flushQueryLog();
+  try{$used=$capacity->usedForPools($ids);$this->assertCount(1,DB::getQueryLog());}finally{DB::disableQueryLog();DB::flushQueryLog();}
+  $this->assertSame($capacity->used($ids[0]),$used[$ids[0]]);
+  $this->assertSame(25,$used[$ids[0]]['cpu']);
+  $this->assertSame(0,$used[$ids[1]]['cpu']);
+  $response=$this->get($url)->assertOk();
+  $this->assertCount(10,$response->viewData('pools'));
+  $this->assertCount(20,$response->viewData('allocations'));
+  $this->assertSame(1200,$response->viewData('poolCost'));
+  $this->assertSame(5000,$response->viewData('resaleRevenue'));
+  $second=$this->get($url.'?pools=2&allocations=2')->assertOk();
+  $this->assertCount(2,$second->viewData('pools'));
+  $this->assertCount(5,$second->viewData('allocations'));
+  $this->assertSame(1200,$second->viewData('poolCost'));
+  $this->assertCount(0,$this->get($url.'?pool='.$ids[1])->assertOk()->viewData('allocations'));
+ }
 }
