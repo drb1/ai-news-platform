@@ -1,0 +1,14 @@
+/* Nepal HD only. Filled brand surfaces use the contrast-safe layout palette. */
+.admin-body.admin-theme-nepal-hd :is(.button:not(.secondary),.newsroom-menu-link.active){
+ background-color:var(--red);color:#fff;
+}
+.admin-body.admin-theme-nepal-hd :is(.button:not(.secondary),.newsroom-menu-link.active):is(:hover,:focus-visible){
+ background-color:var(--deep);color:#fff;
+}
+.admin-body.admin-theme-nepal-hd .newsroom-menu-link.active :is(span,svg){color:inherit}
+.admin-body.admin-theme-nepal-hd :is(.newsroom-topbar,.newsroom-topbar-title,.newsroom-account>a,.newsroom-user,.newsroom-menu-toggle,.newsroom-topbar .button.secondary){color:#fff}
+.admin-body.admin-theme-nepal-hd .newsroom-topbar :is(.newsroom-menu-toggle,.button.secondary):is(:hover,:focus-visible){background:var(--navy);color:#fff;border-color:#fff}
+.admin-body.admin-theme-nepal-hd .auth-card :is(button,.button),
+.admin-body.admin-theme-nepal-hd .auth-card :is(button,.button):is(:hover,:focus-visible){background:var(--red);border-color:var(--red);color:#fff}
+.admin-body.admin-theme-nepal-hd :is(.button:not(.secondary),.newsroom-menu-link.active,.newsroom-topbar .button.secondary,.newsroom-menu-toggle):focus-visible{outline:2px solid #fff;outline-offset:-4px}
+.admin-body.admin-theme-nepal-hd .button:not(.secondary):disabled{opacity:.65;cursor:not-allowed}
