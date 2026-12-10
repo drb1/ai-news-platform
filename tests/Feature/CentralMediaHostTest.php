@@ -22,18 +22,19 @@ final class CentralMediaHostTest extends TestCase{
    $cat=Category::create(['slug'=>'cdn-test','name_ne'=>'समाचार','name_en'=>'CDN']);
    $source='sites/'.$site->id.'/articles/test.png';Storage::disk('local')->put($source,$bytes);
    $asset=MediaAsset::create(['user_id'=>$user->id,'name'=>'inline','path'=>$source]);
-   $unused=MediaAsset::create(['user_id'=>$user->id,'name'=>'unused','path'=>$source]);
+   $unusedPath='sites/'.$site->id.'/articles/unused.png';Storage::disk('local')->put($unusedPath,$bytes);
+   $unused=MediaAsset::create(['user_id'=>$user->id,'name'=>'unused','path'=>$unusedPath]);
    $a=Article::create(['category_id'=>$cat->id,'user_id'=>$user->id,'slug'=>'central-test','title'=>'Central test','body'=>'Published story','status'=>'published','published_at'=>now()->subMinute(),'image_path'=>$source,'source_language'=>'ne','inline_media'=>[['asset_id'=>$asset->id,'after'=>1]],'revision'=>1]);
    $this->assertSame('https://cdn.example.test/media/'.$site->id.'/'.$a->id.'/ne/featured.webp',CentralMedia::featured($a,false));
    return [$a,$asset,$unused];
   });
   $base='https://cdn.example.test/media/'.$site->id.'/'.$a->id;
   $r=$this->get($base.'/ne/featured.webp?w=320')->assertOk()->assertHeader('Content-Type','image/webp');
-  $this->assertStringContainsString('s-maxage=60',$r->headers->get('Cache-Control'));
-  $this->assertFalse($r->headers->has('Set-Cookie'));
+  $this->assertStringContainsString('s-maxage=60',$r->baseResponse->headers->get('Cache-Control'));
+  $this->assertFalse($r->baseResponse->headers->has('Set-Cookie'));
   $this->get($base.'/ne/inline/'.$asset->id.'.webp')->assertOk();
   foreach([$base.'/en/featured.webp',$base.'/ne/inline/'.$unused->id.'.webp',$base.'/ne/featured.webp?w=999','https://cdn.example.test/media/'.$other->id.'/'.$a->id.'/ne/featured.webp','https://cdn.example.test/newsroom','https://cdn.example.test/platform-admin/login'] as $url){
-   $bad=$this->get($url)->assertNotFound();$this->assertStringContainsString('no-store',$bad->headers->get('Cache-Control'));
+   $bad=$this->get($url)->assertNotFound();$this->assertStringContainsString('no-store',$bad->baseResponse->headers->get('Cache-Control'));
   }
   $this->get('http://'.$site->domain.'/media/'.$site->id.'/'.$a->id.'/ne/featured.webp')->assertNotFound();
   app(CurrentSite::class)->run($site,fn()=>$a->update(['status'=>'draft']));
