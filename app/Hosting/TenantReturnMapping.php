@@ -31,7 +31,7 @@ final class TenantReturnMapping{
    // WordPress legacy IDs and historical source metadata are not target DB identities.
    if($key==='legacy_data')continue;
    $value=json_decode($row[$key],true,512,JSON_THROW_ON_ERROR);
-   $row[$key]=json_encode($this->structured($value,$key),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+   $row[$key]=json_encode($this->structured($value,$key==='additional_category_ids'?$key:null),JSON_THROW_ON_ERROR|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
   }
   return $row;
  }
