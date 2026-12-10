@@ -79,7 +79,7 @@ final class WordPressMigrationTest extends TestCase{
   $job=app(CurrentSite::class)->run($site,fn()=>$job->fresh());$this->assertSame('completed',$job->status);$this->assertSame(6,$job->imported);$this->assertNull($job->payload);
   app(CurrentSite::class)->run($site,function(){
    $article=Article::where('legacy_id',9006)->sole();
-   $this->assertSame('draft',$article->status);$this->assertSame('ne',$article->source_language);$this->assertSame('Original journalist',$article->author_name);$this->assertSame('uk',$article->category->slug);$this->assertSame('Original SEO',$article->seo_description);$this->assertEquals(29,$article->views);
+   $this->assertSame('draft',$article->status);$this->assertSame('ne',$article->source_language);$this->assertSame('Original journalist',$article->author_name);$this->assertSame('uk',$article->category->slug);$this->assertSame([Category::where('slug','general')->sole()->id],$article->additional_category_ids);$this->assertFalse(Category::where('slug','london')->exists());$this->assertSame('Original SEO',$article->seo_description);$this->assertEquals(29,$article->views);
    $this->assertStringNotContainsString('<script>',$article->body);$this->assertCount(3,$article->legacy_data['taxonomy']);$this->assertArrayNotHasKey('private_api_key',$article->legacy_data['metadata']);
    $root=ReaderComment::where('legacy_id',90061)->sole();$reply=ReaderComment::where('legacy_id',90062)->sole();
    $this->assertSame('pending',$root->status);$this->assertEquals($root->id,$reply->parent_id);$this->assertSame('wordpress-legacy',$root->reader->provider);
