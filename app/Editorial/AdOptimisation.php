@@ -36,7 +36,8 @@ final class AdOptimisation{
   }catch(\Throwable){}
   $phase=$state['status']??'pending';
   if($variants)$phase='optimised';
-  elseif($meta!==null&&$phase!=='pending'&&$phase!=='running')$phase='original retained';
+  elseif($meta!==null&&empty($state['force']))$phase='original retained';
+  elseif($phase==='original retained'&&$meta===null)$phase='pending';
   if($phase==='running'&&($state['updated_at']??0)<now()->timestamp-self::RECOVER_AFTER)$phase='pending';
   if($phase==='optimised'&&!$variants)$phase='pending';
   return ['status'=>ucfirst($phase),'attempts'=>(int)($state['attempts']??0),'original_bytes'=>$bytes,'variants'=>$variants,'retry'=>in_array($phase,['failed','original retained','retry waiting'],true)];
@@ -52,13 +53,13 @@ final class AdOptimisation{
   if(!MediaObjects::owned($asset->path))return 'skipped';
   $folder=self::folder($asset);$state=self::read($folder);$meta=AdImageDelivery::manifest($asset);
   if($meta['variants']??[])return 'skipped';
-  if(($state['next_at']??0)>now()->timestamp||($state['status']??'')==='failed'||($state['status']??'')==='original retained')return 'skipped';
+  if(($state['next_at']??0)>now()->timestamp||($state['status']??'')==='failed')return 'skipped';
   if(($state['status']??'')==='running'&&($state['updated_at']??0)>now()->timestamp-self::RECOVER_AFTER)return 'skipped';
   if($meta!==null&&empty($state['force']))return 'skipped'; // a successful no-savings manifest is terminal
   return self::lock($folder,function()use($asset,$folder){
    $state=self::read($folder);$meta=AdImageDelivery::manifest($asset);
-   if(($meta['variants']??[])||($meta!==null&&empty($state['force']))||($state['next_at']??0)>now()->timestamp||in_array($state['status']??'',['failed','original retained'],true))return 'skipped';
-   $attempts=(int)($state['attempts']??0)+1;
+   if(($meta['variants']??[])||($meta!==null&&empty($state['force']))||($state['next_at']??0)>now()->timestamp||($state['status']??'')==='failed')return 'skipped';
+   $attempts=in_array($state['status']??'',['optimised','original retained'],true)?1:(int)($state['attempts']??0)+1;
    if($attempts>self::MAX_ATTEMPTS){self::write($folder,['status'=>'failed','attempts'=>self::MAX_ATTEMPTS]);return 'failed';}
    self::write($folder,['status'=>'running','attempts'=>$attempts,'force'=>(bool)($state['force']??false)]);
    try{
