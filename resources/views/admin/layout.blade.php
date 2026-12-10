@@ -14,20 +14,26 @@
     @if($brandLogoUrl)
         <link rel="icon" href="{{ $brandLogoUrl }}">
     @endif
-    <link rel="stylesheet" href="{{ asset('css/news.css') }}">
-    <link rel="stylesheet" href="/css/themes.css?v=4">
-    <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=3">
-@include('themes.captcha')
-@include('themes.session-activity')
-@if(is_file(public_path('build/typography.css')))
-<link rel="stylesheet" href="/build/typography.css">
-@endif
-<link rel="stylesheet" href="/css/editorial-quality.css?v=2">
-@if(request()->routeIs('publisher.password.*'))
-<script src="/js/reader-theme.js?v=3"></script>
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1">
-@endif
-<link rel="stylesheet" href="/css/publisher-branding.css?v=1">
+    @php($adminBundle=public_path('build/admin-newsroom.css'))
+    @if(is_file($adminBundle) && !request()->routeIs('publisher.password.*'))
+        <link rel="stylesheet" href="/build/admin-newsroom.css?v={{ substr(hash_file('sha256',$adminBundle),0,16) }}">
+    @else
+        <link rel="stylesheet" href="{{ asset('css/news.css') }}">
+        <link rel="stylesheet" href="/css/themes.css?v=4">
+        <link rel="stylesheet" href="/css/newsroom-sidebar.css?v=3">
+        @if(is_file(public_path('build/typography.css')))
+            <link rel="stylesheet" href="/build/typography.css">
+        @endif
+        <link rel="stylesheet" href="/css/editorial-quality.css?v=2">
+        @if(request()->routeIs('publisher.password.*'))
+            <script src="/js/reader-theme.js?v=3"></script>
+            <link rel="stylesheet" href="/css/auth-contrast.css?v=1">
+        @endif
+        <link rel="stylesheet" href="/css/publisher-branding.css?v=1">
+        <link rel="stylesheet" href="/css/admin-navigation.css?v=1">
+    @endif
+    @include('themes.captcha')
+    @include('themes.session-activity')
 <style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
 </head>
 <body class="admin-body" style="--red:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--deep:{{ \App\Themes\Design::color($brandSettings['accent'],'#b4232b') }};--navy:{{ \App\Themes\Design::color($brandSettings['header'],'#142539') }};--admin-accent-ink:{{ \App\Themes\Design::ink($brandSettings['accent']) }};--accent-ink:{{ \App\Themes\Design::ink($brandSettings['accent']) }};--header-ink:{{ \App\Themes\Design::ink($brandSettings['header']) }}">
@@ -53,6 +59,8 @@
             if((int)$site->id===(int)\App\Models\Website::where('organisation_id',$site->organisation_id)->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
         }
     @endphp
+    <div class="admin-navigation-progress" aria-hidden="true"><span></span></div>
+    <div id="admin-navigation-status" class="admin-navigation-status" role="status" aria-live="polite"></div>
     <div class="newsroom-shell">
         <aside class="newsroom-sidebar" id="newsroom-sidebar" aria-label="Newsroom navigation">
             <a class="newsroom-brand" href="{{ route('admin.index') }}">
@@ -109,6 +117,12 @@
     </main>
         </div>
     </div>
-    <script src="/js/newsroom-sidebar.js?v=1" defer></script>
+    @php($adminShell=public_path('build/admin-shell.js'))
+    @if(is_file($adminShell))
+        <script src="/build/admin-shell.js?v={{ substr(hash_file('sha256',$adminShell),0,16) }}" defer></script>
+    @else
+        <script src="/js/newsroom-sidebar.js?v=1" defer></script>
+        <script src="/js/admin-navigation.js?v=1" defer></script>
+    @endif
 </body>
 </html>
