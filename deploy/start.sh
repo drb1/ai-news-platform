@@ -6,6 +6,11 @@ cd /var/www/html
 for dir in storage/app/private storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache; do
   install -d -o www-data -g www-data -m 0750 "$dir"
 done
+# Repair only disposable thumbnail cache left by earlier root CLI diagnostics.
+preview_dir=storage/app/private/admin-preview-cache
+install -d -o www-data -g www-data -m 0750 "$preview_dir"
+find "$preview_dir" -type d -exec chown www-data:www-data {} + -exec chmod 0750 {} +
+find "$preview_dir" -type f -exec chown www-data:www-data {} + -exec chmod 0640 {} +
 # Deliberately opt-in; no seeding or destructive schema operations at startup.
 if [ "${RUN_MIGRATIONS:-false}" = "true" ]; then
   runuser -u www-data -- php artisan migrate --force --no-interaction

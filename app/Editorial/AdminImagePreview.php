@@ -25,9 +25,14 @@ final class AdminImagePreview{
   $site=app(CurrentSite::class)->id();
   $key=hash('sha256',json_encode([self::VERSION,$site,$source,$size,$modified,$width],JSON_THROW_ON_ERROR));
   $local=Storage::disk('local');$target=self::ROOT.'/'.$site.'/'.$key.'.webp';
-  if(!$local->exists($target)){
-   try{$this->generate($source,$width,$target);}
-   catch(\Throwable){abort(503,'Preview temporarily unavailable.');}
+  try{
+   if(!$local->exists($target)||!is_readable($local->path($target)))$this->generate($source,$width,$target);
+   if(!is_readable($local->path($target)))throw new \RuntimeException('Preview cache unreadable.');
+  }catch(\Throwable $e){
+   \Illuminate\Support\Facades\Log::warning('Admin preview generation failed',['website_id'=>$site,'exception'=>get_class($e),'reason'=>$e instanceof \RuntimeException&&in_array($e->getMessage(),['Preview storage unavailable.','Preview encoder busy.','Preview write failed.','Preview cache unreadable.','Insufficient preview memory.','Unsupported preview source.','Preview encoder unavailable.','Invalid image.','Preview resize failed.','Preview encoding failed.'],true)?$e->getMessage():'Check preview storage permissions and encoder availability.']);
+   // This is an authenticated admin endpoint, not a public watermarked route.
+   // Keep the image visible if derivative generation is temporarily unavailable.
+   return MediaObjects::response($source,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Vary'=>'Cookie','X-Admin-Preview'=>'original-fallback']);
   }
   // Every conditional request passes the controller's existing authorization first.
   $response=response()->file($local->path($target),['Content-Type'=>'image/webp','Cache-Control'=>'private, no-cache, max-age=0, must-revalidate','X-Content-Type-Options'=>'nosniff','Vary'=>'Cookie']);
@@ -36,12 +41,13 @@ final class AdminImagePreview{
  private function generate(string $source,int $width,string $target):void{
   $disk=Storage::disk('local');$disk->makeDirectory(self::ROOT);
   $root=$disk->path(self::ROOT);
+  if(!is_writable($root))throw new \RuntimeException('Preview cache unreadable.');
   if(disk_free_space($root)<512*1024*1024)throw new \RuntimeException('Preview storage unavailable.');
   // Two shared local conversion slots, bounded wait, no queued encoder work.
   $lock=null;$until=microtime(true)+2;
   do{
    for($i=0;$i<2;$i++){
-    $fp=fopen($root.'/.encoder-'.$i.'.lock','c');
+    $fp=@fopen($root.'/.encoder-'.$i.'.lock','c');
     if(!$fp)continue;
     if(flock($fp,LOCK_EX|LOCK_NB)){$lock=$fp;break;}
     fclose($fp);
@@ -51,7 +57,7 @@ final class AdminImagePreview{
   }while(microtime(true)<$until);
   if(!$lock)throw new \RuntimeException('Preview encoder busy.');
   try{
-   if($disk->exists($target))return;
+   if($disk->exists($target)&&is_readable($disk->path($target)))return;
    $bytes=MediaObjects::withFile($source,fn($file)=>self::render($file,$width));
    $disk->makeDirectory(dirname($target));
    $tmp=$disk->path($target).'.'.bin2hex(random_bytes(8)).'.tmp';
