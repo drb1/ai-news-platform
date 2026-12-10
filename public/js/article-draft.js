@@ -16,8 +16,10 @@
  document.getElementById('discard-draft').addEventListener('click',async()=>{await io('readwrite',s=>s.delete(key));try{await remote('DELETE')}catch{}blocked=false;panel.hidden=true;prior=null;});
  document.getElementById('restore-draft').addEventListener('click',async()=>{if(!prior||form.dataset.editorBusy)return;if(prior.rev!==rev&&!confirm('The article changed since this recovery draft. Restore local fields over the current editor?'))return;
   const restoreButton=document.getElementById('restore-draft');
-  restoreButton.disabled=true;
-  try{if(form.prepareMediaRecovery)await form.prepareMediaRecovery(prior.values);}catch{status.textContent='Could not restore draft image references. Retry; your recovery draft is unchanged.';return;}finally{restoreButton.disabled=false;}
+  const discardButton=document.getElementById('discard-draft'),draft=prior;
+  restoreButton.disabled=true;discardButton.disabled=true;form.dataset.editorBusy='true';
+  try{if(form.prepareMediaRecovery)await form.prepareMediaRecovery(draft.values);}catch{status.textContent='Could not restore draft image references. Retry; your recovery draft is unchanged.';return;}finally{restoreButton.disabled=false;discardButton.disabled=false;delete form.dataset.editorBusy;}
+  if(prior!==draft)return;
   const values=new Map(prior.values);
   for(const el of form.elements){if(!el.name||!allowed(el.name))continue;const v=values.get(el.name);if(el.type==='file'){if(v instanceof File){try{const dt=new DataTransfer();dt.items.add(v);el.files=dt.files}catch{status.textContent='Some files must be selected again.'}}else el.value='';}else if(el.type==='checkbox')el.checked=el.name.endsWith('[]')?prior.values.some(([name,value])=>name===el.name&&String(value)===el.value):values.has(el.name);else if(v!==undefined&&typeof v==='string')el.value=v;}
   form.dispatchEvent(new Event('draft:restore'));blocked=false;panel.hidden=true;mark();
