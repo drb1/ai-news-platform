@@ -80,6 +80,9 @@
             @endif
         @endif
         @include('advertisement',['placement'=>'home_between'])
+        @if($isLead && ($d['province_news_enabled']??false))
+            @include('themes.province-news',['provinceHeading'=>null])
+        @endif
         @foreach($d['sections'] as $index=>$section)
             @if($section['layout']!=='shorts')
                 @include('themes.home-section',['section'=>$section,'position'=>$index+1])
