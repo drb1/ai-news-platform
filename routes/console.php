@@ -496,3 +496,17 @@ Artisan::command('news:prepare-admin-search {--install-extension}',function(){
   });
  }catch(\Throwable){$this->error('Search index preparation failed. Check PostgreSQL permissions and locks; no partial index changes committed.');return 1;}
 })->purpose('Optional maintenance-window creation of PostgreSQL substring search indexes');
+
+
+Artisan::command('news:admin-counter-check {--domain=}',function(){
+ $site=Website::where('domain',strtolower((string)$this->option('domain')))->where('active',true)->first();
+ if(!$site){$this->error('Specify an active publisher domain.');return 1;}
+ return app(CurrentSite::class)->run($site,function(){
+  $service=app(\App\Editorial\NewsroomCounters::class);
+  $start=hrtime(true);$live=$service->live();$liveMs=round((hrtime(true)-$start)/1e6,3);
+  $start=hrtime(true);$first=$service->get();$firstMs=round((hrtime(true)-$start)/1e6,3);
+  $start=hrtime(true);$second=$service->get();$secondMs=round((hrtime(true)-$start)/1e6,3);
+  $this->line(json_encode(['live_ms'=>$liveMs,'first_read_ms'=>$firstMs,'second_read_ms'=>$secondMs,'live_counts'=>$live,'first_counts'=>$first,'second_counts'=>$second,'counts_match'=>$live===$first&&$first===$second],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+  return 0;
+ });
+})->purpose('Compare live and cached publisher newsroom counters without modifying articles');
