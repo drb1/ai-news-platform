@@ -176,7 +176,7 @@ class NewsroomController {
     $targetKind=$fresh->targetLanguage()==='en'?'audio_en':'audio';$fresh->outputs()->where('kind',$targetKind)->where('source_hash',$fresh->sourceHash())->delete();
    }
    $result->approved_at=$approve?now():null;$result->save();});}
- public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path,404);return \App\Editorial\MediaObjects::response($path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path,404);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($path,$width);return \App\Editorial\MediaObjects::response($path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function previewThumbnail(Article $article,AiOutput $output){
   $this->access()->requirePublisher();
   abort_unless((int)$output->article_id===(int)$article->id&&$output->kind==='thumbnail'&&$output->source_hash===$article->sourceHash(),404);

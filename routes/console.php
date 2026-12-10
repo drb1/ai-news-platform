@@ -510,3 +510,30 @@ Artisan::command('news:admin-counter-check {--domain=}',function(){
   return 0;
  });
 })->purpose('Compare live and cached publisher newsroom counters without modifying articles');
+
+
+Artisan::command('news:prune-admin-previews',function(){
+ $this->info('Expired admin previews removed: '.app(\App\Editorial\AdminImagePreview::class)->prune());return 0;
+})->purpose('Remove disposable admin thumbnails older than 14 days');
+\Illuminate\Support\Facades\Schedule::command('news:prune-admin-previews')->dailyAt('03:40')->withoutOverlapping(30)->runInBackground();
+
+
+Artisan::command('news:admin-preview-check {--domain=} {--limit=3}',function(){
+ $site=Website::where('domain',strtolower((string)$this->option('domain')))->where('active',true)->first();
+ if(!$site){$this->error('Specify an active publisher domain.');return 1;}
+ $limit=max(1,min(5,(int)$this->option('limit')));
+ return app(CurrentSite::class)->run($site,function()use($limit){
+  $service=app(\App\Editorial\AdminImagePreview::class);$rows=[];
+  foreach(\App\Models\Article::newsOnly()->whereNotNull('image_path')->latest('updated_at')->orderByDesc('id')->limit($limit)->get(['id','image_path']) as $article){
+   try{
+    $path=$article->image_path;$original=\App\Editorial\MediaObjects::disk($path)->size($path);
+    $start=hrtime(true);$first=$service->response($path,160);$firstMs=round((hrtime(true)-$start)/1e6,3);
+    $start=hrtime(true);$second=$service->response($path,160);$warmMs=round((hrtime(true)-$start)/1e6,3);
+    $bytes=$second->getFile()->getSize();
+    $rows[]=['article_id'=>$article->id,'original_bytes'=>$original,'preview_bytes'=>$bytes,'saving_percent'=>$original>0?round(100*(1-$bytes/$original),2):null,'first_read_ms'=>$firstMs,'warm_read_ms'=>$warmMs];
+   }catch(\Throwable){$rows[]=['article_id'=>$article->id,'error'=>'Preview unavailable'];}
+  }
+  $this->line(json_encode($rows,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+  return collect($rows)->contains(fn($row)=>isset($row['error']))?1:0;
+ });
+})->purpose('Measure up to five authorized publisher admin thumbnail samples; may generate missing derivatives');
