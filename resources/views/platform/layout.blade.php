@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow">
     <title>@yield('title','Platform administration') | {{ config('lnn.platform_name') }}</title>
     <link rel="stylesheet" href="/css/platform.css?v=3">
     <link rel="stylesheet" href="/css/workspace.css?v=2">
@@ -13,9 +14,10 @@
     @include('themes.captcha')
     @include('themes.session-activity')
     <link rel="stylesheet" href="/css/publisher-branding-form.css?v=1">
+    <link rel="stylesheet" href="/css/platform-admin-refinement.css?v={{ substr(hash_file('sha256',public_path('css/platform-admin-refinement.css')),0,16) }}">
     <script src="/js/publisher-branding.js?v=1" defer></script>
 </head>
-<body class="{{ auth('platform')->check() ? 'workspace-ui' : 'platform-auth' }}">
+<body class="platform-operator {{ auth('platform')->check() ? 'workspace-ui' : 'platform-auth' }}">
     <header>
         @if(auth('platform')->check())
             <button type="button" class="workspace-menu-toggle secondary" aria-controls="workspace-navigation" aria-expanded="false" hidden>Menu</button>
