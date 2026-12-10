@@ -14,7 +14,7 @@
     @if($brandLogoUrl)
         <link rel="icon" href="{{ $brandLogoUrl }}">
     @endif
-    @php($adminBundle=public_path('build/admin-newsroom.css'))
+    @php $adminBundle=public_path('build/admin-newsroom.css'); @endphp
     @if(is_file($adminBundle) && !request()->routeIs('publisher.password.*'))
         <link rel="stylesheet" href="/build/admin-newsroom.css?v={{ substr(hash_file('sha256',$adminBundle),0,16) }}">
     @else
@@ -117,7 +117,7 @@
     </main>
         </div>
     </div>
-    @php($adminShell=public_path('build/admin-shell.js'))
+    @php $adminShell=public_path('build/admin-shell.js'); @endphp
     @if(is_file($adminShell))
         <script src="/build/admin-shell.js?v={{ substr(hash_file('sha256',$adminShell),0,16) }}" defer></script>
     @else
