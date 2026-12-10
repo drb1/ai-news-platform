@@ -51,6 +51,16 @@ class Design {
   return $attributes->get($key);
  }
  public static function color($value,string $fallback):string{return is_string($value)&&preg_match('/^#[0-9a-f]{6}$/iD',$value)?$value:$fallback;}
+ /** Preserve a brand colour where possible; darken only until white text has AA contrast. */
+ public static function whiteInkBackground(string $hex):string{
+  $hex=self::color($hex,'#b4232b');
+  $rgb=array_map(fn($i)=>hexdec(substr($hex,$i,2)),[1,3,5]);
+  while(self::ink($hex)!=='#ffffff'){
+   $rgb=array_map(fn($v)=>(int)floor($v*.95),$rgb);
+   $hex=sprintf('#%02x%02x%02x',...$rgb);
+  }
+  return $hex;
+ }
  public static function ink(string $hex):string{
   $hex=self::color($hex,'#142539');$rgb=[];
   foreach([1,3,5] as $i){$v=hexdec(substr($hex,$i,2))/255;$rgb[]=$v<=.04045?$v/12.92:pow(($v+.055)/1.055,2.4);}
