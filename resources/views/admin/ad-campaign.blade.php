@@ -6,6 +6,7 @@
     <div><span class="eyebrow">ADVERTISEMENT MANAGEMENT</span><h1>{{ $ad?'Edit campaign':'Create campaign' }}</h1><p class="muted">{{ $ad?$ad->name:'Configure a creative, placement, schedule and sponsor.' }}</p></div>
     <a class="button secondary" href="{{ route('editorial.ads') }}">Back to campaigns</a>
 </div>
+@if($ad)<p><a class="button secondary" href="{{ route('editorial.sponsorship.report',$ad) }}">Advertiser performance report</a></p>@endif
 @if($ad && $selected)
 <section class="card"><h2>Creative optimisation</h2><p><strong>{{ $optimisation['status'] }}</strong> · Attempts: {{ $optimisation['attempts'] }}</p>
 <p class="muted">New creatives are processed automatically. The original remains available if conversion fails or offers no size saving.</p>
