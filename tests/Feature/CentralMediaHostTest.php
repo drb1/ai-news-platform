@@ -38,6 +38,13 @@ final class CentralMediaHostTest extends TestCase{
    $this->assertStringNotContainsString('s-maxage',$private->baseResponse->headers->get('Cache-Control'));
   }
   $this->get($base.'/ne/inline/'.$asset->id.'.webp')->assertOk();
+  $site->update(['publisher_profile'=>['central_media_enabled'=>true,'versioned_cdn_urls'=>true]]);
+  $url=app(CurrentSite::class)->run($site,fn()=>CentralMedia::featured($a->fresh(),false));
+  $this->assertStringContainsString('?v=',$url);
+  $this->get($url.'&w=320')->assertOk();
+  $this->get($base.'/ne/featured.webp?v='.str_repeat('0',24))->assertNotFound();
+  $site->update(['publisher_profile'=>['central_media_enabled'=>true]]);
+
   foreach([$base.'/en/featured.webp',$base.'/ne/inline/'.$unused->id.'.webp',$base.'/ne/featured.webp?w=999','https://cdn.example.test/media/'.$other->id.'/'.$a->id.'/ne/featured.webp','https://cdn.example.test/newsroom','https://cdn.example.test/platform-admin/login'] as $url){
    $bad=$this->get($url)->assertNotFound();$this->assertStringContainsString('no-store',$bad->baseResponse->headers->get('Cache-Control'));
   }
