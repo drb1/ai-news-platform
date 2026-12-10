@@ -10,7 +10,7 @@
     <div class="card ad-stat"><span>Total impressions</span><strong>{{ number_format($totals->impressions) }}</strong></div>
     <div class="card ad-stat"><span>Total clicks</span><strong>{{ number_format($totals->clicks) }}</strong></div>
 </div>
-<p class="muted">Running means enabled and within scheduled dates; it is displayed only in a published, rendered placement. All active campaigns in the same placement are stacked, newest first. No separate extra slot is needed. Existing designs and campaign records are retained. Impressions are first-party viewable impressions, not unique people. Creative previews are available on the edit page to avoid downloading every banner.</p>
+<p class="muted">Running means enabled and within scheduled dates; it is displayed only in a published, rendered placement. All active campaigns in the same placement are stacked, newest first. No separate extra slot is needed. Existing designs and campaign records are retained. Impressions are first-party viewable impressions, not unique people. Creative previews are available on the edit page to avoid downloading every banner. New and replaced creatives are optimised automatically by the scheduler; originals remain available.</p>
 <p><a class="small-link" href="{{ route('design.index') }}#homepage-builder">Manage homepage placements</a> · <a class="small-link" href="{{ route('editorial.media') }}">Media library</a> · <a class="small-link" href="{{ route('editorial.analytics.export') }}">Export campaign CSV</a></p>
 <section class="card">
     <h2>Campaigns</h2>
@@ -24,7 +24,7 @@
     <div class="ad-manager-list">
     @forelse($ads as $ad)
         <article class="ad-manager-row">
-            <div class="ad-manager-creative"><span>{{ $ad->media?->name ?? 'No creative' }}</span></div>
+            <div class="ad-manager-creative"><span>{{ $ad->media?->name ?? 'No creative' }}</span><div class="muted" style="font-size:12px;margin-top:6px">{{ $optimisations[$ad->media_asset_id]['status'] ?? 'Unavailable' }}</div></div>
             <div>
                 <strong>{{ $ad->name }}</strong>
                 <p class="muted">{{ $ad->advertiser ?: 'No advertiser specified' }} · {{ count($ad->placementKeys()) }} {{ count($ad->placementKeys())===1?'placement':'placements' }}</p>
@@ -43,7 +43,7 @@
                 <span><strong>{{ $ad->impressions?number_format(100*$ad->clicks/$ad->impressions,2):'0.00' }}%</strong> CTR</span>
                 <form method="post" action="{{ route('editorial.ads.status',$ad) }}">@csrf<input type="hidden" name="active" value="{{ $ad->active?'0':'1' }}"><button class="button secondary">{{ $ad->active?'Pause':'Enable' }}</button></form>
             </div>
-            <div class="ad-manager-edit"><a class="button secondary" href="{{ route('editorial.ads.edit',$ad) }}">Edit campaign</a></div>
+            <div class="ad-manager-edit"><a class="button secondary" href="{{ route('editorial.ads.edit',$ad) }}">Edit campaign</a>@if($optimisations[$ad->media_asset_id]['retry']??false)<form method="post" action="{{ route('editorial.ads.optimisation',$ad) }}">@csrf<button class="button secondary">Retry optimisation</button></form>@endif</div>
         </article>
     @empty
         <p>No campaigns match these filters.</p>

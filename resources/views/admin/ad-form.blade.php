@@ -24,7 +24,7 @@
 </section>
 <section class="card ad-form-panel" data-ad-media-picker data-url="{{ route('editorial.ads.media',[],false) }}">
     <h2>Advertisement creative</h2>
-    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. Horizontal banners fill the content width, up to 100px high. For best results use 1200 × 100 px artwork; square placements remain unchanged.</p>
+    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. The scheduler automatically prepares smaller WebP variants after saving. Horizontal banners fill the content width, up to 100px high. For best results use 1200 × 100 px artwork; square placements remain unchanged.</p>
     <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No library image selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
     @if($selected)<details><summary>Preview current creative</summary><img class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.media.image',$selected) }}" alt="{{ $selected->name }}"></details>@endif
     <div class="ad-form-grid">

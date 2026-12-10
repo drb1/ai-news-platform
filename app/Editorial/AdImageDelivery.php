@@ -49,7 +49,7 @@ final class AdImageDelivery
                 if (isset($data['variants'][$width]) && is_int($data['variants'][$width]) && $data['variants'][$width]>0 && $data['variants'][$width]<=$width && $disk->exists($dir.'/'.$width.'.webp')) $variants[$width]=$data['variants'][$width];
             }
             if(count($variants)!==count($data['variants']))return null;
-            return ['width'=>$data['width'],'height'=>$data['height'],'variants'=>$variants,'directory'=>$dir];
+            return ['width'=>$data['width'],'height'=>$data['height'],'variants'=>$variants,'directory'=>$dir,'original_bytes'=>is_int($data['original_bytes']??null)&&$data['original_bytes']>0?$data['original_bytes']:null];
         } catch (\Throwable) { return null; }
     }
 
@@ -114,7 +114,7 @@ final class AdImageDelivery
                 $frames=$gif?null:trim(self::process(array_merge(['identify'],self::limits(),['-ping','-format','%n:%T\n',$input]),20));
                 $count=$gif?$gif['frames']:(int)strtok($frames,":");
                 if (!$gif && ($count<1 || $count>300)) throw new \RuntimeException('Unsupported advertisement frame count.');
-                $manifest=['width'=>$info[0],'height'=>$info[1],'variants'=>[]];
+                $manifest=['width'=>$info[0],'height'=>$info[1],'original_bytes'=>$bytes,'variants'=>[]];
                 $previous=self::manifest($asset,$logo);
                 $seen=[];$failed=0;$reason=null;
                 foreach($logo?self::LOGO_WIDTHS:self::WIDTHS as $width) {
