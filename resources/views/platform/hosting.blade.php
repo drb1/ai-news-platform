@@ -80,6 +80,9 @@
 <label>Paid through <input type="date" name="paid_through" value="{{ $contract->paid_through ?? '' }}"></label>
 <button>Save hosting terms</button>
 </form></details>
+@if($policy=$site->publisher_profile['hosting_storage_policy']??null)
+<p>Agreed storage: {{ ucfirst($policy['type']) }} · Local {{ $policy['local_gib'] }} GiB · Cloud {{ $policy['cloud_gib'] }} GiB · {{ $policy['hard']?'Hard allowances':'Advisory' }}. Manage via Hosting subscriptions.</p>
+@endif
 <details @if($errors->any()||request()->integer('website')===$site->id) open @endif><summary>Manage original media quota</summary><form method="post" action="{{ route('platform.hosting.quota',$site->id) }}">@csrf
 <label>Hard original-media quota (GiB; blank disables) <input type="number" name="storage_hard_gib" min="1" value="{{ $site->publisher_profile['storage_hard_gib'] ?? '' }}"></label>
 <label><input type="checkbox" name="managed_ledger" value="1" @checked($site->publisher_profile['storage_managed_ledger']??false)> Fast local-only managed-write accounting (exclusive managed writes, no direct filesystem uploads; strict scan otherwise)</label>
