@@ -20,6 +20,24 @@ final class CentralMediaHost{
    $robots=config('lnn.deployment_role')==='production'?"User-agent: *\nDisallow: /\nAllow: /media/\n":"User-agent: *\nDisallow: /\n";
    return response($robots,200,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'private, no-store'])->prepare($r);
   }
+  if(preg_match('~^/media/([1-9][0-9]{0,17})/advertisements/([1-9][0-9]{0,17})/image$~D',$r->getPathInfo(),$commercial)){
+   $query=$r->query->all();
+   if(array_diff(array_keys($query),['w'])||(isset($query['w'])&&(!is_string($query['w'])||!in_array($query['w'],array_map('strval',\App\Editorial\AdImageDelivery::WIDTHS),true))))return $error(404);
+   if($r->headers->has('Range'))return $error(416);
+   try{
+    $site=Website::whereKey((int)$commercial[1])->where('active',true)->whereNull('remote_server_id')->first();
+    if(!$site||!CentralMedia::enabled($site)||($site->publisher_profile['commercial_cdn_enabled']??false)!==true)return $error(404);
+    return app(CurrentSite::class)->run($site,function()use($r,$query,$commercial,$error){
+     $ad=\App\Models\Advertisement::visible()->with('media')->find((int)$commercial[2]);
+     $slots=app(\App\Editorial\PublicAdvertisements::class)->enabledSlots(app(\App\Themes\Design::class)->current());
+     if(!$ad||!array_intersect($ad->placementKeys(),$slots))return $error(404);
+     $response=\App\Editorial\CommercialMedia::response($ad,$query['w']??null,true);
+     $response->headers->set('X-Robots-Tag','noindex, nofollow');
+     return $response->prepare($r);
+    });
+   }catch(HttpExceptionInterface $e){return $error($e->getStatusCode());}
+   catch(\Throwable $e){Log::warning('Commercial CDN unavailable',['website_id'=>(int)$commercial[1],'exception'=>$e::class]);return $error(503);}
+  }
   if(!preg_match('~^/media/([1-9][0-9]{0,17})/([1-9][0-9]{0,17})/(ne|en)/(featured|inline/([1-9][0-9]{0,17}))\\.webp$~D',$r->getPathInfo(),$m))return $error(404);
   $query=$r->query->all();
   if(array_diff(array_keys($query),['w'])||(array_key_exists('w',$query)&&(!config('lnn.responsive_news_images',false)||!is_string($query['w'])||!in_array($query['w'],array_map('strval',NewsImage::WIDTHS),true))))return $error(404);
