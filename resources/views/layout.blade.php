@@ -45,7 +45,7 @@
         @endforeach
         <link rel="stylesheet" href="/build/public-reader.css?v={{ substr(hash_file('sha256',$readerBundle),0,16) }}">
     @else
-    <link rel="stylesheet" href="/css/news.css"><link rel="stylesheet" href="/css/video-showcase.css?v=1"><link rel="stylesheet" href="/css/themes.css"><link rel="stylesheet" href="/css/publisher-presets.css?v=1"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
+    <link rel="stylesheet" href="/css/news.css?v=2"><link rel="stylesheet" href="/css/video-showcase.css?v=1"><link rel="stylesheet" href="/css/themes.css?v=2"><link rel="stylesheet" href="/css/publisher-presets.css?v=1"><link rel="stylesheet" href="/css/media-lead.css?v=3"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=2">
 <link rel="stylesheet" href="/css/reader-upgrades.css?v=5"><link rel="stylesheet" href="/css/reader-community.css?v=8">
 
@@ -53,7 +53,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=7">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=8">
     @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
@@ -160,5 +160,5 @@
     <script src="/js/shorts-player.js?v=3" defer></script>
     <script src="/js/video-showcase.js?v=3" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
-<script src="/js/reader-upgrades.js?v=1" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/news-thumbnails.js?v=2" defer></script><script src="/js/media-quality.js?v=3" defer></script></body>
+<script src="/js/reader-upgrades.js?v=2" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/news-thumbnails.js?v=2" defer></script><script src="/js/media-quality.js?v=3" defer></script></body>
 </html>
