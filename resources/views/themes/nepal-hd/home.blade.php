@@ -2,7 +2,7 @@
     $nnh=app(\App\Themes\NepalHd::class)->feeds($d,$en);
     $home=\App\Themes\Edition::route('home');
 @endphp
-<div id="nnh-content" class="nnh-home">
+<div class="nnh-home">
 @if($nnh['provinces'])
 <section class="nnh-section"><div class="nnh-heading"><h1>{{ $en?'Province News':'प्रदेश समाचार' }}</h1></div>
 <div class="nnh-province-layout"><nav class="nnh-provinces" aria-label="{{ $en?'Provinces':'प्रदेशहरू' }}">
