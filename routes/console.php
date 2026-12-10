@@ -635,3 +635,6 @@ Artisan::command('platform:central-media {--domain=} {--enable} {--disable}',fun
  $this->line(json_encode(['host'=>$host?:null,'website_id'=>$site->id,'domain'=>$site->domain,'enabled'=>\App\Editorial\CentralMedia::enabled($site),'host_collision'=>$collision],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
  return 0;
 })->purpose('Inspect or explicitly enable/disable central public media per local publisher');
+
+Artisan::command('platform:cdn-purge-queue',function(){if(config('remote.mode')||!\Illuminate\Support\Facades\Schema::hasTable('cdn_purges'))return 0;$this->info('Purged '.app(\App\Hosting\CdnPurgeQueue::class)->process().' prefixes.');return 0;});
+\Illuminate\Support\Facades\Schedule::command('platform:cdn-purge-queue')->everyMinute()->withoutOverlapping();
