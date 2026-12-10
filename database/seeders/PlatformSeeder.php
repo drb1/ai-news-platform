@@ -1,12 +1,45 @@
 <?php
 namespace Database\Seeders;
 
-use App\Models\Plan;
+use App\Hosting\StoragePolicy;
+use App\Models\{Plan,PlanPrice};
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
 
-/** Platform catalogue only. Does not create a publisher, account or licence. */
+/** Insert missing catalogue entries only. Never replace agreed customer terms. */
 final class PlatformSeeder extends Seeder {
  public function run():void {
-  Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>5,'active'=>true]);
+  if(config('remote.mode')){
+   // A remote installation receives its actual entitlements from the central system.
+   return;
+  }
+  DB::transaction(function(){
+   $essential=['cms','ai.summary','ai.translation'];
+   $professional=array_merge($essential,['ai.editor','ai.audio','ai.categorise','ai.seo','ai.social','ai.moderation']);
+   foreach([
+    ['essential','Essential',5,$essential,['monthly'=>999,'annual'=>9900,'lifetime'=>30000]],
+    ['professional','Professional',10,$professional,['monthly'=>1999,'annual'=>19900,'lifetime'=>50000]],
+   ] as [$code,$name,$editors,$features,$prices]){
+    $plan=Plan::firstOrCreate(['code'=>$code],['name'=>$name,'features'=>$features,'website_limit'=>1,'editor_limit'=>$editors,'active'=>true]);
+    // Do not reactivate retired versions or overwrite operator-edited prices.
+    if(!$plan->active)continue;
+    foreach($prices as $period=>$amount)PlanPrice::firstOrCreate(['plan_id'=>$plan->id,'currency'=>'GBP','period'=>$period],['amount_minor'=>$amount]);
+   }
+   // Agreed hosting tiers. For new rows use local original-media allowances.
+   // New cloud/hybrid variants remain retired until the operator sets/approves pricing.
+   foreach([
+    ['Starter',299,'local',5,0,true],
+    ['Professional',499,'local',15,0,true],
+    ['Business',999,'local',30,0,true],
+    ['Cloud Starter',299,'cloud',0,25,false],
+    ['Cloud Professional',499,'cloud',0,50,false],
+    ['Cloud Business',999,'cloud',0,100,false],
+    ['Hybrid Business',999,'hybrid',20,100,false],
+   ] as [$name,$price,$type,$local,$cloud,$active]){
+    if(DB::table('hosting_packages')->where('name',$name)->exists())continue;
+    $policy=StoragePolicy::encode(['storage_type'=>$type,'local_allowance_gib'=>$local,'cloud_allowance_gib'=>$cloud,'enforce_storage'=>true]);
+    DB::table('hosting_packages')->insertOrIgnore(['name'=>$name,'price_pence'=>$price,'storage_warning_gib'=>null,'storage_policy'=>$policy,'active'=>$active,'created_at'=>now(),'updated_at'=>now()]);
+   }
+  },3);
  }
 }
