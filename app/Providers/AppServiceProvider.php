@@ -12,6 +12,25 @@ class AppServiceProvider extends ServiceProvider {
   foreach([\App\Models\Article::class,\App\Models\AiOutput::class,\App\Models\Category::class] as $model){
    foreach(['saved','deleted'] as $event)$model::$event(function($row){$id=(int)$row->website_id;if($id>0)\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Editorial\PublicFeed::invalidate($id));});
   }
+  // CDN invalidations are committed asynchronously and never make a network call in an editorial request.
+  $queue=static function($row,?int $article=null):void{
+   $site=(int)$row->website_id;
+   if($site>0)\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($site,$article));
+  };
+  \App\Models\Article::updated(function($row)use($queue){if($row->wasChanged(['image_path','inline_media','retained_translation','status','published_at','source_language','revision']))$queue($row,(int)$row->id);});
+  \App\Models\Article::deleted(fn($row)=>$queue($row,(int)$row->id));
+  \App\Models\AiOutput::saved(function($row)use($queue){if($row->kind==='translation'&&($row->wasChanged(['approved_at','payload','source_hash'])||$row->wasRecentlyCreated))$queue($row,(int)$row->article_id);});
+  \App\Models\AiOutput::deleted(function($row)use($queue){if($row->kind==='translation')$queue($row,(int)$row->article_id);});
+  \App\Models\WebsiteDesign::updated(function($row)use($queue){if($row->wasChanged('published'))$queue($row);});
+  \App\Models\WebsiteDesign::created(fn($row)=>$queue($row));
+  \App\Models\MediaAsset::updated(function($row)use($queue){if($row->wasChanged('path'))$queue($row);});
+  \App\Models\MediaAsset::deleted(fn($row)=>$queue($row));
+  \App\Models\Advertisement::updated(function($row)use($queue){if($row->wasChanged(['media_asset_id','placement','additional_placements','starts_at','ends_at','active']))$queue($row);});
+  \App\Models\Advertisement::deleted(fn($row)=>$queue($row));
+  \App\Models\Website::updated(function($row){$id=(int)$row->id;if($row->wasChanged(['active','name','domain','publisher_profile','search_indexing']))\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($id));});
+  \App\Models\Website::deleted(function($row){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnPurgeQueue::enqueue($id));});
+  \App\Models\Website::created(function($row){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnOperations::enqueueDns($id));});
+  \App\Models\Website::updated(function($row){if($row->wasChanged('domain')){$id=(int)$row->id;\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Hosting\CdnOperations::enqueueDns($id));}});
   // Only changes affecting dashboard membership/counts invalidate this cache.
   $invalidateCounts=static function($row):void{
    $id=(int)$row->website_id;

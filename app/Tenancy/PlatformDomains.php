@@ -4,7 +4,7 @@ namespace App\Tenancy;
 use Illuminate\Validation\ValidationException;
 
 final class PlatformDomains {
- private const RESERVED=['admin','api','app','www','mail','smtp','imap','pop','ftp','cdn','assets','static','status','support','billing','auth','login','platform','root','ns','ns1','ns2','autodiscover','webmail'];
+ private const RESERVED=['admin','deploy','send','rsend','api','app','www','mail','smtp','imap','pop','ftp','cdn','assets','static','status','support','billing','auth','login','platform','root','ns','ns1','ns2','autodiscover','webmail'];
  public static function publicHost():string{return strtolower(trim((string)config('lnn.public_host','')));}
  public static function baseDomain():string{return strtolower(trim((string)config('lnn.publisher_base_domain','')));}
  public static function reservedHosts():array{return array_values(array_unique(array_filter([self::publicHost(),self::baseDomain(),strtolower(trim((string)config('lnn.central_media_host',''))),strtolower((string)config('lnn.platform_host','localhost'))])));}
