@@ -1,0 +1,9 @@
+/* Non-blocking navigation feedback; no change to layout or editor state. */
+.admin-navigation-progress{display:none;position:fixed;top:0;left:0;right:0;height:3px;z-index:10001;pointer-events:none;overflow:hidden;background:color-mix(in srgb,var(--red,#b4232b) 18%,transparent)}
+html[data-admin-navigating] .admin-navigation-progress{display:block;animation:admin-navigation-reveal .15s .18s both}
+.admin-navigation-progress span{display:block;width:35%;height:100%;background:var(--red,#b4232b);transform:translateX(-100%);animation:admin-navigation-travel 1.2s ease-in-out infinite}
+.admin-navigation-status{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:10002;pointer-events:none;padding:6px 12px;border-radius:999px;background:#fff;color:#142539;border:1px solid #e2e6ed;box-shadow:0 2px 8px #0002;font:600 12px/1.5 system-ui;display:none;white-space:nowrap}
+html[data-admin-navigating] .admin-navigation-status{display:block;animation:admin-navigation-reveal .15s .18s both}
+@keyframes admin-navigation-travel{to{transform:translateX(290%)}}
+@keyframes admin-navigation-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){html[data-admin-navigating] .admin-navigation-progress,html[data-admin-navigating] .admin-navigation-status{animation:none}.admin-navigation-progress span{animation:none;transform:none;width:100%}}
