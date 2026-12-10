@@ -2,10 +2,10 @@
  const dialog=document.getElementById('opening-notices');if(!dialog||!dialog.showModal)return;
  let rows=[],index=0,seen=new Set();
  try{seen=new Set(JSON.parse(sessionStorage.getItem('opening-notices-v1')||'[]'))}catch{}
- const key=n=>n.id+':'+n.version;
+ const key=n=>location.host+':'+n.id+':'+n.version;
  const stage=dialog.querySelector('[data-notice-stage]'),counter=dialog.querySelector('[data-notice-count]');
  const text=(tag,value)=>{const e=document.createElement(tag);e.textContent=value;return e};
- const safe=url=>{try{const u=new URL(url,location.origin);return u.protocol==='https:'||u.origin===location.origin?u.href:null}catch{return null}};
+ const safe=url=>{try{const u=new URL(url,location.origin);return (u.protocol==='https:'||(u.protocol==='http:'&&u.origin===location.origin))?u.href:null}catch{return null}};
  const remember=()=>{try{sessionStorage.setItem('opening-notices-v1',JSON.stringify([...seen].slice(-100)))}catch{}};
  const draw=()=>{const n=rows[index];stage.replaceChildren();if(!n){dialog.close();return;}
   counter.textContent=(index+1)+' / '+rows.length;
