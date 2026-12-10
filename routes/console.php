@@ -66,10 +66,10 @@ Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section
 
 Artisan::command('news:auto-translate',function(){
  $count=0;
- foreach(Website::where('active',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run());
+ foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run());
  $this->info('Queued '.$count.' translations for editorial review.');
 });
-\Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(10);
+\Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(60)->runInBackground();
 
 Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
  $site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();
@@ -78,13 +78,13 @@ Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
 });
 
 Artisan::command('news:screen-comments',function(){
- $count=0;foreach(Website::where('active',true)->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
+ $count=0;foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
   $n=0;
-  foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('legacy_id')->where(function($q){$q->where(fn($b)=>$b->whereNull('ai_screen')->where('screen_attempts','<',3)->where(fn($x)=>$x->whereNull('screen_attempted_at')->orWhere('screen_attempted_at','<=',now()->subMinutes(5))))->orWhereNull('review_notified_at');})->oldest('screen_attempted_at')->limit(20)->get() as $c){if(app(\App\Editorial\CommentScreening::class)->screen($c))$n++;}
+  foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('legacy_id')->where(function($q){$q->where(fn($b)=>$b->whereNull('ai_screen')->where('screen_attempts','<',3)->where(fn($x)=>$x->whereNull('screen_attempted_at')->orWhere('screen_attempted_at','<=',now()->subMinutes(5))))->orWhereNull('review_notified_at');})->orderByRaw('CASE WHEN ai_screen IS NULL AND screen_attempts < 3 AND (screen_attempted_at IS NULL OR screen_attempted_at <= ?) THEN 0 ELSE 1 END',[now()->subMinutes(5)])->orderByRaw('CASE WHEN screen_attempted_at IS NULL THEN 0 ELSE 1 END')->oldest('screen_attempted_at')->orderBy('id')->limit(5)->get() as $c){if(app(\App\Editorial\CommentScreening::class)->screen($c))$n++;}
   return $n;
  });$this->info('Screened '.$count.' comments; clean comments published, flagged comments held for review.');
 });
-\Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyMinute()->withoutOverlapping(10);
+\Illuminate\Support\Facades\Schedule::command('news:screen-comments')->everyMinute()->withoutOverlapping(60)->runInBackground();
 
 Artisan::command('news:vector-setup',function(){app(\App\Services\VectorIndex::class)->setup();$this->info('pgvector table and HNSW index ready.');});
 Artisan::command('news:vector-sync {--domain=}',function(){abort_unless(app(\App\Services\VectorIndex::class)->enabled(),422,'Enable pgvector backend first.');$site=Website::where('domain',$this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST))->where('active',true)->firstOrFail();$n=app(CurrentSite::class)->run($site,fn()=>app(\App\Services\VectorIndex::class)->sync());$this->info('Synced '.$n.' existing vectors.');});
@@ -538,3 +538,16 @@ Artisan::command('news:admin-preview-check {--domain=} {--limit=3}',function(){
   return collect($rows)->contains(fn($row)=>isset($row['error']))?1:0;
  });
 })->purpose('Measure up to five authorized publisher admin thumbnail samples; run as the web server user');
+
+Artisan::command('news:worker-check',function(){
+ $connection=DB::connection(config('queue.connections.database.connection'));
+ $now=time();$queues=[];
+ foreach(['news-ai','news-ai-auto'] as $queue){
+  $q=$connection->table(config('queue.connections.database.table','jobs'))->where('queue',$queue);
+  $oldest=(clone $q)->whereNull('reserved_at')->where('available_at','<=',$now)->min('available_at');
+  $queues[$queue]=['ready'=>(clone $q)->whereNull('reserved_at')->where('available_at','<=',$now)->count(),'reserved'=>(clone $q)->whereNotNull('reserved_at')->count(),'delayed'=>(clone $q)->whereNull('reserved_at')->where('available_at','>',$now)->count(),'oldest_ready_seconds'=>$oldest===null?null:max(0,$now-(int)$oldest)];
+ }
+ $usage=DB::table('ai_usages')->whereIn('status',['queued','started'])->select('status',DB::raw('count(*) as total'))->groupBy('status')->pluck('total','status');
+ $this->line(json_encode(['queues'=>$queues,'active_usage'=>$usage,'stale_queued'=>DB::table('ai_usages')->where('status','queued')->where('updated_at','<=',now()->subMinutes(30))->count(),'stale_started'=>DB::table('ai_usages')->where('status','started')->where('updated_at','<=',now()->subMinutes(5))->count()],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+ return 0;
+})->purpose('Report local AI queue depth and stale usage counts without job payloads or credentials');

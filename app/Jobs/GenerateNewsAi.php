@@ -20,9 +20,11 @@ final class GenerateNewsAi implements ShouldQueue{
    $usage=AiUsage::findOrFail($this->usageId);
    if($usage->status!=='queued')return;
    $lock=Cache::lock('lnn-ai:'.$this->siteId.':'.$usage->article_id.':'.$usage->kind,200);
-   if(!$lock->get()){$usage->update(['status'=>'failed','error_code'=>'busy']);return;}
+   // A duplicate delivery must not mark an in-flight paid request as failed.
+   if(!$lock->get())return;
    $start=microtime(true);$payload=null;
    try{
+    $usage->refresh();if($usage->status!=='queued')return;
     $a=Article::findOrFail($usage->article_id);$lic=app(Entitlements::class)->requireAi($usage->kind);
     if($lic->ai_mode!==$usage->billing_mode||$a->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source_or_licence');
     if($a->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw new \RuntimeException('demo_disabled');
