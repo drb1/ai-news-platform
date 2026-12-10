@@ -12,7 +12,7 @@ final class MediaQuota{
   $site=Website::findOrFail($siteId);
   $policy=$site->publisher_profile['hosting_storage_policy']??null;
   StoragePolicy::assertDestination($policy,$remote);
-  if(!isset($site->publisher_profile['storage_hard_gib'])&&empty($policy['hard'])){$writer();app(StorageInventory::class)->request($siteId);return;}
+  if(!isset($site->publisher_profile['storage_hard_gib'])&&empty($policy['hard'])){$writer();if($policy)app(StorageInventory::class)->request($siteId);return;}
   $disk=Storage::disk('local');$disk->makeDirectory('quota-locks');
   $fp=fopen($disk->path('quota-locks/'.$siteId.'.lock'),'c');
   if(!$fp)throw new RuntimeException('Storage quota lock unavailable.');
