@@ -51,6 +51,10 @@ class Design {
   return $attributes->get($key);
  }
  public static function color($value,string $fallback):string{return is_string($value)&&preg_match('/^#[0-9a-f]{6}$/iD',$value)?$value:$fallback;}
+ /** A publisher can retain accessible filled brand controls across template changes. */
+ public static function prefersWhiteBrandInk(array $design,array $profile=[]):bool{
+  return ($design['template']??null)==='nepal-hd'||($profile['white_brand_ink']??false)===true;
+ }
  /** Preserve a brand colour where possible; darken only until white text has AA contrast. */
  public static function whiteInkBackground(string $hex):string{
   $hex=self::color($hex,'#b4232b');
