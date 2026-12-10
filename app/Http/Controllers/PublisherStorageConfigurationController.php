@@ -16,12 +16,14 @@ final class PublisherStorageConfigurationController{
  }
  public function save(Request $r,int $website,PublisherStorage $storage){
   $site=$this->site($website);$purpose=$r->input('purpose');abort_unless(in_array($purpose,['media','backup'],true),422);
+  if($purpose==='media'&&($site->publisher_profile['hosting_storage_policy']['type']??null)==='local')return redirect()->route('platform.publisherStorage.show',$site->id)->withErrors(['storage'=>'Local-only hosting terms exclude cloud uploads. Change hosting terms first.']);
   $v=Validator::make($r->only(array_keys(PublisherStorage::rules())),PublisherStorage::rules());
   if($v->fails())return redirect()->route('platform.publisherStorage.show',$site->id)->withErrors($v);
   $d=$v->validated();$p=new PublisherStorageProfile(['website_id'=>$site->id,'uuid'=>(string)Str::uuid(),'purpose'=>$purpose,'provider'=>$d['provider'],'bucket'=>$d['bucket'],'region'=>$d['region'],'account'=>$d['account']??null,'credentials'=>['key'=>$d['access_key'],'secret'=>$d['secret_key']]]);
   try{$storage->test($p);}catch(\Throwable){return redirect()->route('platform.publisherStorage.show',$site->id)->withErrors(['storage'=>'Connection verification failed. Check provider, bucket, region, access and read/write/list permissions.']);}
   DB::transaction(function()use($site,$purpose,$p){
    $s=Website::lockForUpdate()->findOrFail($site->id);abort_if($s->remote_server_id,422);
+   if($purpose==='media'&&($s->publisher_profile['hosting_storage_policy']['type']??null)==='local')throw \Illuminate\Validation\ValidationException::withMessages(['storage'=>'Local-only hosting terms exclude cloud uploads.']);
    $p->save();$settings=$s->publisher_profile??[];$settings[$purpose.'_storage_uuid']=$p->uuid;if($purpose==='media')$settings['media_storage_mode']='own';$s->update(['publisher_profile'=>$settings]);
    PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'website.storage_profile_created','subject_type'=>'Website','subject_id'=>$s->id,'details'=>['purpose'=>$purpose,'profile'=>$p->uuid]]);
   });
@@ -31,6 +33,11 @@ final class PublisherStorageConfigurationController{
   $site=$this->site($website);$d=$r->validate(['purpose'=>'required|in:media,backup','selection'=>'required|string|max:50']);
   DB::transaction(function()use($site,$d,$storage){
    $s=Website::lockForUpdate()->findOrFail($site->id);abort_if($s->remote_server_id,422);$p=$s->publisher_profile??[];$purpose=$d['purpose'];$selection=$d['selection'];
+   if($purpose==='media'){
+    $type=$p['hosting_storage_policy']['type']??null;
+    $remote=$selection==='default'?config('filesystems.news_media')==='s3':$selection!=='local';
+    if(($type==='cloud'&&!$remote)||($type==='local'&&$remote))throw \Illuminate\Validation\ValidationException::withMessages(['selection'=>'Destination is incompatible with the agreed hosting storage type.']);
+   }
    if(in_array($selection,['default','local'],true)){
     unset($p[$purpose.'_storage_uuid']);if($purpose==='media')$p['media_storage_mode']=$selection;
    }else{$storage->profile($s,$purpose,$selection);$p[$purpose.'_storage_uuid']=$selection;if($purpose==='media')$p['media_storage_mode']='own';}

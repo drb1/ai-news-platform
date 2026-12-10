@@ -97,6 +97,7 @@
                 <div data-custom-hosting class="fields">
                     <label>Agreed monthly hosting price (£)<input name="custom_hosting_price" type="number" min="0" max="99999.99" step="0.01" value="{{ old('custom_hosting_price') }}" data-custom-hosting-price></label>
                     <label>Storage warning (GiB, optional)<input name="custom_storage_warning" type="number" min="1" max="100000" value="{{ old('custom_storage_warning') }}"></label>
+@include('platform.storage-policy-fields',['storagePolicy'=>null])
                 </div>
             </div>
             <div data-remote-fields>

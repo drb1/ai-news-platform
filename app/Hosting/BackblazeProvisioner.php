@@ -46,6 +46,7 @@ final class BackblazeProvisioner{
   try{
    return DB::transaction(function()use($website,$name,$retention,$operator,$storage,$s,&$keyId){
     $site=Website::lockForUpdate()->findOrFail($website->id);
+    if(($site->publisher_profile['hosting_storage_policy']['type']??null)==='local')throw new RuntimeException('Local-only hosting terms exclude cloud uploads.');
     if($site->remote_server_id||config('remote.mode'))throw new RuntimeException('Only central publishers can be provisioned here.');
     if(PublisherStorageProfile::where('website_id',$site->id)->where('purpose','media')->where('provider','backblaze')->exists()||!empty($site->publisher_profile['media_storage_uuid']))throw new RuntimeException('Publisher already has a media bucket.');
     if(PublisherStorageProfile::where('provider','backblaze')->where('bucket',$name)->exists())throw new RuntimeException('Bucket is already recorded by the platform.');

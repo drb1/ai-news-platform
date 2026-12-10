@@ -19,6 +19,7 @@ final class CloudStorageController{
  public function provision(Request $r,int $website,BackblazeProvisioner $b,PublisherStorage $storage){
   abort_if(config('remote.mode'),404);
   $site=Website::whereNull('remote_server_id')->findOrFail($website);
+  if(($site->publisher_profile['hosting_storage_policy']['type']??null)==='local')return redirect()->route('platform.cloudStorage.index',['website'=>$site->id])->withErrors(['storage'=>'Local-only hosting terms exclude cloud uploads. Change hosting terms first.']);
   $d=$r->validate(['bucket'=>'required|string|min:6|max:63|regex:/^[a-z0-9][a-z0-9-]*[a-z0-9]$/D','retention_days'=>'nullable|integer|min:7|max:365','confirmed'=>'accepted']);
   try{$b->provision($site,$d['bucket'],isset($d['retention_days'])?(int)$d['retention_days']:null,Auth::guard('platform')->id(),$storage);}
   catch(\RuntimeException $e){return redirect()->route('platform.cloudStorage.index')->withErrors(['storage'=>$e->getMessage()]);}

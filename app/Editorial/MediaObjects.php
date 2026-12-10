@@ -34,7 +34,7 @@ final class MediaObjects{
  }
  public static function put(string $path,mixed $bytes):void{
   $disk=self::disk($path);
-  app(\App\Hosting\MediaQuota::class)->write(app(CurrentSite::class)->id(),$bytes,function()use($disk,$path,$bytes){if(!$disk->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');});
+  app(\App\Hosting\MediaQuota::class)->write(app(CurrentSite::class)->id(),$bytes,function()use($disk,$path,$bytes){if(!$disk->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');},self::remote($path));
  }
  public static function upload(UploadedFile $file,string $folder):string{
   $ext=match($file->getMimeType()){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif',default=>throw new \RuntimeException('Unsupported image.')};
