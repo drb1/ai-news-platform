@@ -2,16 +2,14 @@
 namespace App\Http\Controllers;
 use App\Editorial\{Access,MediaObjects};
 use App\Models\{WebsiteNotice,MediaAsset};
-use App\Tenancy\CurrentSite;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 final class WebsiteNoticeController{
  public function index(Access $access){$access->requirePublisher();return view('admin.website-notices',['notices'=>WebsiteNotice::with('media')->orderBy('rank')->orderBy('id')->paginate(25)]);}
  public function form(Access $access,?WebsiteNotice $notice=null){$access->requirePublisher();return view('admin.website-notice-form',['notice'=>$notice??new WebsiteNotice]);}
  public function save(Request $r,Access $access,?WebsiteNotice $notice=null){
   $access->requirePublisher();
-  $d=$r->validate(['title'=>'required|string|max:200','body'=>'nullable|string|max:5000','rank'=>'required|integer|min:1|max:9999','active'=>'nullable|boolean','starts_at'=>'nullable|date','ends_at'=>'nullable|date|after:starts_at','image'=>'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240','remove_image'=>'nullable|boolean','video_url'=>'nullable|url:https|max:2048','link_url'=>'nullable|url:https|max:2048']);
+  $d=$r->validate(['title'=>'required|string|max:200','body'=>'nullable|string|max:5000','rank'=>'required|integer|min:1|max:9999','active'=>'nullable|boolean','starts_at'=>'nullable|date','ends_at'=>['nullable','date',...($r->filled('starts_at')?['after:starts_at']:[])],'image'=>'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240','remove_image'=>'nullable|boolean','video_url'=>'nullable|url:https|max:2048','link_url'=>'nullable|url:https|max:2048']);
   if(!empty($d['video_url'])&&!preg_match('~\.(mp4|webm)(?:$|[?#])~i',$d['video_url']))throw \Illuminate\Validation\ValidationException::withMessages(['video_url'=>'Use a direct HTTPS MP4 or WebM video URL.']);
   $d['active']=$r->boolean('active');$path=null;
   try{if($r->hasFile('image'))$path=MediaObjects::upload($r->file('image'),'library');
