@@ -41,7 +41,6 @@ final class NewsroomCountersTest extends TestCase{
    try{$this->assertSame(3,$service->get()['all']);$this->assertSame(2,$service->get($one->id)['all']);$this->assertSame([],DB::getQueryLog());}
    finally{DB::disableQueryLog();DB::flushQueryLog();}
    $draft->update(['status'=>'published']);
-   NewsroomCounters::invalidate($site->id);
    $this->assertSame(2,$service->get()['published']);
    $this->assertSame(1,$service->get($one->id)['published']);
    DB::table('articles')->where('id',$draft->id)->update(['status'=>'archived']);
