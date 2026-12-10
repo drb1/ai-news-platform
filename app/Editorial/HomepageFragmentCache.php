@@ -27,7 +27,7 @@ final class HomepageFragmentCache{
    $revision=(string)$store->get(PublicFeed::key($site->id),'initial');
    // Host/scheme, site, edition, current design and timezone are all live.
    $key='public-home-fragment:v2:'.$site->id.':'.($r->routeIs('home.en')?'en':'ne').':'.hash('sha256',json_encode([
-    $r->getSchemeAndHttpHost(),$revision,$design,Edition::timezone(),CentralMedia::host(),CentralMedia::enabled($site),
+    $r->getSchemeAndHttpHost(),$revision,$design,Edition::timezone(),CentralMedia::host(),CentralMedia::enabled($site),($site->publisher_profile['versioned_cdn_urls']??false),
    ],JSON_THROW_ON_ERROR));
    $entry=$this->read($store,$key,$revision,$site->id);
    if($entry!==null)return $this->page($entry,'HIT');
