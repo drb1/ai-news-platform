@@ -1,4 +1,6 @@
-@if(\App\Themes\HomepageBuilder::enabled($d))
+@if($d['template']==='nepal-hd')
+    @include('themes.nepal-hd.home')
+@elseif(\App\Themes\HomepageBuilder::enabled($d))
     @include('themes.home-blocks')
 @else
 @php
