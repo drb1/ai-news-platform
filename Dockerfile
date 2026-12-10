@@ -4,6 +4,7 @@ COPY package*.json ./
 RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 COPY resources ./resources
 COPY public/css ./public/css
+COPY public/js ./public/js
 RUN npm run build
 
 FROM php:8.5-apache-bookworm
