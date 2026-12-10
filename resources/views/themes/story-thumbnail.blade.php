@@ -1,6 +1,6 @@
 @php
     $thumbnail=\App\Themes\StoryMedia::thumbnail($item,$preferVideo??false,$thumbnailEnglish??null);
-    $responsiveSources=(!$thumbnail['is_logo'] && str_starts_with($thumbnail['src'],'/news/'))?\App\Editorial\NewsImage::srcset($thumbnail['src']):'';
+    $responsiveSources=(!$thumbnail['is_logo'] && (str_starts_with($thumbnail['src'],'/news/')||\App\Editorial\CentralMedia::isCentralUrl($thumbnail['src'])))?\App\Editorial\NewsImage::srcset($thumbnail['src']):'';
     $priorityDimensions=!empty($priorityImage)?\App\Editorial\AdImageDelivery::dimensions($item->editionImage($thumbnailEnglish??\App\Themes\Edition::english())):null;
     $priorityDimensions=$priorityDimensions??[3,2];
     $responsiveSizes=!empty($latestImage)?'(max-width: 480px) 74vw, (max-width: 700px) 46vw, (max-width: 950px) 30vw, 300px':(!empty($priorityImage)?'(max-width: 767px) 94vw, (max-width: 1240px) 96vw, 1208px':(!empty($lead)?'(max-width: 767px) 94vw, (max-width: 1200px) 60vw, 760px':'(max-width: 600px) 46vw, (max-width: 1000px) 45vw, 360px'));
