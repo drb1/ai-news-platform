@@ -25,7 +25,7 @@ final class StoragePolicy{
   $policy=self::decode($encoded);
   if($policy===null){unset($profile['hosting_storage_policy']);return $profile;}
   $profile['hosting_storage_policy']=$policy;
-  if($policy['type']==='local')$profile['media_storage_mode']='local';
+  if($policy['type']==='local'){$profile['media_storage_mode']='local';unset($profile['media_storage_uuid']);}
   // A cloud package does not create a paid bucket or silently redirect to local storage.
   return $profile;
  }
