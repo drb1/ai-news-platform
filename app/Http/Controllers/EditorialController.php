@@ -82,6 +82,17 @@ class EditorialController {
   }catch(\Throwable $e){if($path)\App\Editorial\MediaObjects::delete($path);throw $e;}
   return redirect()->route('editorial.ads')->with('notice','Advertisement saved.');
  }
+ public function adOptimisationStatuses(Request $r,Access $access){
+  $access->requireOwner();
+  $d=$r->validate(['ids'=>'required|array|list|min:1|max:25','ids.*'=>'required|integer|min:1|distinct']);
+  $rows=Advertisement::whereIn('id',$d['ids'])->with('media:id,website_id,path,updated_at')->get();
+  $statuses=[];$assets=[];
+  foreach($rows as $ad){
+   if(!array_key_exists($ad->media_asset_id,$assets))$assets[$ad->media_asset_id]=\App\Editorial\AdOptimisation::status($ad->media);
+   $statuses[(string)$ad->id]=$assets[$ad->media_asset_id];
+  }
+  return response()->json(['statuses'=>(object)$statuses])->header('Cache-Control','private, no-store');
+ }
  public function retryAdOptimisation(Access $access,Advertisement $ad){
   $access->requireOwner();$asset=$ad->media;abort_unless($asset,404);
   $result=\App\Editorial\AdOptimisation::retry($asset);
