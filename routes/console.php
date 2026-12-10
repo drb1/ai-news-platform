@@ -510,3 +510,9 @@ Artisan::command('news:admin-counter-check {--domain=}',function(){
   return 0;
  });
 })->purpose('Compare live and cached publisher newsroom counters without modifying articles');
+
+
+Artisan::command('news:prune-admin-previews',function(){
+ $this->info('Expired admin previews removed: '.app(\App\Editorial\AdminImagePreview::class)->prune());return 0;
+})->purpose('Remove disposable admin thumbnails older than 14 days');
+\Illuminate\Support\Facades\Schedule::command('news:prune-admin-previews')->dailyAt('03:40')->withoutOverlapping(30)->runInBackground();
