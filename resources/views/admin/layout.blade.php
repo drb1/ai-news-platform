@@ -4,7 +4,8 @@
     $brandAccent=\App\Themes\Design::color($brandSettings['accent'],'#b4232b');
     $brandHeader=\App\Themes\Design::color($brandSettings['header'],'#142539');
     $isNepalHd=($brandSettings['template']??null)==='nepal-hd';
-    if($isNepalHd){
+    $whiteBrandInk=\App\Themes\Design::prefersWhiteBrandInk($brandSettings,app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile??[]);
+    if($whiteBrandInk){
         $brandAccent=\App\Themes\Design::whiteInkBackground($brandAccent);
         $brandHeader=\App\Themes\Design::whiteInkBackground($brandHeader);
     }
@@ -42,11 +43,14 @@
     @if($isNepalHd)
         <link rel="stylesheet" href="/css/nepal-hd-admin.css?v={{ substr(hash_file('sha256',public_path('css/nepal-hd-admin.css')),0,16) }}">
     @endif
+    @if($whiteBrandInk)
+        <link rel="stylesheet" href="/css/white-brand-ink.css?v={{ substr(hash_file('sha256',public_path('css/white-brand-ink.css')),0,16) }}">
+    @endif
     @include('themes.captcha')
     @include('themes.session-activity')
 <style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>
 </head>
-<body class="admin-body{{ $isNepalHd?' admin-theme-nepal-hd':'' }}" style="--red:{{ $brandAccent }};--deep:{{ $brandAccent }};--navy:{{ $brandHeader }};--admin-accent-ink:{{ \App\Themes\Design::ink($brandAccent) }};--accent-ink:{{ \App\Themes\Design::ink($brandAccent) }};--header-ink:{{ \App\Themes\Design::ink($brandHeader) }}">
+<body class="admin-body{{ $whiteBrandInk?' white-brand-ink':'' }}{{ $isNepalHd?' admin-theme-nepal-hd':'' }}" style="--red:{{ $brandAccent }};--deep:{{ $brandAccent }};--navy:{{ $brandHeader }};--admin-accent-ink:{{ \App\Themes\Design::ink($brandAccent) }};--accent-ink:{{ \App\Themes\Design::ink($brandAccent) }};--header-ink:{{ \App\Themes\Design::ink($brandHeader) }}">
     @php
         $site = app(\App\Tenancy\CurrentSite::class)->get();
         $access = app(\App\Editorial\Access::class);

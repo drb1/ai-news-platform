@@ -60,6 +60,20 @@ Artisan::command('news:optimise-ad-creatives {--limit=1}',function(){
 
 \Illuminate\Support\Facades\Schedule::command('news:publish-due')->everyMinute()->withoutOverlapping();
 
+Artisan::command('news:brand-contrast {--domain= : Exact publisher hostname} {--reset : Remove explicit override}',function(){
+ $domain=strtolower(trim((string)$this->option('domain')));
+ if($domain===''){$this->error('Specify the exact publisher hostname.');return 1;}
+ $site=DB::transaction(function()use($domain){
+  $site=Website::where('domain',$domain)->whereNull('remote_server_id')->lockForUpdate()->firstOrFail();
+  $profile=$site->publisher_profile??[];
+  if($this->option('reset'))unset($profile['white_brand_ink']);else $profile['white_brand_ink']=true;
+  $site->update(['publisher_profile'=>$profile]);return $site;
+ });
+ \App\Editorial\PublicFeed::invalidate($site->id);
+ $template=app(CurrentSite::class)->run($site,fn()=>app(\App\Themes\Design::class)->current()['template']);
+ $enabled=\App\Themes\Design::prefersWhiteBrandInk(['template'=>$template],$site->publisher_profile??[]);
+ $this->info($site->domain.' template='.$template.' white_brand_ink='.($enabled?'enabled':'disabled'));return 0;
+})->purpose('Enable accessible white text on filled brand controls for one publisher across templates');
 Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section configuration and publish the demo layout} {--archive : Archive demo articles only}',function(){
  if(!app()->environment('local')){$this->error('Demo command is restricted to APP_ENV=local.');return 1;}
  $domain=strtolower((string)($this->option('domain')?:parse_url(config('app.url'),PHP_URL_HOST)));
