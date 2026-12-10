@@ -13,6 +13,12 @@ Artisan::command('platform:initialize',function(){
  if(Website::whereIn('domain',\App\Tenancy\PlatformDomains::reservedHosts())->exists()){$this->error('A reserved platform hostname is already assigned to a publisher.');return 1;}
  app(\Database\Seeders\PlatformSeeder::class)->run();$this->info('Platform catalogue initialized. No publisher or licence created.');return 0;
 });
+Artisan::command('platform:seed-catalogue',function(){
+ if(config('remote.mode')){$this->error('Seed the catalogue on the central platform only.');return 1;}
+ if(!\Illuminate\Support\Facades\Schema::hasColumn('hosting_packages','storage_policy')||!\Illuminate\Support\Facades\Schema::hasColumn('hosting_contracts','storage_policy')){$this->error('Run the pending migrations before seeding the catalogue.');return 1;}
+ app(\Database\Seeders\PlatformSeeder::class)->run();
+ $this->info('Catalogue seeded. Existing rows and agreements retained. Review inactive cloud/hybrid prices before activation.');return 0;
+})->purpose('Insert missing default software plans, GBP prices and hosting packages');
 Artisan::command('platform:configure-captcha {domain}',function(){
  $site=Website::where('domain',strtolower((string)$this->argument('domain')))->firstOrFail();
  $key=$this->ask('Publisher reCAPTCHA site key');$secret=$this->secret('Publisher reCAPTCHA secret key');
