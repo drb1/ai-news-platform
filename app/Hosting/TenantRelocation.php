@@ -12,9 +12,9 @@ use Illuminate\Support\Str;
  * Never copy a shared database, global accounts, central billing, credentials or sessions.
  */
 final class TenantRelocation{
- private const TENANT=['website_members','categories','articles','media_assets','advertisements','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ private const TENANT=['website_members','categories','articles','media_assets','advertisements','website_notices','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
  private const ROOT=['organisations','plans','licences','users','websites'];
- private const ORDER=['organisations','plans','licences','users','websites','website_members','categories','articles','media_assets','advertisements','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ private const ORDER=['organisations','plans','licences','users','websites','website_members','categories','articles','media_assets','advertisements','website_notices','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
