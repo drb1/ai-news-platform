@@ -69,3 +69,5 @@
 
 /* A failed creative must not reserve a permanently empty banner. */
 .public-site .ad-banner[hidden]{display:none!important}
+
+@media(max-width:600px){.public-site .ad-banner:not(.square-ad)>a{height:50px}}
