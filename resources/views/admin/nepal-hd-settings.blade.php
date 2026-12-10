@@ -6,4 +6,4 @@
 @endforeach
 </select></label>
 @endforeach
-</div></section>
+<label>Live TV URL (optional HTTPS)<input name="nepal_hd_live_url" type="url" maxlength="500" value="{{ old('nepal_hd_live_url',$d['nepal_hd_live_url']??'') }}"></label><label>E-paper URL (optional HTTPS)<input name="nepal_hd_epaper_url" type="url" maxlength="500" value="{{ old('nepal_hd_epaper_url',$d['nepal_hd_epaper_url']??'') }}"></label></div></section>
