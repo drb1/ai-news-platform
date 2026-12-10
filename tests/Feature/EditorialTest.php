@@ -106,4 +106,22 @@ class EditorialTest extends TestCase {
   $this->assertDatabaseMissing('media_assets',['website_id'=>$site->id,'name'=>'Too large']);
  }
 
+
+ public function test_optimisation_status_is_batched_owner_only_and_tenant_scoped():void{
+  [$site,$owner,$writer]=$this->setupPublisher();Storage::fake('local');
+  $other=Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Other ads','domain'=>'other-ad-status.example.test','active'=>true]);
+  $create=function($publisher)use($owner){
+   return app(CurrentSite::class)->run($publisher,function()use($publisher,$owner){
+    $asset=MediaAsset::create(['name'=>'Creative','path'=>'sites/'.$publisher->id.'/library/test.gif','user_id'=>$owner->id]);
+    return Advertisement::create(['name'=>'Campaign','media_asset_id'=>$asset->id,'placement'=>'home_top','destination'=>'https://example.com','active'=>false,'starts_at'=>now()]);
+   });
+  };
+  $ad=$create($site);$foreign=$create($other);
+  $url=$this->url($site,'/newsroom/advertisements/optimisation-status').'?'.http_build_query(['ids'=>[$ad->id,$foreign->id]]);
+  $this->actingAs($writer)->getJson($url)->assertForbidden();
+  $this->actingAs($owner)->getJson($url)->assertOk()->assertJsonPath('statuses.'.$ad->id.'.status','Pending')->assertJsonCount(1,'statuses');
+  $this->getJson($this->url($site,'/newsroom/advertisements/optimisation-status'))->assertUnprocessable();
+  $this->get($this->url($site,'/newsroom/advertisements'))->assertOk()->assertSee('data-optimisation-id="'.$ad->id.'"',false)->assertSee('data-optimisation-indicator',false);
+  $this->get($this->url($site,'/newsroom/advertisements/'.$ad->id.'/edit'))->assertOk()->assertSee('data-ad-busy',false);
+ }
 }
