@@ -30,7 +30,7 @@
 <div data-transfer-recent>
 @if($transfer->status==='importing'&&!$transfer->processed)<p role="status">Import approved; waiting for the first source record. If the counter stays at zero, check the WordPress connector status and click Start / Resume if needed. The preflight does not store the full source media, so the source connector must send the second pass.</p>@endif
 @if(count($recent))
-<h3>{{ in_array($transfer->status,['importing','completed'],true)?'Recently processed import records':'Recent preflight records' }}</h3><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Status</th><th>Details</th></tr></thead><tbody>
+<h3>{{ in_array($transfer->status,['importing','completed'],true)?'Recently processed import records':'Recent preflight records' }}</h3><div class="table-scroll" role="region" aria-label="Migration records" tabindex="0"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Status</th><th>Details</th></tr></thead><tbody>
 @foreach($recent as $i)<tr><td>{{ $i->legacy_id }}</td><td>{{ $i->report['title']??'' }}</td><td>{{ $i->state }}</td><td>{{ $i->report['details']??'' }}</td></tr>@endforeach
 </tbody></table></div>
 @endif
@@ -44,7 +44,7 @@
 <p>All imports are drafts until explicitly published. Ready records can be released in batches of 50, preserving original publication dates. Held records require <a href="{{ route('publisher.wordpress.recovery') }}">migration recovery</a>. Changed records are skipped. Publication enables translation eligibility under existing limits.</p>
 @if(count($items))
 <form method="post" action="{{ route('publisher.wordpress.transferRelease',$transfer) }}">@csrf
-<div style="overflow:auto"><table><thead><tr><th>Select</th><th>Legacy ID</th><th>Headline</th></tr></thead><tbody>
+<div class="table-scroll" role="region" aria-label="Migration records" tabindex="0"><table><thead><tr><th>Select</th><th>Legacy ID</th><th>Headline</th></tr></thead><tbody>
 @foreach($items as $i)<tr><td><input type="checkbox" data-recovery-item name="items[]" value="{{ $i->id }}" aria-label="Select {{ $i->legacy_id }}"></td><td>{{ $i->legacy_id }}</td><td><a href="{{ route('admin.edit',$i->article_id) }}">{{ $i->report['title']??'' }}</a></td></tr>@endforeach
 </tbody></table></div>
 <button type="button" class="button secondary" data-recovery-select>Select this batch</button>
