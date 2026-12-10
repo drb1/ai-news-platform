@@ -39,7 +39,25 @@
 .admin-body .newsroom-workspace .notice,.admin-body .newsroom-workspace .error{overflow-wrap:anywhere;border-radius:9px}
 .admin-body .newsroom-workspace fieldset{min-width:0}
 .admin-body .newsroom-sidebar .newsroom-menu-link{min-height:40px}
-.admin-body .newsroom-sidebar .newsroom-brand{overflow:hidden}
+.admin-body .newsroom-sidebar .newsroom-brand{flex:0 0 auto;min-height:76px;overflow:visible;align-items:center;padding:12px 10px;gap:10px}
+.admin-body .newsroom-sidebar .newsroom-brand>img.admin-brand-logo{flex:0 0 44px;width:44px;height:44px;object-fit:contain}
+.admin-body .newsroom-sidebar .newsroom-brand>.brand-mark{flex:0 0 auto}
+.admin-body .newsroom-sidebar .newsroom-brand>span:last-child{flex:1;min-width:0;line-height:1.4}
+.admin-body .newsroom-sidebar .newsroom-brand strong{line-height:1.4;overflow-wrap:anywhere}
+.admin-body .newsroom-sidebar .newsroom-brand small{line-height:1.5}
+.admin-body .newsroom-sidebar .newsroom-menu{flex:0 0 auto;min-width:0}
+/* The topbar is a filled brand surface, unlike the neutral workspace controls. */
+body.admin-body .newsroom-workspace .newsroom-topbar{min-height:68px;padding-block:12px}
+body.admin-body .newsroom-workspace .newsroom-topbar .newsroom-account .button.secondary,
+body.admin-body .newsroom-workspace .newsroom-topbar .newsroom-menu-toggle{background:var(--navy);color:var(--header-ink);border:1px solid var(--header-ink)}
+body.admin-body .newsroom-workspace .newsroom-topbar .newsroom-account .button.secondary:is(:hover,:focus-visible),
+body.admin-body .newsroom-workspace .newsroom-topbar .newsroom-menu-toggle:is(:hover,:focus-visible){background:var(--navy);color:var(--header-ink);border-color:var(--header-ink);box-shadow:0 0 0 2px var(--header-ink)}
+/* Auth has its own complete palette (including dark mode). Never mix it with white workspace inputs/cards. */
+body.admin-body .newsroom-workspace .card.newsroom-auth-card{background:var(--auth-bg);color:var(--auth-ink);border-color:var(--auth-border);max-width:520px}
+body.admin-body .newsroom-workspace .newsroom-auth-card :is(h1,h2,p,label){color:var(--auth-ink)}
+body.admin-body .newsroom-workspace .newsroom-auth-card .form-grid :is(input:not([type=hidden]),select,textarea){background:var(--auth-input);color:var(--auth-ink);border-color:var(--auth-border);caret-color:var(--auth-ink);color-scheme:inherit}
+body.admin-body .newsroom-workspace .newsroom-auth-card .button:not(.secondary){background:var(--red);color:var(--admin-accent-ink);border-color:var(--red)}
+@media(max-width:550px){body.admin-body .newsroom-workspace .newsroom-topbar{padding:10px 12px;gap:8px;min-height:60px}.admin-body .newsroom-workspace .newsroom-account{gap:8px}.admin-body .newsroom-sidebar .newsroom-brand{min-height:72px}}
 @media(max-width:1000px){.admin-body .newsroom-workspace .editor-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.admin-body .newsroom-workspace :is(.cms-fields,.cms-filters,.two-fields){grid-template-columns:minmax(0,1fr)}.admin-body .newsroom-workspace .section-heading{align-items:flex-start}.admin-body .newsroom-workspace .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-body .newsroom-workspace .card{padding:14px}.admin-body .newsroom-workspace .main{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.admin-body .newsroom-workspace *{scroll-behavior:auto}}
