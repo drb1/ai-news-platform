@@ -66,7 +66,7 @@ class PlatformController {
    }
    if($offer['offer_type']==='managed_hosting'){
     if($offer['hosting_package_id']==='custom'){
-     $customHosting=$r->validate(['custom_hosting_price'=>['required','regex:/^[0-9]{1,5}(?:\.[0-9]{1,2})?$/D'],'custom_storage_warning'=>'nullable|integer|min:1|max:100000']);
+     $customHosting=$r->validate(['custom_hosting_price'=>['required','regex:/^[0-9]{1,5}(?:\.[0-9]{1,2})?$/D'],'custom_storage_warning'=>'nullable|integer|min:1|max:100000']+\App\Hosting\StoragePolicy::rules());
      $customHosting['amount_minor']=$this->minorAmount((string)$customHosting['custom_hosting_price']);
     }else $r->validate(['hosting_package_id'=>'required|integer|exists:hosting_packages,id']);
    }
@@ -90,7 +90,7 @@ class PlatformController {
     $price=($custom||$offer['software_period']==='complimentary')?null:PlanPrice::where('plan_id',$plan->id)->where('currency',$offer['software_currency'])->where('period',$offer['software_period'])->first();
     if(!$custom&&$offer['software_period']!=='complimentary'&&!$price)throw ValidationException::withMessages(['software_period'=>'No catalogue price exists for this plan, currency and period. Configure the price in Plans & pricing first.']);
     if($offer['offer_type']==='managed_hosting'){
-     $package=$customHosting?(object)['id'=>null,'name'=>'Custom hosting','price_pence'=>$customHosting['amount_minor'],'storage_warning_gib'=>$customHosting['custom_storage_warning']??null]:DB::table('hosting_packages')->where('id',$offer['hosting_package_id'])->where('active',true)->lockForUpdate()->first();
+     $package=$customHosting?(object)['id'=>null,'name'=>'Custom hosting','price_pence'=>$customHosting['amount_minor'],'storage_warning_gib'=>$customHosting['custom_storage_warning']??null,'storage_policy'=>\App\Hosting\StoragePolicy::encode($customHosting)]:DB::table('hosting_packages')->where('id',$offer['hosting_package_id'])->where('active',true)->lockForUpdate()->first();
      if(!$package)throw ValidationException::withMessages(['hosting_package_id'=>'Choose an available hosting package.']);
     }
     $quote=['type'=>$offer['offer_type'],'plan_id'=>$plan->id,'plan_name'=>$plan->name,'currency'=>$offer['software_currency'],'software_period'=>$offer['software_period'],'software_amount_minor'=>$custom?$custom['amount_minor']:(int)($price?->amount_minor??0),'custom_plan'=>(bool)$custom,
@@ -106,8 +106,10 @@ class PlatformController {
    if($quote){
     $profile=$site->publisher_profile??[];$profile['onboarding_offer']=$quote;
     if($package){
-     DB::table('hosting_contracts')->insert(['publisher_site_id'=>$site->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>$package->price_pence,'storage_warning_gib'=>$package->storage_warning_gib,'billing_interval'=>$offer['hosting_billing_interval'],'next_bill_on'=>$offer['hosting_start_on']??null,'created_at'=>now(),'updated_at'=>now()]);
+     DB::table('hosting_contracts')->insert(['publisher_site_id'=>$site->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>$package->price_pence,'storage_warning_gib'=>$package->storage_warning_gib,'storage_policy'=>$package->storage_policy,'billing_interval'=>$offer['hosting_billing_interval'],'next_bill_on'=>$offer['hosting_start_on']??null,'created_at'=>now(),'updated_at'=>now()]);
      if($package->storage_warning_gib!==null)$profile['storage_warning_gib']=(int)$package->storage_warning_gib;
+     $profile=\App\Hosting\StoragePolicy::apply($profile,$package->storage_policy);
+     if(($profile['hosting_storage_policy']['type']??null)==='cloud'&&$r->hasFile('logo_upload'))throw ValidationException::withMessages(['logo_upload'=>'Connect the cloud media bucket after creating the publisher, then upload the logo.']);
     }
     $site->update(['publisher_profile'=>$profile]);
     $this->audit('organisation.offer_assigned',$org,$quote+['website_id'=>$site->id]);
