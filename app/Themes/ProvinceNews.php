@@ -10,10 +10,10 @@ final class ProvinceNews{
  public const NE=['koshi'=>'कोशी','madhesh'=>'मधेश','bagmati'=>'बागमती','gandaki'=>'गण्डकी','lumbini'=>'लुम्बिनी','karnali'=>'कर्णाली','sudurpashchim'=>'सुदूरपश्चिम'];
  public function feed(array $design,bool $english):array{
   $mapping=$design['province_categories']??[];
-  $categories=Category::where(fn($q)=>$q->whereIn('slug',array_keys(NepalHd::PROVINCES))->orWhereIn('id',array_values($mapping)))->get();
+  $categories=Category::where(fn($q)=>$q->whereIn('slug',array_merge(array_keys(NepalHd::PROVINCES),array_map(fn($slug)=>'province-'.$slug,array_keys(NepalHd::PROVINCES))))->orWhereIn('id',array_values($mapping)))->get();
   $byId=$categories->keyBy('id');$bySlug=$categories->keyBy('slug');$provinces=[];
   foreach(NepalHd::PROVINCES as $slug=>$label){
-   $cat=isset($mapping[$slug])?$byId->get((int)$mapping[$slug]):$bySlug->get($slug);
+   $cat=isset($mapping[$slug])?$byId->get((int)$mapping[$slug]):($bySlug->get($slug)??$bySlug->get('province-'.$slug));
    if($cat)$provinces[$slug]=$cat;
   }
   $choice=request()->query('province');
