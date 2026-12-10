@@ -8,11 +8,34 @@ use Illuminate\Support\Facades\{DB,Storage,Validator};
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 class EditorialController {
- public function categories(Access $access){$access->requirePublisher();return view('admin.categories',['categories'=>Category::withCount('articles')->orderBy('name_en')->paginate(30)]);}
+ public function categories(Request $r,Access $access){
+  $access->requirePublisher();$q=trim($r->validate(['q'=>'nullable|string|max:100'])['q']??'');
+  $categories=Category::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('slug','like','%'.$q.'%')->orWhere('name_ne','like','%'.$q.'%')->orWhere('name_en','like','%'.$q.'%')))->orderBy('name_en')->paginate(30)->withQueryString();
+  foreach($categories as $cat)$cat->articles_count=\App\Models\Article::inCategory((int)$cat->id)->count();
+  return view('admin.categories',compact('categories','q'));
+ }
+ public function deleteCategory(Request $r,Category $category,Access $access){
+  $access->requireOwner();
+  $r->validate(['confirm_slug'=>['required','string',Rule::in([$category->slug])]]);
+  DB::transaction(function()use($category){
+   \App\Models\Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());
+   $cat=Category::lockForUpdate()->findOrFail($category->id);$id=(int)$cat->id;
+   $fail=fn($message)=>throw ValidationException::withMessages(['category'=>$message]);
+   if(\App\Models\Article::inCategory($id)->exists())$fail('This category is assigned to articles. Remove or change those assignments before deleting it.');
+   if(\App\Models\ArticleRevision::where(fn($q)=>$q->where('snapshot->category_id',$id)->orWhereJsonContains('snapshot->additional_category_ids',$id))->exists())$fail('This category is retained by article revision history and cannot be deleted.');
+   $design=\App\Models\WebsiteDesign::first();
+   foreach([$design?->draft??[],$design?->published??[]] as $d){
+    $refs=array_merge($d['menu']??[],array_values($d['province_categories']??[]),array_column($d['sections']??[],'category_id'),array_column($d['homepage_blocks']??[],'category_id'));
+    if(in_array($id,array_map('intval',$refs),true))$fail('Remove this category from draft and published website layouts before deleting it.');
+   }
+   $cat->delete();
+  },3);
+  return redirect()->route('editorial.categories')->with('notice','Unused category deleted. No articles or media were removed.');
+ }
  public function saveCategory(Request $r,Access $access,?Category $category=null){
   $access->requirePublisher();$site=app(CurrentSite::class)->id();
   $d=$r->validate(['slug'=>['required','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D','max:100',Rule::unique('categories','slug')->where('website_id',$site)->ignore($category?->id)],'name_ne'=>'required|string|max:150','name_en'=>'required|string|max:150']);
-  if($category?->exists){if($category->slug!==$d['slug']&&$category->articles()->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
+  if($category?->exists){if($category->slug!==$d['slug']&&\App\Models\Article::inCategory((int)$category->id)->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
   return back()->with('notice','Category saved.');
  }
  public function media(Request $r,Access $access){$access->requirePublisher();$d=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($d['q']??'');return view('admin.media',['assets'=>MediaAsset::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('credit','like','%'.$q.'%')->orWhere('alt_text','like','%'.$q.'%')))->latest('id')->paginate(24)->withQueryString(),'q'=>$q]);}

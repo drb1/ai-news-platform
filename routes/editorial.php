@@ -14,6 +14,7 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::get('/categories',[EditorialController::class,'categories'])->name('categories');
  Route::post('/categories',[EditorialController::class,'saveCategory'])->name('categories.create');
  Route::post('/categories/{category}',[EditorialController::class,'saveCategory'])->name('categories.update');
+ Route::delete('/categories/{category}',[EditorialController::class,'deleteCategory'])->name('categories.delete');
  Route::get('/media/editor-picker',[EditorialController::class,'editorMedia'])->middleware('throttle:60,1')->name('media.editor-picker');
  Route::get('/media',[EditorialController::class,'media'])->name('media');
  Route::post('/media',[EditorialController::class,'upload'])->middleware('throttle:20,1')->name('media.upload');

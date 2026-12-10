@@ -46,6 +46,7 @@
     @if($whiteBrandInk)
         <link rel="stylesheet" href="/css/white-brand-ink.css?v={{ substr(hash_file('sha256',public_path('css/white-brand-ink.css')),0,16) }}">
     @endif
+    <link rel="stylesheet" href="/css/newsroom-refinement.css?v={{ substr(hash_file('sha256',public_path('css/newsroom-refinement.css')),0,16) }}">
     @include('themes.captcha')
     @include('themes.session-activity')
 <style>.newsroom-brand img.admin-brand-logo{object-fit:contain;width:44px;height:44px}</style>

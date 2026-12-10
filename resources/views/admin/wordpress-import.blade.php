@@ -11,7 +11,7 @@
 <p class="muted">Monitor server-side migrations here. The secure operator command runs independently of this page. Refreshes automatically while the page is open.</p>
 <label>Show runs <select data-bulk-filter><option value="all">All runs</option><option value="audit">Preflight audits</option><option value="issues">Needs review</option><option value="completed">Completed</option><option value="blocked">Blocked / interrupted</option></select></label>
 <p data-bulk-message role="status">Loading migration status…</p>
-<div style="overflow:auto"><table data-bulk-table hidden>
+<div class="table-scroll" role="region" aria-label="Migration records" tabindex="0"><table data-bulk-table hidden>
 <thead><tr><th>Source / pass</th><th>Status</th><th>Progress</th><th>Imported</th><th>Skipped</th><th>Review</th><th>Held drafts</th><th>Quarantined</th><th>Missing media</th><th>Retries</th><th>Report</th></tr></thead>
 <tbody data-bulk-rows></tbody>
 </table></div>
@@ -77,13 +77,13 @@
 @endforeach
 </ul></section>
 @endif
-<section class="card"><h2>Article preview (first 100)</h2><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Category</th><th>Language</th><th>UTC date</th><th>State</th><th>Missing images</th><th>Comments</th><th>Details</th></tr></thead><tbody>
+<section class="card"><h2>Article preview (first 100)</h2><div class="table-scroll" role="region" aria-label="Migration records" tabindex="0"><table><thead><tr><th>Legacy ID</th><th>Headline</th><th>Category</th><th>Language</th><th>UTC date</th><th>State</th><th>Missing images</th><th>Comments</th><th>Details</th></tr></thead><tbody>
 @foreach($job->report['preview'] as $row)
 <tr><td>{{ $row['id'] }}</td><td>{{ $row['title'] }}</td><td>{{ $row['category'] }}</td><td>{{ $row['language'] }}</td><td>{{ $row['date'] }}</td><td>{{ $row['status'] }}</td><td>{{ $row['missing'] }}</td><td>{{ $row['comments'] }}</td><td>{{ $row['details']??'' }}</td></tr>
 @endforeach
 </tbody></table></div></section>
 @if($job->report['results'])
-<section class="card"><h2>Committed results</h2><div style="overflow:auto"><table><thead><tr><th>Legacy ID</th><th>Outcome</th><th>Imported comments</th></tr></thead><tbody>
+<section class="card"><h2>Committed results</h2><div class="table-scroll" role="region" aria-label="Migration records" tabindex="0"><table><thead><tr><th>Legacy ID</th><th>Outcome</th><th>Imported comments</th></tr></thead><tbody>
 @foreach(array_slice($job->report['results'],-100) as $result)
 <tr><td><a href="{{ route('admin.edit',$result['article_id']) }}">{{ $result['id'] }}</a></td><td>{{ $result['status'] }}</td><td>{{ $result['comments'] }}</td></tr>
 @endforeach
