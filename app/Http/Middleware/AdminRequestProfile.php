@@ -26,6 +26,8 @@ final class AdminRequestProfile
      'status'=>isset($response)?$response->getStatusCode():null,
      'duration_ms'=>round((hrtime(true)-$start)/1e6,2),
      'db_queries'=>count($queries),'db_ms'=>round(array_sum(array_column($queries,'time')),2),
+     'db_max_ms'=>round(max([0,...array_column($queries,'time')]),2),'db_slow_queries'=>count(array_filter($queries,fn($q)=>($q['time']??0)>=50)),
+     'response_bytes'=>isset($response)&&is_string($body=$response->getContent())?strlen($body):null,
      'memory_delta_bytes'=>memory_get_usage(true)-$memory,
      'peak_memory_bytes'=>memory_get_peak_usage(true),
     ]);
