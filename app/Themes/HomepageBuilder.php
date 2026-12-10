@@ -5,8 +5,8 @@ namespace App\Themes;
 final class HomepageBuilder
 {
  public const MAX_BLOCKS=60;
- public const TYPES=['breaking'=>'Breaking news','headlines'=>'Featured headlines','hero'=>'Featured video','shorts'=>'Short videos','latest'=>'Latest news','popular'=>'Most read','category'=>'Category section','ad'=>'Advertisement placement'];
- public const SINGLETONS=['breaking','headlines','hero','shorts','latest','popular'];
+ public const TYPES=['breaking'=>'Breaking news','headlines'=>'Featured headlines','hero'=>'Featured video','shorts'=>'Short videos','latest'=>'Latest news','popular'=>'Most read','province'=>'Province news (7 provinces)','category'=>'Category section','ad'=>'Advertisement placement'];
+ public const SINGLETONS=['breaking','headlines','hero','shorts','latest','popular','province'];
  public static function enabled(array $design):bool{return ($design['homepage_mode']??'legacy')==='blocks';}
  public static function customSlot(string $id):string{return 'hb_'.$id;}
  public static function validSlot(string $slot):bool{return preg_match('/^hb_[a-f0-9]{24}$/D',$slot)===1;}
@@ -35,7 +35,7 @@ final class HomepageBuilder
   if(!empty($d['homepage_blocks'])&&is_array($d['homepage_blocks']))return self::blocks($d);
   $out=[];$add=function($type,$settings=[])use(&$out){$out[]=array_replace(['id'=>bin2hex(random_bytes(12)),'type'=>$type,'title'=>'','title_en'=>'','layout'=>'grid','category_id'=>null,'video_autoplay'=>true,'video_featured_id'=>null],$settings);};
   $ad=function($slot)use($d,$add){if(in_array($slot,array_merge($d['slots']??[],$d['reader_slots']??[]),true))$add('ad',['placement'=>$slot,'title_en'=>ucfirst(str_replace('_',' ',$slot))]);};
-  $add('breaking');$ad('home_after_breaking_1');$ad('home_after_breaking_2');$add('headlines');$ad('home_before_video');$add('hero');$ad('home_after_video');$add('shorts');$ad('home_top');$add('latest');$ad('home_between');
+  $add('breaking');$ad('home_after_breaking_1');$ad('home_after_breaking_2');$add('headlines');$ad('home_before_video');$add('hero');$ad('home_after_video');$add('shorts');$ad('home_top');$add('latest');$ad('home_between');if($d['province_news_enabled']??false)$add('province');
   foreach($d['sections']??[] as $index=>$section){
    if(($section['layout']??'')==='shorts')continue;
    $add('category',$section);$ad('home_after_'.($index+1));$ad('home_after_'.($index+1).'_extra');
