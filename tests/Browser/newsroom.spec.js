@@ -8,7 +8,13 @@ test('article gallery and breadcrumbs use published watermarked media',async({pa
 });
 test('structured editor supports text, library images and server recovery',async({page},info)=>{
  await page.goto('/login');await page.locator('input[name=email]').fill('ci-editor@example.test');await page.locator('input[name=password]').fill('CI-only-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();
- await expect(page).toHaveURL(/\/newsroom\/?$/);await page.goto('/newsroom/articles/create');await expect(page.locator('.tiptap.ProseMirror')).toBeVisible();await page.locator('#headline').fill('Browser draft '+info.project.name);
+ await expect(page).toHaveURL(/\/newsroom\/?$/);
+ await expect(page.locator('link[href*="/build/admin-newsroom.css"]')).toHaveCount(1);
+ await expect(page.locator('script[src*="/build/admin-shell.js"]')).toHaveCount(1);
+ await expect(page.locator('script[src*="/build/news-editor.js"],script[src*="/build/admin-editor-support.js"]')).toHaveCount(0);
+ await page.evaluate(()=>{const a=document.createElement('a');a.href='#test-fragment';document.body.append(a);a.click();});
+ await expect(page.locator('html')).not.toHaveAttribute('data-admin-navigating','true');
+await page.goto('/newsroom/articles/create');await expect(page.locator('script[src*="/build/admin-editor-support.js"]')).toHaveCount(1);await expect(page.locator('.tiptap.ProseMirror')).toBeVisible();await page.locator('#headline').fill('Browser draft '+info.project.name);
  await page.locator('.tiptap.ProseMirror').fill('First test paragraph');await page.locator('#insert-inline-image').click();const picker=page.locator('[data-editor-media-picker][data-select-id="editor-asset"]');await picker.locator('[data-editor-media-search]').fill('Browser test image');await picker.locator('[data-editor-media-find]').click();await expect(picker.locator('[data-editor-media-options] option')).toHaveText('Browser test image');await picker.locator('[data-editor-media-use]').click();await expect(page.locator('#editor-asset option:checked')).toHaveText('Browser test image');await page.locator('#editor-caption-en').fill('Inline test image');await page.locator('#editor-image-confirm').click();
  await expect(page.locator('.structured-photo')).toBeVisible();await page.locator('.structured-photo').getByRole('button',{name:'Text below'}).click();await page.keyboard.type('Last test paragraph');
  await expect(page.locator('#draft-save-status')).toContainText('saved to server',{timeout:15000});
