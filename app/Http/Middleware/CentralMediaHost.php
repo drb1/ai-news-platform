@@ -21,7 +21,8 @@ final class CentralMediaHost{
    return response($robots,200,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'private, no-store'])->prepare($r);
   }
   if(!preg_match('~^/media/([1-9][0-9]{0,17})/([1-9][0-9]{0,17})/(ne|en)/(featured|inline/([1-9][0-9]{0,17}))\\.webp$~D',$r->getPathInfo(),$m))return $error(404);
-  if(array_diff(array_keys($r->query()),['w'])||($r->has('w')&&(!config('lnn.responsive_news_images',false)||!is_string($r->query('w'))||!in_array($r->query('w'),array_map('strval',NewsImage::WIDTHS),true))))return $error(404);
+  $query=$r->query->all();
+  if(array_diff(array_keys($query),['w'])||(array_key_exists('w',$query)&&(!config('lnn.responsive_news_images',false)||!is_string($query['w'])||!in_array($query['w'],array_map('strval',NewsImage::WIDTHS),true))))return $error(404);
   // Reject partial requests rather than allowing a range response into an edge cache.
   if($r->headers->has('Range'))return $error(416);
   $siteId=(int)$m[1];
