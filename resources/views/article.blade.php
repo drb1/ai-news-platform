@@ -14,7 +14,7 @@
     $shareUrl=$article->publicUrl($english);
     $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
     $editionImage=$article->editionImage($english);$editionCredit=$article->editionCredit($english);
-    $shareImage=$editionImage?\App\Editorial\CentralMedia::featured($article,$english):null;
+    $shareImage=$editionImage?\App\Editorial\CentralMedia::featured($article,$english,true,false):null;
     $shareSite=app(\App\Themes\Design::class)->current()['name'];
 @endphp
 @section('lang', $english?'en':'ne')
