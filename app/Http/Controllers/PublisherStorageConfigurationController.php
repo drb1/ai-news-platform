@@ -23,6 +23,7 @@ final class PublisherStorageConfigurationController{
   try{$storage->test($p);}catch(\Throwable){return redirect()->route('platform.publisherStorage.show',$site->id)->withErrors(['storage'=>'Connection verification failed. Check provider, bucket, region, access and read/write/list permissions.']);}
   DB::transaction(function()use($site,$purpose,$p){
    $s=Website::lockForUpdate()->findOrFail($site->id);abort_if($s->remote_server_id,422);
+   if($purpose==='media'&&($s->publisher_profile['hosting_storage_policy']['type']??null)==='local')throw \Illuminate\Validation\ValidationException::withMessages(['storage'=>'Local-only hosting terms exclude cloud uploads.']);
    $p->save();$settings=$s->publisher_profile??[];$settings[$purpose.'_storage_uuid']=$p->uuid;if($purpose==='media')$settings['media_storage_mode']='own';$s->update(['publisher_profile'=>$settings]);
    PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'website.storage_profile_created','subject_type'=>'Website','subject_id'=>$s->id,'details'=>['purpose'=>$purpose,'profile'=>$p->uuid]]);
   });
