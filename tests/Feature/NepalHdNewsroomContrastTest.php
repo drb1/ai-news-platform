@@ -18,7 +18,7 @@ final class NepalHdNewsroomContrastTest extends TestCase{
    $settings=array_replace(app(Design::class)->defaults(),['template'=>'nepal-hd','accent'=>'#ff0000','header'=>'#113e68']);
    WebsiteDesign::updateOrCreate([],['draft'=>$settings,'published'=>$settings,'revision'=>1]);
   });
-  $this->actingAs($owner);
+  $this->actingAs($owner)->withSession(['publisher_session_version'=>(int)$owner->fresh()->session_version]);
   $url='http://'.$site->domain.'/newsroom';
   $this->get($url)->assertOk()->assertSee('admin-theme-nepal-hd')->assertSee('--admin-accent-ink:#ffffff',false)->assertSee('--red:'.Design::whiteInkBackground('#ff0000'),false)->assertSee('/css/nepal-hd-admin.css',false);
   app(CurrentSite::class)->run($site,function(){
