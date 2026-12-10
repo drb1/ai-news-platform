@@ -12,6 +12,19 @@ class AppServiceProvider extends ServiceProvider {
   foreach([\App\Models\Article::class,\App\Models\AiOutput::class,\App\Models\Category::class] as $model){
    foreach(['saved','deleted'] as $event)$model::$event(function($row){$id=(int)$row->website_id;if($id>0)\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Editorial\PublicFeed::invalidate($id));});
   }
+  // Only changes affecting dashboard membership/counts invalidate this cache.
+  $invalidateCounts=static function($row):void{
+   $id=(int)$row->website_id;
+   if($id>0)\Illuminate\Support\Facades\DB::afterCommit(fn()=>\App\Editorial\NewsroomCounters::invalidate($id));
+  };
+  \App\Models\Article::created($invalidateCounts);
+  \App\Models\Article::deleted($invalidateCounts);
+  \App\Models\Article::updated(function($row)use($invalidateCounts){
+   if($row->wasChanged(['status','user_id','category_id','is_short','demo_media_type','youtube_id']))$invalidateCounts($row);
+  });
+  \App\Models\Category::created($invalidateCounts);
+  \App\Models\Category::deleted($invalidateCounts);
+  \App\Models\Category::updated(function($row)use($invalidateCounts){if($row->wasChanged('slug'))$invalidateCounts($row);});
   $key=static function(Request $r):string{
    $site=app(CurrentSite::class)->id();
    $reader=auth('reader')->user();
