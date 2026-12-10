@@ -31,7 +31,6 @@ final class CommercialMedia{
     }
    }
    // Only public campaign creatives, never arbitrary media or private originals.
-   abort_unless(MediaObjects::exists($asset->path),404);
    return MediaObjects::response($asset->path,$headers+['Cross-Origin-Resource-Policy'=>'cross-origin']);
   }catch(\League\Flysystem\FilesystemException|\Aws\Exception\AwsException $e){
    Log::warning('Commercial media storage unavailable',['website_id'=>app(CurrentSite::class)->id(),'campaign_id'=>$ad->id,'exception'=>$e::class]);
