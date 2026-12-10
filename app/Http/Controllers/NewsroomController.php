@@ -4,16 +4,35 @@ use App\Models\{Article,Category,AiOutput};use App\Services\NewsAi;use Illuminat
 class NewsroomController {
  private function access():\App\Editorial\Access{return app(\App\Editorial\Access::class);}
  public function index(Request $r){
+  $filters=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|string|max:24','language'=>'nullable|string|max:2','category'=>'nullable|integer|min:0','cursor'=>'nullable|string|max:512','page'=>'nullable|integer|min:1|max:100000']);
   $author=$this->access()->publisher()?null:(int)$r->user()->id;
   $q=Article::newsOnly();if($author!==null)$q->where('user_id',$author);
   $counts=app(\App\Editorial\NewsroomCounters::class)->get($author);
-  $language=$r->query('language');if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
-  $filters=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|string|max:24','language'=>'nullable|string|max:2','category'=>'nullable|integer|min:0']);
+  $language=$filters['language']??null;if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
   $status=$filters['status']??'';$search=trim($filters['q']??'');$category=(int)($filters['category']??0);
   if(in_array($status,['draft','review','scheduled','published','archived'],true))$q->where('status',$status);
   if($search!=='')$q->where('title','like','%'.$search.'%');
   if($category>0)$q->inCategory($category);
-  return view('admin.index',['articles'=>$q->select(['id','category_id','user_id','title','author_name','source_language','image_path','status','scheduled_at','updated_at'])->with(['category:id,name_en','user:id,name'])->latest('updated_at')->orderByDesc('id')->simplePaginate(20)->withQueryString(),'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get()]);
+  $list=$q->select(['id','category_id','user_id','title','author_name','source_language','image_path','status','scheduled_at','updated_at'])->with(['category:id,name_en','user:id,name'])->latest('updated_at')->orderByDesc('id');
+  // Cursor pagination needs non-null ordered columns. Preserve old numbered links
+  // and unusual legacy rows with missing timestamps instead of silently hiding them.
+  $legacyPage=isset($filters['page'])&&!isset($filters['cursor']);
+  $missingTimestamp=Article::where('is_short',false)->whereNull('updated_at')->exists();
+  if($legacyPage||$missingTimestamp){
+   $articles=$list->simplePaginate(20);
+  }else{
+   $cursor=null;
+   if(isset($filters['cursor'])){
+    try{
+     $cursor=\Illuminate\Pagination\Cursor::fromEncoded($filters['cursor']);
+     $timestamp=$cursor?->parameter('updated_at');$id=$cursor?->parameter('id');
+     if(!$cursor||!is_string($timestamp)||!preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/D',$timestamp)||!strtotime($timestamp)||!is_scalar($id)||!ctype_digit((string)$id)||(int)$id<1)throw new \UnexpectedValueException();
+    }catch(\Throwable){abort(422,'Invalid article pagination cursor. Open the article list again.');}
+   }
+   $articles=$list->cursorPaginate(20,['*'],'cursor',$cursor);
+  }
+  $articles->appends(array_filter(array_intersect_key($filters,array_flip(['q','status','language','category'])),fn($v)=>$v!==null&&$v!==''));
+  return view('admin.index',['articles'=>$articles,'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get(['id','name_en'])]);
  }
  private function form(Article $article){
   $canPublish=$this->access()->publisher();$outputs=collect();$assets=collect();$authors=collect();$aiJobs=collect();
