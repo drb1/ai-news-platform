@@ -13,7 +13,7 @@ final class AdminQueryPlan{
   $queries=[
    'Article list'=>$list,
    'Published filter'=>(clone $list)->where('status','published'),
-   'Article counters'=>(clone $base)->selectRaw('status, COUNT(*) AS total')->groupBy('status'),
+   'Article counters'=>app(NewsroomCounters::class)->query($author),
    'Media picker'=>MediaAsset::query()->select(['id','name','alt_text'])->orderByDesc('id')->limit(21),
   ];
   if($search!==''){
