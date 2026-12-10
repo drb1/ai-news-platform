@@ -9,8 +9,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 final class PlatformStorageController{
  public function index(ServerOverview $server,StorageInventory $inventory){
   $sites=Website::whereNull('remote_server_id')->select('id','name','domain','active','organisation_id','publisher_profile')->orderBy('name')->paginate(25);
-  $snapshots=[];$requested=[];
-  foreach($sites as $site){$snapshots[$site->id]=$inventory->snapshot($site->id);$requested[$site->id]=$inventory->pending($site->id);}
+  $ids=$sites->pluck('id')->all();$snapshots=$inventory->snapshots($ids);$requested=$inventory->pendingMany($ids);
   return view('platform.server-storage',['server'=>$server->read(),'sites'=>$sites,'snapshots'=>$snapshots,'requested'=>$requested]);
  }
  public function status(ServerOverview $server){return response()->json($server->read())->header('Cache-Control','private, no-store');}
