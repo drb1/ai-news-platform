@@ -15,16 +15,17 @@ class PlatformController {
   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>class_basename($model),'subject_id'=>$model->id,'details'=>$details]);
  }
  public function index(){
+  $sites=Website::query()->toBase()->selectRaw('COUNT(*) AS total, COUNT(CASE WHEN active = ? THEN 1 END) AS active_sites',[true])->first();
   return view('platform.index',[
-   'counts'=>['organisations'=>Organisation::count(),'websites'=>Website::count(),'active_sites'=>Website::where('active',true)->count(),'licences'=>Licence::where('status','active')->where('starts_at','<=',now())->where(fn($q)=>$q->where('ends_at','>',now())->orWhere(fn($q)=>$q->whereNull('ends_at')->whereIn('kind',['lifetime','complimentary'])))->count()],
+   'counts'=>['organisations'=>Organisation::count(),'websites'=>(int)$sites->total,'active_sites'=>(int)$sites->active_sites,'licences'=>Licence::where('status','active')->where('starts_at','<=',now())->where(fn($q)=>$q->where('ends_at','>',now())->orWhere(fn($q)=>$q->whereNull('ends_at')->whereIn('kind',['lifetime','complimentary'])))->count()],
    'kinds'=>Licence::select('kind',DB::raw('count(*) as total'))->groupBy('kind')->get(),
    'usage'=>DB::table('ai_usages')->where('created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get(),
    'audits'=>PlatformAudit::with('actor')->latest('id')->limit(12)->get(),
   ]);
  }
  public function organisations(Request $r){
-  $q=trim((string)$r->query('q',''));
-  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
+  $filters=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($filters['q']??'');
+  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->orderBy('id')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
  }
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
@@ -218,7 +219,8 @@ class PlatformController {
   return (int)$whole*100+(int)str_pad($fraction,2,'0');
  }
  public function plans(){
-  return view('platform.plans',['plans'=>Plan::withCount(['licences','billingOrders'])->orderByDesc('active')->orderBy('name')->orderByDesc('id')->paginate(20),'prices'=>PlanPrice::with('plan')->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
+  $plans=Plan::withCount(['licences','billingOrders'])->orderByDesc('active')->orderBy('name')->orderByDesc('id')->paginate(20);
+  return view('platform.plans',['plans'=>$plans,'prices'=>PlanPrice::whereIn('plan_id',$plans->pluck('id'))->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
  }
  public function createPlan(Request $r){
   $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
