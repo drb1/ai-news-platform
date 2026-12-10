@@ -60,14 +60,19 @@ class NewsController {
   $comments=$tree(0,1)->reverse()->values();
   return view('article',compact('article','english','translation','related','comments'));
  }
- public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article,[],[]);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);abort_unless(\App\Editorial\MediaObjects::exists($media->path),404);return $this->publicImageResponse($media->path);}
- public function image(Article $article){$edition=request('edition');$article=$this->getPublic($article,[],in_array($edition,['en','ne'],true)?['translation']:[]);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path&&\App\Editorial\MediaObjects::exists($path),404);return $this->publicImageResponse($path);}
+ public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article,[],[]);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);return $this->publicImageResponse($media->path);}
+ public function image(Article $article){$edition=request('edition');$article=$this->getPublic($article,[],in_array($edition,['en','ne'],true)?['translation']:[]);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path,404);return $this->publicImageResponse($path);}
  private function publicImageResponse(string $path){
   $width=\App\Editorial\NewsImage::requestedWidth();
-  $target=app(\App\Editorial\NewsImage::class)->path($path,$width);
+  try{$target=app(\App\Editorial\NewsImage::class)->path($path,$width);}
+  catch(\League\Flysystem\FilesystemException|\Aws\Exception\AwsException $e){
+   \Illuminate\Support\Facades\Log::warning('Public image storage temporarily unavailable',['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'exception'=>$e::class]);
+   return response('Image temporarily unavailable.',503,['Cache-Control'=>'private, no-store','Retry-After'=>'30','Content-Type'=>'text/plain']);
+  }
   $response=response()->file(Storage::disk('local')->path($target),['Content-Type'=>'image/webp','Cache-Control'=>'public, no-cache','X-Content-Type-Options'=>'nosniff']);
   // The derivative filename binds the source and logo contents, renderer version and width.
   // Revalidate through the live public route before returning 304.
+  $response->headers->set('X-News-Image-Cache',request()->attributes->get('news.image.cache','MISS'));
   $response->setEtag(pathinfo($target,PATHINFO_FILENAME),true);
   $response->isNotModified(request());return $response;
  }
