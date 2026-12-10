@@ -50,7 +50,7 @@
             $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
             $groups['Advanced'][]=['publisher.monitoring','Monitoring','publisher.monitoring','≋'];
             $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
-            if((int)$site->id===(int)$site->organisation->websites()->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
+            if((int)$site->id===(int)\App\Models\Website::where('organisation_id',$site->organisation_id)->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
         }
     @endphp
     <div class="newsroom-shell">
