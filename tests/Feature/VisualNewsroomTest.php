@@ -43,4 +43,23 @@ class VisualNewsroomTest extends TestCase {
   $this->actingAs($owner)->withSession(['_token'=>$token])->post('http://'.$site->domain.'/newsroom/articles/'.$article->id.'/ai/translation',['_token'=>$token])->assertRedirect();
   $usage=\App\Models\AiUsage::withoutGlobalScopes()->where('website_id',$site->id)->where('article_id',$article->id)->where('kind','translation')->firstOrFail();(new \App\Jobs\GenerateNewsAi($site->id,$usage->id))->handle();$this->assertDatabaseHas('ai_outputs',['article_id'=>$article->id,'kind'=>'translation']);
  }
+
+ public function test_editor_loads_only_referenced_media_and_search_is_paginated_and_scoped():void{
+  [$site,$owner,$writer]=$this->setupPublisher();
+  $other=Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Other library','domain'=>'other-editor-media.example.test','active'=>true]);
+  [$article,$asset]=app(CurrentSite::class)->run($site,function()use($owner){
+   $asset=\App\Models\MediaAsset::create(['name'=>'Attached photo','path'=>'sites/'.app(CurrentSite::class)->id().'/library/attached.png','user_id'=>$owner->id]);
+   for($i=0;$i<25;$i++)\App\Models\MediaAsset::create(['name'=>'Searchable library image '.$i,'path'=>'sites/'.app(CurrentSite::class)->id().'/library/'.$i.'.png','user_id'=>$owner->id]);
+   $article=Article::create(['category_id'=>Category::firstOrFail()->id,'user_id'=>$owner->id,'slug'=>'editor-media-test','title'=>'Test article','body'=>'Body','status'=>'draft','inline_media'=>[['asset_id'=>$asset->id,'after'=>1]]]);
+   return [$article,$asset];
+  });
+  $foreign=app(CurrentSite::class)->run($other,fn()=>\App\Models\MediaAsset::create(['name'=>'Searchable foreign image','path'=>'sites/'.$other->id.'/library/foreign.png','user_id'=>$owner->id]));
+  $root='http://'.$site->domain;
+  $this->actingAs($owner)->get($root.'/newsroom/articles/'.$article->id.'/edit')->assertOk()->assertViewHas('assets',fn($assets)=>$assets->count()===1&&$assets->first()->id===$asset->id)->assertSee('Attached photo')->assertDontSee('Searchable library image');
+  $url=$root.'/newsroom/media/editor-picker';
+  $this->getJson($url.'?q=Searchable')->assertOk()->assertJsonCount(20,'items')->assertJsonPath('more',true)->assertDontSee('Searchable foreign image');
+  $this->getJson($url.'?q=Searchable&page=2')->assertOk()->assertJsonCount(5,'items')->assertJsonPath('more',false);
+  $this->getJson($url.'?'.http_build_query(['ids'=>[$asset->id,$foreign->id]]))->assertOk()->assertJsonCount(1,'items')->assertJsonPath('items.0.id',$asset->id);
+  $this->actingAs($writer)->getJson($url.'?q=Searchable')->assertForbidden();
+ }
 }

@@ -54,6 +54,19 @@ class EditorialController {
   $optimisation=\App\Editorial\AdOptimisation::status($selected);
   return response()->view('admin.ad-campaign',compact('ad','placements','enabled','selected','optimisation'))->header('Cache-Control','private, no-store');
  }
+ public function editorMedia(Request $r,Access $access){
+  $access->requirePublisher();
+  $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000','ids'=>'nullable|array|list|max:50','ids.*'=>'integer|min:1|distinct']);
+  $query=MediaAsset::query()->select(['id','name','alt_text']);
+  if(isset($d['ids'])){
+   $rows=$query->whereIn('id',$d['ids'])->get();$more=false;
+  }else{
+   $q=trim($d['q']??'');
+   $page=$query->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))->orderByDesc('id')->simplePaginate(20);
+   $rows=$page->getCollection();$more=$page->hasMorePages();
+  }
+  return response()->json(['items'=>$rows->map(fn($asset)=>['id'=>$asset->id,'name'=>$asset->name,'alt_text'=>$asset->alt_text,'url'=>route('editorial.media.image',$asset,false)])->values(),'more'=>$more])->header('Cache-Control','private, no-store');
+ }
  public function adMedia(Request $r,Access $access){
   $access->requireOwner();
   $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000']);
