@@ -638,3 +638,8 @@ Artisan::command('platform:central-media {--domain=} {--enable} {--disable}',fun
 
 Artisan::command('platform:cdn-purge-queue',function(){if(config('remote.mode')||!\Illuminate\Support\Facades\Schema::hasTable('cdn_purges'))return 0;$this->info('Purged '.app(\App\Hosting\CdnPurgeQueue::class)->process().' prefixes.');return 0;});
 \Illuminate\Support\Facades\Schedule::command('platform:cdn-purge-queue')->everyMinute()->withoutOverlapping();
+
+Artisan::command('platform:cdn-dns-queue',function(){if(config('remote.mode')||!\Illuminate\Support\Facades\Schema::hasTable('cdn_dns_jobs'))return 0;$this->info('DNS records provisioned or confirmed: '.app(\App\Hosting\CdnOperations::class)->processDns());return 0;});
+Artisan::command('platform:cdn-health',function(){if(config('remote.mode')||!\Illuminate\Support\Facades\Schema::hasTable('cdn_settings'))return 0;$result=app(\App\Hosting\CdnOperations::class)->health();$this->info($result===null?'Not configured':($result?'Reachable':'Unreachable'));return $result===false?1:0;});
+\Illuminate\Support\Facades\Schedule::command('platform:cdn-dns-queue')->everyMinute()->withoutOverlapping();
+\Illuminate\Support\Facades\Schedule::command('platform:cdn-health')->everyFiveMinutes()->withoutOverlapping();
