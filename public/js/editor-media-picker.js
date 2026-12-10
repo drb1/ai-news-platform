@@ -1,5 +1,5 @@
 (()=>{
- const form=document.getElementById('news-article-form');
+ const form=document.getElementById('news-article-form')||document.querySelector('form[data-editor-media-url]');
  if(!form?.dataset.editorMediaUrl)return;
  const inline=document.getElementById('editor-asset'),featured=document.getElementById('featured-media-asset');
  const find=(select,id)=>Array.from(select?.options??[]).find(o=>o.value===String(id));
