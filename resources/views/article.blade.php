@@ -97,7 +97,7 @@
 </section>
 @endif
 @if(!$original && !$article->is_demo)
-    <p class="disclosure">{{ $english?'Translated English edition.':'अनूदित नेपाली संस्करण।' }}</p>
+    <p class="disclosure">{{ $english?'Translated edition.':'अनूदित संस्करण।' }}</p>
 @endif
 
 <div class="article-body formatted">
