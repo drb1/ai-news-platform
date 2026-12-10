@@ -17,7 +17,7 @@ class NewsroomController {
   // Cursor pagination needs non-null ordered columns. Preserve old numbered links
   // and unusual legacy rows with missing timestamps instead of silently hiding them.
   $legacyPage=isset($filters['page'])&&!isset($filters['cursor']);
-  $missingTimestamp=Article::where('is_short',false)->whereNull('updated_at')->exists();
+  $missingTimestamp=Article::where('is_short',false)->when($author!==null,fn($b)=>$b->where('user_id',$author))->whereNull('updated_at')->exists();
   if($legacyPage||$missingTimestamp){
    $articles=$list->simplePaginate(20);
   }else{
@@ -26,7 +26,7 @@ class NewsroomController {
     try{
      $cursor=\Illuminate\Pagination\Cursor::fromEncoded($filters['cursor']);
      $timestamp=$cursor?->parameter('updated_at');$id=$cursor?->parameter('id');
-     if(!$cursor||!is_string($timestamp)||!preg_match('/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?$/D',$timestamp)||!strtotime($timestamp)||!is_scalar($id)||!ctype_digit((string)$id)||(int)$id<1)throw new \UnexpectedValueException();
+     if(!$cursor||!is_string($timestamp)||!preg_match('/^(\d{4})-(\d{2})-(\d{2})[ T](?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?$/D',$timestamp,$date)||!checkdate((int)$date[2],(int)$date[3],(int)$date[1])||!is_scalar($id)||!ctype_digit((string)$id)||(int)$id<1)throw new \UnexpectedValueException();
     }catch(\Throwable){abort(422,'Invalid article pagination cursor. Open the article list again.');}
    }
    $articles=$list->cursorPaginate(20,['*'],'cursor',$cursor);
