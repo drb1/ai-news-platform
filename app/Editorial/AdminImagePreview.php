@@ -41,6 +41,7 @@ final class AdminImagePreview{
  private function generate(string $source,int $width,string $target):void{
   $disk=Storage::disk('local');$disk->makeDirectory(self::ROOT);
   $root=$disk->path(self::ROOT);
+  if(!is_writable($root))throw new \RuntimeException('Preview cache unreadable.');
   if(disk_free_space($root)<512*1024*1024)throw new \RuntimeException('Preview storage unavailable.');
   // Two shared local conversion slots, bounded wait, no queued encoder work.
   $lock=null;$until=microtime(true)+2;
