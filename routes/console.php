@@ -575,3 +575,39 @@ Artisan::command('news:worker-check',function(){
  $this->line(json_encode(['queues'=>$queues,'active_usage'=>$usage,'stale_queued'=>DB::table('ai_usages')->where('status','queued')->where('updated_at','<=',now()->subMinutes(30))->count(),'stale_started'=>DB::table('ai_usages')->where('status','started')->where('updated_at','<=',now()->subMinutes(5))->count()],JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
  return 0;
 })->purpose('Report local AI queue depth and stale usage counts without job payloads or credentials');
+
+
+Artisan::command('news:recover-wordpress-categories {--domain=} {--province-only} {--execute}',function(){
+ $site=Website::where('domain',strtolower((string)$this->option('domain')))->whereNull('remote_server_id')->where('active',true)->first();
+ if(!$site){$this->error('Specify an active local publisher domain.');return 1;}
+ $execute=(bool)$this->option('execute');$provinceOnly=(bool)$this->option('province-only');
+ return app(CurrentSite::class)->run($site,function()use($site,$execute,$provinceOnly){
+  $active=fn()=>\App\Models\WordPressTransfer::whereIn('status',['created','preflight','awaiting_approval','importing'])->exists();
+  if($execute&&$active()){$this->error('Finish the active WordPress transfer before recovery.');return 1;}
+  $report=['mode'=>$execute?'execute':'preview','province_only'=>$provinceOnly,'scanned'=>0,'articles_needing_categories'=>0,'articles_updated'=>0,'over_limit_assignments'=>0,'missing_assignments'=>[]];
+  foreach(\App\Models\Article::whereNotNull('legacy_id')->select('id')->lazyById(100) as $candidate){
+   $work=function()use($candidate,$execute,$provinceOnly,$site,$active,&$report){
+    if($execute){Website::lockForUpdate()->findOrFail($site->id);if($active())throw new \RuntimeException('WordPress transfer started; recovery stopped.');}
+    // Lock transfer items before the article, matching the transfer release path.
+    $items=$execute?\App\Models\WordPressTransferItem::where('article_id',$candidate->id)->whereNull('released_at')->lockForUpdate()->get():collect();
+    $q=\App\Models\Article::query();if($execute)$q->lockForUpdate();
+    $a=$q->find($candidate->id);if(!$a||($a->legacy_data['source']??null)!=='wordpress')return;
+    $report['scanned']++;
+    $plan=\App\Import\WordPressCategories::plan($a->legacy_data,(int)$a->category_id,$a->additional_category_ids??[],$provinceOnly);
+    $report['over_limit_assignments']+=$plan['overflow'];
+    if(!$plan['missing'])return;
+    $report['articles_needing_categories']++;
+    foreach($plan['missing'] as $slug=>$names)$report['missing_assignments'][$slug]=($report['missing_assignments'][$slug]??0)+1;
+    if(!$execute)return;
+    $revision=$a->revision;
+    $a->update(['additional_category_ids'=>\App\Import\WordPressCategories::apply($plan),'revision'=>$revision+1]);
+    app(\App\Editorial\Workflow::class)->record($a,$a->status,null,'wordpress_category_recovery');
+    foreach($items as $item)if($item->article_revision===$revision)$item->update(['article_revision'=>$a->revision]);
+    $report['articles_updated']++;
+   };
+   if($execute)DB::transaction($work);else $work();
+  }
+  $this->line(json_encode($report,JSON_UNESCAPED_UNICODE|JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));
+  return 0;
+ });
+})->purpose('Preview or append retained WordPress categories for one publisher; never modifies media or publication state');
