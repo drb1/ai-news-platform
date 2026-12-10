@@ -160,7 +160,7 @@
             <nav class="nav"><div class="wrap nav-inner"><a href="{{ \App\Themes\Edition::route('home') }}">{{ \App\Themes\Edition::say('गृहपृष्ठ','Home') }}</a><a href="{{ \App\Themes\Edition::route('shorts') }}" @if(request()->routeIs('shorts','shorts.en')) aria-current="page" @endif>{{ \App\Themes\Edition::say('छोटा भिडियो','Shorts') }}</a>@foreach($design->menu($d)->reject(fn($cat)=>in_array($cat->slug,['shorts','demo-shorts'],true)) as $cat)<a href="{{ \App\Themes\Edition::route('category',$cat->slug) }}">{{ \App\Themes\Edition::category($cat) }}</a>@endforeach</div></nav>
         @endif
     </header>
-    <main class="wrap main">
+    <main class="wrap main" @if($d['template']==='nepal-hd') id="nnh-content" @endif>
         @if(!$isLead && $d['template']!=='nepal-hd' && !\App\Themes\HomepageBuilder::enabled($d) && request()->routeIs('home','home.en','design.preview'))
             @include('advertisement',['placement'=>'home_top'])
         @endif
