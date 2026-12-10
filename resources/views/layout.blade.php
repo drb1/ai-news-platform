@@ -53,7 +53,7 @@
 <link rel="stylesheet" href="/build/typography.css">
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=3">
-<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=9">
+<link rel="stylesheet" href="/css/auth-contrast.css?v=1"><link rel="stylesheet" href="/css/discussion.css?v=1"><link rel="stylesheet" href="/css/shorts-feed.css?v=1"><link rel="stylesheet" href="/css/daily-briefing.css?v=1"><link rel="stylesheet" href="/css/publisher-branding.css?v=1"><link rel="stylesheet" href="/css/news-thumbnails.css?v=1"><link rel="stylesheet" href="/css/home-headlines-ads.css?v=9"><link rel="stylesheet" href="/css/reader-page-loading.css?v=1">
     @endif
     @if(is_file(public_path('js/reader-theme.js')))
         <script>{!! file_get_contents(public_path('js/reader-theme.js')) !!}</script>
@@ -78,6 +78,13 @@
 <body class="public-site theme-{{ array_key_exists($d['template'],\App\Themes\Design::TEMPLATES)?$d['template']:'lead' }}" style="--red:{{ $accent }};--deep:{{ $accent }};--navy:{{ $header }};--accent-ink:{{ \App\Themes\Design::ink($accent) }};--header-ink:{{ \App\Themes\Design::ink($header) }};--accent-text:{{ \App\Themes\Design::ink($accent)==='#ffffff'?$accent:'#142539' }}">
     @if($design->preview())
         <div class="preview-banner">Private design preview · Not published <a href="{{ route('design.index') }}">Back to design</a></div>
+    @endif
+    <div id="reader-page-loading" class="reader-page-loading" data-page-label="{{ \App\Themes\Edition::say('पृष्ठ खुल्दैछ…','Loading page…') }}" data-article-label="{{ \App\Themes\Edition::say('समाचार खुल्दैछ…','Loading article…') }}">
+        <div class="reader-loading-track" aria-hidden="true"><span></span></div>
+        <div class="reader-loading-label" role="status" aria-live="polite"><span class="reader-loading-spinner" aria-hidden="true"></span><span data-loading-label></span></div>
+    </div>
+    @if(is_file(public_path('js/reader-page-loading.js')))
+        <script>{!! file_get_contents(public_path('js/reader-page-loading.js')) !!}</script>
     @endif
     <div class="page-scroll-progress" aria-hidden="true"><span></span></div>
     <header class="site-header">

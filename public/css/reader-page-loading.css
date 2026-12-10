@@ -1,0 +1,12 @@
+/* Lightweight native-navigation feedback, not a blocking splash screen. */
+.reader-page-loading{display:none;position:fixed;inset:0 0 auto;z-index:10001;pointer-events:none;color:var(--ink,#191b20)}
+html[data-reader-loading] .reader-page-loading{display:block;animation:reader-loading-reveal .15s .16s both}
+html[data-reader-loading] .page-scroll-progress{visibility:hidden}
+.reader-loading-track{height:3px;width:100%;overflow:hidden;background:color-mix(in srgb,var(--red,#de1c3e) 22%,transparent)}
+.reader-loading-track span{display:block;width:34%;height:100%;background:var(--red,#de1c3e);transform:translateX(-100%);animation:reader-loading-travel 1.25s ease-in-out infinite}
+.reader-loading-label{display:flex;align-items:center;gap:9px;width:max-content;max-width:calc(100% - 24px);margin:10px auto 0;padding:8px 13px;border:1px solid var(--line,#d5d7db);border-radius:999px;background:var(--paper,#fff);color:var(--ink,#191b20);box-shadow:0 3px 15px #0002;font-size:13px;font-weight:650;line-height:1.5}
+.reader-loading-spinner{display:block;flex:0 0 15px;width:15px;height:15px;border:2px solid var(--red,#de1c3e);border-inline-end-color:transparent;border-radius:50%;animation:reader-loading-rotate .8s linear infinite}
+@keyframes reader-loading-travel{to{transform:translateX(300%)}}
+@keyframes reader-loading-rotate{to{transform:rotate(360deg)}}
+@keyframes reader-loading-reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){html[data-reader-loading] .reader-page-loading{animation:none}.reader-loading-track span{animation:none;transform:none;width:100%}.reader-loading-spinner{animation:none}}
