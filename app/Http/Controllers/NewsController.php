@@ -38,7 +38,7 @@ class NewsController {
   if($ids){$case='CASE articles.id ';foreach($ids as $i=>$id)$case.='WHEN '.(int)$id.' THEN '.(int)$i.' ';$query->orderByRaw($case.'ELSE 1001 END');}
   return view('home',['articles'=>$query->latest('published_at')->orderByDesc('id')->paginate(12)->withQueryString(),'category'=>null,'search'=>$q]);
  }
- public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);if(in_array($category->slug,['shorts','demo-shorts'],true))return redirect(Edition::route('shorts'));$articles=$category->articles()->visible()->newsOnly()->forEdition(Edition::english())->with('user')->latest('published_at')->orderByDesc('id')->paginate(24);
+ public function category(Category $category){abort_if(str_starts_with($category->slug,'demo-')&&!\App\Editorial\DemoNews::allowed(),404);if(in_array($category->slug,['shorts','demo-shorts'],true))return redirect(Edition::route('shorts'));$articles=Article::inCategory($category->id)->visible()->newsOnly()->with('category')->forEdition(Edition::english())->with('user')->latest('published_at')->orderByDesc('id')->paginate(24);
   // The scoped relationship already guarantees this category for every row.
   foreach($articles->getCollection() as $item)$item->setRelation('category',$category);
   return view('home',['articles'=>$articles,'category'=>$category]);}
