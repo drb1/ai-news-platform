@@ -32,6 +32,11 @@ final class CentralMediaHostTest extends TestCase{
   $r=$this->get($base.'/ne/featured.webp?w=320')->assertOk()->assertHeader('Content-Type','image/webp');
   $this->assertStringContainsString('s-maxage=60',$r->baseResponse->headers->get('Cache-Control'));
   $this->assertFalse($r->baseResponse->headers->has('Set-Cookie'));
+  foreach(['Authorization'=>'Bearer test-placeholder','Cookie'=>'test_cookie=1'] as $header=>$value){
+   $private=$this->get($base.'/ne/featured.webp?w=320',[$header=>$value])->assertOk();
+   $this->assertStringContainsString('no-store',$private->baseResponse->headers->get('Cache-Control'));
+   $this->assertStringNotContainsString('s-maxage',$private->baseResponse->headers->get('Cache-Control'));
+  }
   $this->get($base.'/ne/inline/'.$asset->id.'.webp')->assertOk();
   foreach([$base.'/en/featured.webp',$base.'/ne/inline/'.$unused->id.'.webp',$base.'/ne/featured.webp?w=999','https://cdn.example.test/media/'.$other->id.'/'.$a->id.'/ne/featured.webp','https://cdn.example.test/newsroom','https://cdn.example.test/platform-admin/login'] as $url){
    $bad=$this->get($url)->assertNotFound();$this->assertStringContainsString('no-store',$bad->baseResponse->headers->get('Cache-Control'));
