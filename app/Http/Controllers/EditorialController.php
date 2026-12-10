@@ -26,7 +26,7 @@ class EditorialController {
   if($r->expectsJson()){$r->session()->flash('notice',$notice);return response()->json(['uploaded'=>true,'asset_id'=>$asset->id,'redirect'=>route('editorial.media',[],false),'message'=>$notice],201);}
   return back()->with('notice',$notice);
  }
- public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Request $r,Access $access){
   $access->requireOwner();
   $filter=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:running,scheduled,paused,expired','placement'=>'nullable|string|max:50']);
