@@ -6,7 +6,7 @@ final class CdnPurgeQueue{
  public static function enqueue(int $site,?int $article=null):void{
   $host=CentralMedia::host();if($site<1||$host===''||config('remote.mode'))return;
   try{
-   if(!Schema::hasTable('cdn_purges'))return;
+   if(!Schema::hasTable('cdn_purges')||!\App\Models\CdnSetting::whereKey(1)->exists())return;
    $prefix=$host.'/media/'.$site.'/'.($article&&$article>0?$article.'/':'');
    DB::table('cdn_purges')->upsert([['prefix'=>$prefix,'generation'=>bin2hex(random_bytes(16)),'attempts'=>0,'due_at'=>now(),'last_error'=>null,'created_at'=>now(),'updated_at'=>now()]],['prefix'],['generation','attempts','due_at','last_error','updated_at']);
   }catch(\Throwable){Log::warning('CDN invalidation queue unavailable',['website_id'=>$site]);}
