@@ -21,9 +21,9 @@ final class CentralMedia{
   if(!$article->hasEdition($english))return null;
   return 'https://'.self::host().'/media/'.$site->id.'/'.$article->id.'/'.($english?'en':'ne');
  }
- public static function featured(Article $article,bool $english,bool $absolute=true):string{
+ public static function featured(Article $article,bool $english,bool $absolute=true,bool $explicitEdition=true):string{
   $base=self::base($article,$english);
-  return $base?$base.'/featured.webp':route('article.image',['article'=>$article->slug,'edition'=>$english?'en':'ne'],$absolute);
+  return $base?$base.'/featured.webp':route('article.image',($explicitEdition||$article->retainedEdition($english))?['article'=>$article->slug,'edition'=>$english?'en':'ne']:$article->slug,$absolute);
  }
  public static function inline(Article $article,int $asset,bool $english):string{
   $base=self::base($article,$english);
