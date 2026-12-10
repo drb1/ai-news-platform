@@ -15,7 +15,7 @@ final class NepalHd{
   $mapping=$design['province_categories']??[];
   $provinces=[];
   foreach(self::PROVINCES as $slug=>$label){
-   $cat=isset($mapping[$slug])?$byId->get((int)$mapping[$slug]):$bySlug->get($slug);
+   $cat=isset($mapping[$slug])?$byId->get((int)$mapping[$slug]):($bySlug->get($slug)??$bySlug->get('province-'.$slug));
    if($cat)$provinces[$slug]=$cat;
   }
   $query=Article::visible()->newsOnly()->forEdition($english)->with(['category','user'])->latest('published_at')->orderByDesc('id');

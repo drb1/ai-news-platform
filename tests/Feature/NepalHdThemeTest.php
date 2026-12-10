@@ -19,7 +19,7 @@ final class NepalHdThemeTest extends TestCase{
   foreach([$original,$site] as $publisher){
    app(CurrentSite::class)->run($publisher,function()use($publisher,$site,$user){
     $category=Category::create(['slug'=>'koshi','name_ne'=>'कोशी प्रदेश','name_en'=>'Koshi']);
-    $other=Category::create(['slug'=>'bagmati','name_ne'=>'बागमती प्रदेश','name_en'=>'Bagmati']);
+    $other=Category::create(['slug'=>'province-bagmati','name_ne'=>'बागमती प्रदेश','name_en'=>'Bagmati']);
     foreach([['ne',$category,'Koshi'],['en',$category,'English'],['ne',$other,'Bagmati']] as [$lang,$cat,$suffix]){
      $title=($publisher->id===$site->id?'NepalHD':'Original').$suffix;
      Article::create(['category_id'=>$cat->id,'user_id'=>$user->id,'slug'=>strtolower($title),'title'=>$title,'body'=>'Published content','source_language'=>$lang,'status'=>'published','published_at'=>now()->subMinute()]);
@@ -39,6 +39,9 @@ final class NepalHdThemeTest extends TestCase{
    request()->query->set('province','koshi');
    $feeds=app(NepalHd::class)->feeds(app(Design::class)->current(),false);
    $this->assertSame(['NepalHDKoshi'],$feeds['regionStories']->pluck('title')->all());
+   $this->assertSame('province-bagmati',$feeds['provinces']['bagmati']->slug);
+   $shared=app(\App\Themes\ProvinceNews::class)->feed(app(Design::class)->current(),false);
+   $this->assertSame('province-bagmati',$shared['provinces']['bagmati']->slug);
   });
   $this->get('http://'.$original->domain.'/')->assertOk()->assertDontSee('theme-nepal-hd')->assertSee('OriginalKoshi')->assertDontSee('NepalHDKoshi');
   $this->get($url.'/news/nepalhdkoshi')->assertOk()->assertSee('nnh-article-layout');

@@ -56,7 +56,7 @@ class NewsroomController {
     $aiJobs=$jobs->whereIn('id',$latest)->get()->keyBy('kind');
    }
   }
-  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(['id','name_ne','name_en']),'outputs'=>$outputs,'assets'=>$assets,'inlineMedia'=>$inlineMedia,'canPublish'=>$canPublish,'authors'=>$authors,'aiJobs'=>$aiJobs,'events'=>$article->exists?$article->events()->with('actor:id,name')->latest('id')->limit(20)->get():collect()]);
+  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(['id','slug','name_ne','name_en']),'outputs'=>$outputs,'assets'=>$assets,'inlineMedia'=>$inlineMedia,'canPublish'=>$canPublish,'authors'=>$authors,'aiJobs'=>$aiJobs,'events'=>$article->exists?$article->events()->with('actor:id,name')->latest('id')->limit(20)->get():collect()]);
  }
  public function create(){return $this->form(new Article);}
  public function store(Request $r){
