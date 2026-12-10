@@ -23,3 +23,7 @@ Production images are crawlable only for publishers with search indexing enabled
 ## Limitations
 
 Edge configuration, purge API, billing/traffic statistics, UI controls, dedicated server support, branded custom media hostnames and live verification are subsequent steps. Do not enable in production before testing. This host does not replace the media service or storage provider. No automatic purge calls or external accounts are changed.
+
+## Apache authorization forwarding
+
+Use `SetEnvIfNoCase ^Authorization$ "(.+)" HTTP_AUTHORIZATION=$1` in the application virtual host. The old `(.*)` pattern can create an empty authorization server variable on anonymous requests; Laravel's strict header-presence check then returns private/no-store. Keep that application guard intact. After rebuilding the container, test the same media URL through Apache directly without credentials and with a dummy bearer header or cookie. Only the anonymous response should contain `public` and `s-maxage=60` when the configured TTL is 60. Never use real credentials for this test.
