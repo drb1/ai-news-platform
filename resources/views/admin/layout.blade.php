@@ -24,7 +24,7 @@
 @endif
 <link rel="stylesheet" href="/css/editorial-quality.css?v=2">
 @if(request()->routeIs('publisher.password.*'))
-<script src="/js/reader-theme.js?v=2"></script>
+<script src="/js/reader-theme.js?v=3"></script>
 <link rel="stylesheet" href="/css/auth-contrast.css?v=1">
 @endif
 <link rel="stylesheet" href="/css/publisher-branding.css?v=1">
