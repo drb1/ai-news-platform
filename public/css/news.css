@@ -12,3 +12,6 @@
 .public-site .article-body :is(h1,h2,h3,h4,h5,h6){text-align:start;line-height:1.45;overflow-wrap:anywhere}
 .public-site .article-body :is(p,span){font-size:inherit}
 .public-site .article-body :is(pre,code,figcaption){text-align:start}
+
+.public-site .article-page .article-meta{font-size:15px}
+.public-site .article-page .disclosure{font-size:14px}
