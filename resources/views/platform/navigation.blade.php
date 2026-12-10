@@ -10,7 +10,7 @@
   $groups['Infrastructure'][]=['platform.hosting.index','Hosting & quotas','platform.hosting.index|platform.hosting.pool.*|platform.hosting.allocation.*|platform.hosting.quota'];
   $groups['Infrastructure'][]=['platform.hosting.operations','Health & alerts','platform.hosting.operations'];
   $groups['Billing'][]=['platform.hosting.commercial','Hosting subscriptions','platform.hosting.commercial'];
-  $groups['Billing'][]=['platform.commercial.index','Customers & orders','platform.commercial.index|platform.commercial.order.*'];
+  $groups['Billing'][]=['platform.commercial.index','Customers & orders','platform.commercial.index|platform.commercial.order.*|platform.commercial.ticket'];
   $groups['Billing'][]=['platform.commercial.invoices','Invoices','platform.commercial.invoices'];
   $groups['Settings']=[['platform.globalAi.index','AI services','platform.globalAi.*']];
   $groups['Advanced']=[['platform.remote.index','Dedicated servers','platform.remote.*'],['platform.commercial.business','Revenue & resellers','platform.commercial.business'],['platform.commercial.terms','Agreements & promotions','platform.commercial.terms']];
