@@ -28,23 +28,36 @@ final class NewsImage{
   $version=self::VERSION.($width===null?'':'|responsive-v2-'.$width);
   $disk=Storage::disk('local');
   $design=app(Design::class);
-  $asset=$design->logo($design->current());
-  abort_unless(MediaObjects::exists($source),404);
-  $logoPath=$asset&&MediaObjects::exists($asset->path)?$asset->path:null;
-  // Local originals use immutable upload names. Include size/mtime and logo/name to
-  // invalidate replaced files; remote originals retain content-hash verification.
-  $key=null;
-  if(!MediaObjects::remote($source)&&(!$logoPath||!MediaObjects::remote($logoPath))){
-   $signature=fn($p)=>[$p,$disk->size($p),$disk->lastModified($p)];
-   $key='watermark-pointer:'.app(CurrentSite::class)->id().':'.hash('sha256',json_encode([$signature($source),$logoPath?$signature($logoPath):$design->current()['name'],$version],JSON_THROW_ON_ERROR));
-   try{$target=Cache::get($key);}catch(\Throwable){$target=null;}
-   if($target){if(is_string($target)&&str_starts_with($target,'sites/'.app(CurrentSite::class)->id().'/watermarked/')&&$disk->exists($target))return $target;}
+  $settings=$design->current();$asset=$design->logo($settings);
+  abort_unless(MediaObjects::owned($source),404);
+  $expectedLogo=$asset?->path;
+  if($expectedLogo)abort_unless(MediaObjects::owned($expectedLogo),404);
+  $key=NewsImageIndex::key($source,$expectedLogo,$settings['name'],$version);
+  if($target=NewsImageIndex::read($key)){
+   request()->attributes->set('news.image.cache','HIT');
+   return $target;
   }
-  $target=MediaObjects::withFile($source,function($full)use($asset,$design,$source,$disk,$logoPath,$width,$version){
-   if($logoPath)return MediaObjects::withFile($logoPath,fn($logo)=>$this->branded($source,$full,$logo,$disk,$width,$version));
-   return $this->branded($source,$full,$this->textMark($design->current()['name']),$disk,$width,$version);
-  });
-  if($key)try{Cache::put($key,$target,now()->addMinutes(5));}catch(\Throwable){}return $target;
+  $generate=function()use($source,$disk,$expectedLogo,$settings,$width,$version,$key){
+   // Another request may have generated the same derivative while we waited.
+   if($target=NewsImageIndex::read($key)){
+    request()->attributes->set('news.image.cache','HIT');
+    return $target;
+   }
+   request()->attributes->set('news.image.cache','MISS');
+   // Only cold requests consult the private original or publisher logo.
+   if(!MediaObjects::remote($source))abort_unless(MediaObjects::exists($source),404);
+   $logoPath=$expectedLogo&&MediaObjects::exists($expectedLogo)?$expectedLogo:null;
+   $target=MediaObjects::withFile($source,function($full)use($settings,$source,$disk,$logoPath,$width,$version){
+    if($logoPath)return MediaObjects::withFile($logoPath,fn($logo)=>$this->branded($source,$full,$logo,$disk,$width,$version));
+    return $this->branded($source,$full,$this->textMark($settings['name']),$disk,$width,$version);
+   });
+   // Never cache a text fallback under the identity of a missing configured logo.
+   if($logoPath===$expectedLogo&&$key===NewsImageIndex::key($source,$expectedLogo,$settings['name'],$version))NewsImageIndex::remember($key,$target);
+   NewsImageIndex::touch($target);return $target;
+  };
+  if(!$key)return $generate();
+  try{return Cache::lock('news-image-index:'.app(CurrentSite::class)->id().':'.$key,180)->block(5,$generate);}
+  catch(LockTimeoutException){abort(503,'Image preparation temporarily busy.',['Retry-After'=>'5','Cache-Control'=>'private, no-store']);}
  }
  private function branded(string $source,string $full,string $logo,$disk,?int $width,string $version):string{
   abort_unless($logo&&is_file($logo),503,'A publisher logo is required for public news images.');

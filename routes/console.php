@@ -532,6 +532,10 @@ Artisan::command('news:admin-counter-check {--domain=}',function(){
 })->purpose('Compare live and cached publisher newsroom counters without modifying articles');
 
 
+Artisan::command('news:prune-public-images {--execute : Delete expired generated files}',function(){
+ $this->line(json_encode(\App\Editorial\NewsImageIndex::prune((bool)$this->option('execute')),JSON_THROW_ON_ERROR|JSON_PRETTY_PRINT));return 0;
+})->purpose('Preview or prune disposable public WebP derivatives and expired image pointers');
+\Illuminate\Support\Facades\Schedule::command('news:prune-public-images --execute')->dailyAt('03:50')->withoutOverlapping(120)->runInBackground();
 Artisan::command('news:prune-admin-previews',function(){
  $this->info('Expired admin previews removed: '.app(\App\Editorial\AdminImagePreview::class)->prune());return 0;
 })->purpose('Remove disposable admin thumbnails older than 14 days');

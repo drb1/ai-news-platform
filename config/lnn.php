@@ -1,5 +1,8 @@
 <?php
 return [
+ 'news_image_origin_ttl'=>env('NEWS_IMAGE_ORIGIN_TTL',21600),
+ 'news_image_retention_days'=>env('NEWS_IMAGE_RETENTION_DAYS',30),
+ 'news_image_cdn_ttl'=>env('NEWS_IMAGE_CDN_TTL',0),
  'responsive_news_images'=>env('RESPONSIVE_NEWS_IMAGES',false),
  'public_ad_selection'=>env('PUBLIC_AD_SELECTION',true),
  'public_feed_cache_store'=>env('PUBLIC_FEED_CACHE_STORE',null),

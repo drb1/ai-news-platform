@@ -24,7 +24,7 @@ final class MediaObjects{
   return Storage::disk('local');
  }
  public static function exists(string $path):bool{return self::owned($path)&&self::disk($path)->exists($path);}
- public static function delete(string|array $paths):void{foreach((array)$paths as $path)self::disk($path)->delete($path);}
+ public static function delete(string|array $paths):void{foreach((array)$paths as $path)NewsImageIndex::mutate($path,fn()=>self::disk($path)->delete($path));}
  public static function newPath(string $folder,string $filename):string{
   $root='sites/'.app(CurrentSite::class)->id().'/';
   $site=app(CurrentSite::class)->get();$mode=$site->publisher_profile['media_storage_mode']??'default';
@@ -34,7 +34,7 @@ final class MediaObjects{
  }
  public static function put(string $path,mixed $bytes):void{
   $disk=self::disk($path);
-  app(\App\Hosting\MediaQuota::class)->write(app(CurrentSite::class)->id(),$bytes,function()use($disk,$path,$bytes){if(!$disk->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');},self::remote($path));
+  app(\App\Hosting\MediaQuota::class)->write(app(CurrentSite::class)->id(),$bytes,function()use($disk,$path,$bytes){NewsImageIndex::mutate($path,function()use($disk,$path,$bytes){if(!$disk->put($path,$bytes))throw new \RuntimeException('Media storage write failed.');});},self::remote($path));
  }
  public static function upload(UploadedFile $file,string $folder):string{
   $ext=match($file->getMimeType()){'image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp','image/gif'=>'gif',default=>throw new \RuntimeException('Unsupported image.')};
