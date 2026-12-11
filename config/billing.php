@@ -1,5 +1,6 @@
 <?php
 return [
+ 'gateway_settlement_enabled'=>env('BILLING_GATEWAY_SETTLEMENT_ENABLED',false),
  'gateway_live_enabled'=>env('BILLING_GATEWAY_LIVE_ENABLED',false),
  'test_enabled'=>env('BILLING_TEST_ENABLED',false),
  'stripe_secret'=>env('STRIPE_SECRET'),
