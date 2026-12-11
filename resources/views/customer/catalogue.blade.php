@@ -24,7 +24,18 @@
 @if($package['hosting'])<p>Hosting: {{ $package['hosting']['name'] }} · £{{ number_format($package['hosting']['first_period_pence']/100,2) }} / {{ $package['hosting']['interval'] }}</p><p><strong>First period total: £{{ number_format(($package['software_amount_minor']+$package['hosting']['first_period_pence'])/100,2) }}</strong></p>@else<p>Independent hosting: a registered server and technical review are required.</p>@endif
 @if($package['included_ai_daily']!==null)<p>Included daily AI operations: @foreach($package['included_ai_daily'] as $kind=>$count){{ ucfirst($kind) }} {{ $count }}@unless($loop->last), @endunless @endforeach. Additional usage uses prepaid credits.</p>@endif
 @if($packageAgreement)<p><a href="{{ route('platform.customer.agreements') }}">Review and accept the current agreement</a></p>@endif
-<form method="post" action="{{ route('platform.customer.order') }}">@csrf<input type="hidden" name="order_type" value="publisher_package"><input type="hidden" name="nonce" value="{{ $packageNonce }}"><label>Publisher name, domain and requirements<textarea name="note" maxlength="1000"></textarea></label><label><input type="checkbox" name="confirmed" value="1" required> Request the reviewed package; no automatic charge or deployment.</label><button>Submit package request</button></form>
+<form method="post" enctype="multipart/form-data" action="{{ route('platform.customer.order') }}">@csrf<input type="hidden" name="order_type" value="publisher_package"><input type="hidden" name="nonce" value="{{ $packageNonce }}"><h3>Set up your publication</h3>
+<label>Publication name<input name="publisher_name" maxlength="150" value="{{ old('publisher_name') }}" placeholder="Your news brand"></label>
+<label>Platform subdomain prefix<input name="publisher_slug" maxlength="50" pattern="[a-z0-9]([a-z0-9-]*[a-z0-9])?" value="{{ old('publisher_slug') }}" placeholder="your-news"><small>Platform suffix: {{ config('lnn.publisher_base_domain')?:'Not configured' }}</small></label>
+<label>Custom domain (optional)<input name="custom_domain" maxlength="253" value="{{ old('custom_domain') }}" placeholder="news.example.com"><small>Must be owned by you and verified. Custom domains require reviewed setup.</small></label>
+<label>Brand accent<input type="color" name="primary_color" value="{{ old('primary_color','#b4232b') }}"></label>
+<label>Header colour<input type="color" name="secondary_color" value="{{ old('secondary_color','#142539') }}"></label>
+@if(config('commercial.self_service_enabled')&&app(\App\Billing\StripeCheckout::class)->packageLiveEnabled())
+<label>Logo (optional for instant setup)<input type="file" name="logo_upload" accept="image/png,image/jpeg,image/webp"><small>Up to 5 MB. Reviewed packages can upload branding once linked.</small></label>
+<label><input type="checkbox" name="self_service" value="1"> Instant setup and secure checkout (eligible local managed hosting, platform subdomain, matching monthly/annual terms only).</label>
+@endif
+<label>Other requirements<textarea name="note" maxlength="1000">{{ old('note') }}</textarea></label>
+<label><input type="checkbox" name="confirmed" value="1" required> Confirm the quoted terms and setup. Instant setup proceeds to Stripe; reviewed setup does not collect payment.</label><button>Continue</button></form>
 @endif
 </section>
 <h2>Additional services</h2>
