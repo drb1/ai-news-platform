@@ -1,12 +1,10 @@
 <?php
 return [
  'signup_alert_email'=>env('COMMERCIAL_SIGNUP_ALERT_EMAIL'),
- 'signup_sms_enabled'=>env('COMMERCIAL_SIGNUP_SMS_ENABLED',false),
- 'signup_sms_to'=>env('COMMERCIAL_SIGNUP_SMS_TO'),
- 'signup_sms_daily_limit'=>(int)env('COMMERCIAL_SIGNUP_SMS_DAILY_LIMIT',20),
- 'twilio_sid'=>env('COMMERCIAL_TWILIO_ACCOUNT_SID'),
- 'twilio_token'=>env('COMMERCIAL_TWILIO_AUTH_TOKEN'),
- 'twilio_from'=>env('COMMERCIAL_TWILIO_FROM'),
+ 'telegram_enabled'=>env('COMMERCIAL_TELEGRAM_ENABLED',false),
+ 'telegram_bot_token'=>env('COMMERCIAL_TELEGRAM_BOT_TOKEN'),
+ 'telegram_chat_id'=>env('COMMERCIAL_TELEGRAM_CHAT_ID'),
+ 'telegram_daily_limit'=>(int)env('COMMERCIAL_TELEGRAM_DAILY_LIMIT',100),
  'self_service_enabled'=>env('COMMERCIAL_SELF_SERVICE_ENABLED',false),
  'self_service_wildcard_ready'=>env('COMMERCIAL_SELF_SERVICE_WILDCARD_READY',false),
  'registration_enabled'=>env('COMMERCIAL_REGISTRATION_ENABLED',false),
