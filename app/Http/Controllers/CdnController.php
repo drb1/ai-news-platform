@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 use App\Editorial\{CentralMedia,PublicFeed};
-use App\Hosting\{CloudflareCdn,CdnPurgeQueue};
+use App\Hosting\{CloudflareCdn,CdnPurgeQueue,CdnCachePolicy};
 use App\Models\{CdnSetting,PlatformAudit,Website};
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB};
@@ -13,7 +13,7 @@ final class CdnController{
  private function back(string $message){return redirect()->route('platform.cdn.index')->with('notice',$message);}
  public function index(CloudflareCdn $api){
   $this->central();
-  return view('platform.cdn',['settings'=>$api->settings(),'sites'=>Website::orderBy('id')->paginate(30),'host'=>CentralMedia::host(),'ttl'=>max(0,min(60,(int)config('lnn.news_image_cdn_ttl',0))),'pending'=>DB::table('cdn_purges')->count(),'failed'=>DB::table('cdn_purges')->whereNotNull('last_error')->count(),'dnsPending'=>DB::table('cdn_dns_jobs')->count(),'dnsFailed'=>DB::table('cdn_dns_jobs')->whereNotNull('last_error')->count()]);
+  return view('platform.cdn',['settings'=>$api->settings(),'sites'=>Website::orderBy('id')->paginate(30),'host'=>CentralMedia::host(),'ttl'=>CdnCachePolicy::baseline(),'pending'=>DB::table('cdn_purges')->count(),'failed'=>DB::table('cdn_purges')->whereNotNull('last_error')->count(),'dnsPending'=>DB::table('cdn_dns_jobs')->count(),'dnsFailed'=>DB::table('cdn_dns_jobs')->whereNotNull('last_error')->count()]);
  }
  public function save(Request $r,CloudflareCdn $api){
   $this->central();$d=$r->validate(['zone_id'=>'required|regex:/^[a-f0-9]{32}$/D','zone_name'=>'required|string|max:253','cdn_api_token'=>'nullable|string|min:20|max:512','origin_ipv4'=>'nullable|ipv4','auto_dns'=>'nullable|boolean']);
@@ -26,18 +26,24 @@ final class CdnController{
   return $this->back('Cloudflare zone verified; settings encrypted and saved. Purge, DNS and analytics permissions are checked separately when used.');
  }
  public function publisher(Request $r,int $website){
-  $this->central();$r->validate(['enabled'=>'required|boolean','commercial'=>'nullable|boolean','versioned'=>'nullable|boolean']);
+  $this->central();$r->validate(['enabled'=>'required|boolean','commercial'=>'nullable|boolean','versioned'=>'nullable|boolean','news_cdn_ttl'=>'nullable|integer|in:0,60,300,900,3600','ttl_confirm'=>'nullable|accepted']);
   DB::transaction(function()use($r,$website){$site=Website::whereNull('remote_server_id')->lockForUpdate()->findOrFail($website);
    abort_if($r->boolean('enabled')&&(!$site->active||CentralMedia::host()===''||Website::where('domain',CentralMedia::host())->exists()),422,'An active local publisher and unused central CDN host are required.');
-   $profile=$site->publisher_profile??[];$profile['central_media_enabled']=$r->boolean('enabled');$profile['commercial_cdn_enabled']=$r->boolean('enabled')&&$r->boolean('commercial');$profile['versioned_cdn_urls']=$r->boolean('enabled')&&$r->boolean('versioned');$site->update(['publisher_profile'=>$profile]);
-   $this->audit('publisher_settings',$site->id,['enabled'=>$profile['central_media_enabled'],'commercial'=>$profile['commercial_cdn_enabled'],'versioned'=>$profile['versioned_cdn_urls']]);
+   $profile=$site->publisher_profile??[];$profile['central_media_enabled']=$r->boolean('enabled');$profile['commercial_cdn_enabled']=$r->boolean('enabled')&&$r->boolean('commercial');$profile['versioned_cdn_urls']=$r->boolean('enabled')&&$r->boolean('versioned');if($r->filled('news_cdn_ttl')){
+    $requested=(int)$r->input('news_cdn_ttl');
+    if($requested>CdnCachePolicy::baseline()&&(!$profile['versioned_cdn_urls']||!$r->boolean('ttl_confirm')||!CdnSetting::whereKey(1)->exists()))throw ValidationException::withMessages(['news_cdn_ttl'=>'Extended TTL requires revisioned URLs, configured Cloudflare and explicit acknowledgement.']);
+    $profile['news_cdn_ttl']=$requested;
+   }else{unset($profile['news_cdn_ttl']);}
+   if(!$profile['versioned_cdn_urls']&&($profile['news_cdn_ttl']??0)>CdnCachePolicy::baseline())unset($profile['news_cdn_ttl']);
+   $site->update(['publisher_profile'=>$profile]);
+   $this->audit('publisher_settings',$site->id,['enabled'=>$profile['central_media_enabled'],'commercial'=>$profile['commercial_cdn_enabled'],'versioned'=>$profile['versioned_cdn_urls'],'news_cdn_ttl'=>$profile['news_cdn_ttl']??null]);
    DB::afterCommit(fn()=>PublicFeed::invalidate($site->id));
-  });return $this->back('Publisher CDN preferences saved. Existing cached content may remain for up to the configured TTL.');
+  });return $this->back('Publisher CDN preferences saved. Existing edge entries may remain until a successful purge or their previous TTL expires.');
  }
  public function purge(Request $r,int $website){
   $this->central();$r->validate(['confirm'=>'accepted']);$site=Website::findOrFail($website);
   abort_unless(app(CloudflareCdn::class)->settings(),422,'Configure Cloudflare first.');
-  CdnPurgeQueue::enqueue($site->id);$this->audit('purge_requested',$site->id);return $this->back('Publisher purge queued. Check pending and failed counts; not yet confirmed by Cloudflare.');
+  if(!CdnPurgeQueue::enqueue($site->id))return $this->back('Purge could not be queued. Check the configured host, database and application logs.');$this->audit('purge_requested',$site->id);return $this->back('Publisher purge queued. Check pending and failed counts; not yet confirmed by Cloudflare.');
  }
  public function dns(int $website,CloudflareCdn $api){
   $this->central();$site=Website::findOrFail($website);$s=$api->settings();abort_unless($s,422,'Configure Cloudflare first.');

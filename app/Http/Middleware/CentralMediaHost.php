@@ -61,7 +61,7 @@ final class CentralMediaHost{
     if(!$path)return $error(404);
     $target=app(NewsImage::class)->path($path,NewsImage::requestedWidth());
     $response=response()->file(Storage::disk('local')->path($target),['Content-Type'=>'image/webp','X-Content-Type-Options'=>'nosniff','Cross-Origin-Resource-Policy'=>'cross-origin']);
-    $ttl=max(0,min(60,(int)config('lnn.news_image_cdn_ttl',0)));
+    $ttl=\App\Hosting\CdnCachePolicy::news($site,$r->query->has('v'));
     if($r->headers->has('Cookie')||$r->headers->has('Authorization'))$ttl=0;
     $response->headers->set('Cache-Control',$ttl?'public, max-age=0, s-maxage='.$ttl.', must-revalidate':'private, no-store');
     if(config('lnn.deployment_role')!=='production'||!$site->search_indexing)$response->headers->set('X-Robots-Tag','noindex, nofollow');
