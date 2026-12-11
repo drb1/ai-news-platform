@@ -26,6 +26,7 @@ final class PackageRenewal{
   abort_if(!empty($details['payment_review']),409,'Contact support about the previous payment.');
   $original=json_decode($order->package_quote,true,512,JSON_THROW_ON_ERROR);
   $quote=$details['current_quote']??$original;
+  abort_if(config('remote.mode'),404);
   $first=BillingOrder::where('commercial_order_id',$order->id)->where('organisation_id',$org)->where('purpose','publisher_package')->where('test_mode',false)->where('status','paid')->first();
   if($original['hosting'])abort_unless($first&&$first->amount_minor===$original['software_amount_minor']+$original['hosting']['first_period_pence'],409);
   $h=$quote['hosting']??null;$period=$quote['software_period']??null;
@@ -56,7 +57,8 @@ final class PackageRenewal{
   $selectedPeriod=$selected['software_period'];$end=self::end($start,$selectedPeriod);
   $hosting=(int)($selected['hosting']['first_period_pence']??0);$software=(int)$selected['software_amount_minor'];$total=$software+$hosting;
   abort_unless($software>0&&$total>=30&&$total<=1000000,409);
-  $user=$first?->user_id??$site->members()->wherePivot('role','owner')->orderBy('users.id')->value('users.id');abort_unless($user,409);
+  $user=$first?->user_id??$site->members()->wherePivot('role','owner')->orderBy('users.id')->value('users.id');
+  abort_unless($user&&$site->members()->wherePivot('role','owner')->where('users.id',$user)->exists(),409,'Publisher owner changed; review billing identity.');
   $result=['site_id'=>(int)$site->id,'contract_id'=>$contract?(int)$contract->id:null,'licence_id'=>(int)$lic->id,'plan_id'=>(int)$selected['plan_id'],
    'period'=>$selectedPeriod,'start'=>$start->toDateString(),'end'=>$end->toDateString(),'software'=>$software,'hosting'=>$hosting,'total'=>$total,'user_id'=>(int)$user];
   if(!$h){$result['start_at']=$start->toIso8601String();$result['end_at']=$end->toIso8601String();}
