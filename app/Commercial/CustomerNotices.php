@@ -27,7 +27,12 @@ final class CustomerNotices{
     $a=CustomerAccount::find($n->customer_account_id);if(!$a||!$a->active||(!$operator&&(!CustomerSecurity::verified($a)||$a->setup_hash!==null))){DB::table('commercial_notifications')->where('id',$n->id)->update(['state'=>'skipped','updated_at'=>now()]);continue;}
     // Reserve before external send. Unknown outcome remains in review rather than blind resend.
     if(DB::table('commercial_notifications')->where('id',$n->id)->where('state','pending')->update(['state'=>'sending','attempts'=>$n->attempts+1,'updated_at'=>now()])!==1)continue;
-    try{if($sms){$smsUsed++;$this->sms($n->body);}else{$to=$operator?config('commercial.signup_alert_email'):$a->email;if(!filter_var($to,FILTER_VALIDATE_EMAIL))throw new \RuntimeException('Recipient unavailable.');Mail::raw($n->body.($operator?"\nCustomer email: ".$a->email."\nAdmin: ".route('platform.commercial.index'):"\nSign in to your customer portal for details."),fn($m)=>$m->to($to)->subject($n->subject));}DB::table('commercial_notifications')->where('id',$n->id)->update(['state'=>'sent','sent_at'=>now(),'updated_at'=>now()]);$count++;}
+    try{if(str_starts_with($n->event_key,'owner-setup:')){
+     $siteId=(int)substr($n->event_key,strlen('owner-setup:'));
+     $site=\App\Models\Website::where('id',$siteId)->where('active',true)->whereNull('remote_server_id')->whereIn('organisation_id',app(CustomerAccess::class)->organisations($a->id))->first();
+     $owner=$site?->members()->wherePivot('role','owner')->where('users.email',$a->email)->where('password_setup_pending',true)->first();
+     if(!$site||!$site->organisation->licence?->isActive()||!$owner||!app(\App\Editorial\OwnerAccounts::class)->sendSetup($site,$owner))throw new \RuntimeException('Newsroom setup mail needs review.');
+    }elseif($sms){$smsUsed++;$this->sms($n->body);}else{$to=$operator?config('commercial.signup_alert_email'):$a->email;if(!filter_var($to,FILTER_VALIDATE_EMAIL))throw new \RuntimeException('Recipient unavailable.');Mail::raw($n->body.($operator?"\nCustomer email: ".$a->email."\nAdmin: ".route('platform.commercial.index'):"\nSign in to your customer portal for details."),fn($m)=>$m->to($to)->subject($n->subject));}DB::table('commercial_notifications')->where('id',$n->id)->update(['state'=>'sent','sent_at'=>now(),'updated_at'=>now()]);$count++;}
     catch(\Throwable $e){DB::table('commercial_notifications')->where('id',$n->id)->update(['state'=>'review','updated_at'=>now()]);Log::warning('Commercial notice needs review',['notice_id'=>$n->id]);}
    }
    return $count;
