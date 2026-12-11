@@ -45,6 +45,8 @@ final class GenerateNewsAi implements ShouldQueue{
     if($usage->kind==='embedding'){try{app(\App\Services\VectorIndex::class)->put($a,$payload['vector']);}catch(\Throwable $e){Log::warning('Vector sync failed',['website_id'=>$this->siteId]);}}
    }catch(\Throwable $e){
     if(in_array($usage->kind,['audio','audio_en','thumbnail'],true)&&isset($payload['path'])&&\App\Editorial\MediaObjects::owned($payload['path']))\App\Editorial\MediaObjects::delete($payload['path']);
+    $safeGatewayDenial=$usage->billing_mode==='gateway'&&$e instanceof \Symfony\Component\HttpKernel\Exception\HttpException&&$e->getStatusCode()===429&&in_array($e->getMessage(),['Global AI allowance exhausted.','Monthly gateway spending limit reached.'],true);
+    if($safeGatewayDenial){$usage->update(['status'=>'failed','error_code'=>'gateway_allowance_exhausted']);return;}
     $code=$e instanceof \Illuminate\Http\Client\RequestException?'provider_http_'.$e->response->status():($e instanceof \Illuminate\Http\Client\ConnectionException?'provider_timeout_or_connection':(in_array($e->getMessage(),['provider_response_incomplete','invalid_summary_output','missing_translation_or_text','translation_layout_mismatch','stale_narration','narration_too_long','narration_edition_unavailable','editor_output_too_long'],true)?$e->getMessage():'generation_failed'));
     $usage->update(['status'=>'failed','error_code'=>$code]);Log::warning('News AI job failed',['website_id'=>$this->siteId,'usage_id'=>$usage->id,'code'=>$code]);
    }finally{$usage->update(['duration_ms'=>(int)((microtime(true)-$start)*1000)]);$lock->release();}
