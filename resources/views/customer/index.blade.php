@@ -3,6 +3,11 @@
 <h1>My services</h1><p class="muted">Review your websites, subscriptions and statements. Need help? Contact our support team.</p><div class="workspace-actions"><a class="workspace-button" href="{{ route('platform.customer.catalogue') }}">Browse services</a><a class="workspace-button secondary" href="{{ route('platform.customer.invoices') }}">View invoices</a><a class="workspace-button secondary" href="{{ route('platform.customer.tickets') }}">Get support</a></div>
 <section class="card"><h2>CMS licences</h2>@forelse($licenses as $l)<p>{{ $l->name }} · {{ $l->kind }} · {{ $l->status }} · {{ $l->ends_at ?? 'No end date recorded' }}</p>@empty<p>No linked CMS licences.</p>@endforelse
 @foreach($sites as $s)<article class="workspace-tile"><p>{{ $s->name }} — {{ $s->domain }} · {{ $s->remote_server_id ? 'Independent installation' : ($s->active ? 'Integrated / active' : 'Setup or payment pending') }}</p>
+@if(!$s->active&&!$s->remote_server_id&&!\App\Tenancy\PlatformDomains::managed($s->domain)&&$s->domain_token)
+<details><summary>Verify custom domain</summary>
+<p>DNS ownership: {{ $s->domain_verified_at?'Verified':'Pending' }}. At your DNS provider add a TXT record:</p><p><code>_news-platform.{{ $s->domain }}</code></p><p><code>news-platform={{ $s->domain_token }}</code></p>
+<form method="post" action="{{ route('platform.customer.publisher.domain.verify',$s->id) }}">@csrf<button>Verify DNS ownership</button></form><p>Routing and TLS must still be ready before launch.</p></details>
+@endif
 @if($s->active&&!$s->remote_server_id)
 <p><a href="https://{{ $s->domain }}/newsroom">Open newsroom</a> · <a href="https://{{ $s->domain }}">Visit website</a></p>
 <form method="post" action="{{ route('platform.customer.publisher.setup',$s->id) }}">@csrf<button>Send newsroom password setup email</button></form>
