@@ -59,7 +59,7 @@ final class HistoricalTranslationBatch{
       $out['examined']++;$out['next_after']=$a->id;continue;
      }
      $codec=app(BatchTranslationCodec::class);
-     try{$body=$codec->request($a,$model);}catch(RuntimeException){$out['examined']++;$out['next_after']=$a->id;continue;}
+     try{$body=$codec->request($a,$model,(int)app(GlobalAi::class)->value('max_output_tokens'));}catch(RuntimeException){$out['examined']++;$out['next_after']=$a->id;continue;}
      $encoded=json_encode($body,JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR);
      // UTF-8 bytes plus framing headroom and maximum output: conservative budgeting, not a provider token quote.
      $reserve=strlen($encoded)+1024+$body['max_output_tokens'];
