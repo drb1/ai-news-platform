@@ -40,6 +40,7 @@ final class SelfServicePublisher{
   $managed=$quote['included_ai_daily']!==null;
   $daily=0;if($managed)foreach($quote['included_ai_daily'] as $kind=>$n)$daily+=(int)$n*GlobalAi::weight($kind);
   $daily=max(100,$daily*2);
+  abort_if($daily>100000||$daily*31>1000000,422,'Plan capacity requires operator review.');
   $d=['name'=>$details['name'],'slug'=>$details['slug'],'domain'=>$details['domain'],'kind'=>'subscription','ends_at'=>now()->addDay(),'media_storage_mode'=>'local','ai_service'=>$managed?'gateway':'disabled','daily_units'=>$daily,'monthly_units'=>$daily*31];
   $offer=['hosting_billing_interval'=>$quote['hosting']['interval'],'hosting_start_on'=>null];
   $onboarding=['type'=>'managed_hosting','plan_id'=>$plan->id,'plan_name'=>$plan->name,'currency'=>'GBP','software_period'=>$quote['software_period'],'software_amount_minor'=>$quote['software_amount_minor'],'custom_plan'=>false,'hosting_package_id'=>$h->id,'hosting_package_name'=>$h->name,'hosting_monthly_pence'=>(int)$h->price_pence,'hosting_interval'=>$quote['hosting']['interval'],'hosting_first_period_pence'=>$quote['hosting']['first_period_pence'],'hosting_start_on'=>null,'recorded_at'=>now()->toIso8601String()];
@@ -65,6 +66,7 @@ final class SelfServicePublisher{
   $lic->update(['status'=>'active','starts_at'=>now(),'ends_at'=>$end]);
   $site->update(['active'=>true]);
   DB::table('commercial_orders')->where('id',$order->id)->update(['status'=>'fulfilled','updated_at'=>now()]);
-  app(CustomerNotices::class)->queue($order->customer_account_id,'package-ready:'.$order->id,'Your newsroom is ready','Your payment is confirmed. Your website: https://'.$site->domain.'. Open My services to request your secure newsroom password setup email.');
+  app(CustomerNotices::class)->queue($order->customer_account_id,'package-ready:'.$order->id,'Your newsroom is ready','Your payment is confirmed. Your website: https://'.$site->domain.'. Sign in to your customer portal and open My services. A separate secure newsroom password setup email will follow.');
+  app(CustomerNotices::class)->queue($order->customer_account_id,'owner-setup:'.$site->id,'Set your newsroom password','Secure newsroom password setup.');
  }
 }
