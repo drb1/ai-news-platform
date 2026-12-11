@@ -39,6 +39,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::get('/notifications',[\App\Http\Controllers\CommercialBusinessController::class,'notices'])->name('notifications');
    Route::get('/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'customer'])->name('invoices');
    Route::get('/invoices/{document}/pdf',[\App\Http\Controllers\CommercialInvoiceController::class,'pdf'])->whereNumber('document')->name('invoice.pdf');
+   Route::post('/publishers/{website}/setup',[\App\Http\Controllers\CustomerPortalController::class,'publisherSetup'])->whereNumber('website')->middleware('throttle:3,1,customer-publisher-setup:')->name('publisher.setup');
+   Route::post('/publishers/{website}/branding',[\App\Http\Controllers\CustomerPortalController::class,'publisherBranding'])->whereNumber('website')->middleware('throttle:5,1,customer-publisher-brand:')->name('publisher.branding');
    Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
    Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1,platform-cart:')->name('cart');
    Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');
