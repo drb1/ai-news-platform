@@ -29,11 +29,12 @@ final class HistoricalCategoryClassification
         return ['id'=>(int)$a->id,'source_hash'=>$a->sourceHash(),'revision'=>(int)$a->revision,'primary'=>$a->category_id===null?null:(int)$a->category_id,'additional'=>array_values(array_map('intval',$a->additional_category_ids??[])),'status'=>$a->status];
     }
 
-    public function prepare(array $slugs,int $limit,int $after,array $sourceIds=[],?int $lastId=null):array {
+    public function prepare(array $slugs,int $limit,int $after,array $sourceIds=[],?int $lastId=null,bool $publishedOnly=false):array {
         $this->site();
         if($limit<1||$limit>10||$after<0)throw new RuntimeException('Group limit must be 1–10.');
         $categories=$this->categories($slugs);
-        $q=Article::where('id','>',$after)->where('is_demo',false)->whereNotNull('legacy_id')->whereIn('status',['published','draft','review']);
+        $q=Article::where('id','>',$after)->where('is_demo',false)->whereNotNull('legacy_id')->whereIn('status',$publishedOnly?['published']:['published','draft','review'])
+            ->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%']);
         if($lastId!==null)$q->where('id','<=',$lastId);
         if($sourceIds)$q->whereIn('category_id',$sourceIds);
         $articles=[];$states=[];
@@ -47,7 +48,7 @@ final class HistoricalCategoryClassification
         return ['count'=>count($articles),'next_after'=>end($states)['id'],'input_bytes'=>strlen($request['input']),'categories'=>$categories,'states'=>$states,'request'=>$request];
     }
 
-    public function classify(array $slugs,int $limit,int $after,array $sourceIds,int $maxInputBytes,?string $groupId=null,?int $lastId=null,?array $expectedStates=null):array {
+    public function classify(array $slugs,int $limit,int $after,array $sourceIds,int $maxInputBytes,?string $groupId=null,?int $lastId=null,?array $expectedStates=null,bool $publishedOnly=false):array {
         $site=$this->site();
         $lic=app(Entitlements::class)->requireAi('categorise');
         if($lic->ai_mode!=='gateway')throw new RuntimeException('Historical categorisation currently supports central gateway billing only.');
@@ -55,7 +56,7 @@ final class HistoricalCategoryClassification
         $lock=Cache::lock('category-classification:'.$site->id,300);
         if(!$lock->get())throw new RuntimeException('Classification already running.');
         try{
-            $group=$this->prepare($slugs,$limit,$after,$sourceIds,$lastId);
+            $group=$this->prepare($slugs,$limit,$after,$sourceIds,$lastId,$publishedOnly);
             if($expectedStates!==null&&($group['states']??[])!==$expectedStates)throw new RuntimeException('Article selection changed after reservation.');
             if(!$group['count'])return $group;
             if($group['input_bytes']>$maxInputBytes)throw new RuntimeException('Input exceeds explicit ceiling.');
@@ -76,6 +77,8 @@ final class HistoricalCategoryClassification
             try{
                 $response=app(GlobalAi::class)->execute($site,'categorise',$group['request'],$id,$group['count']);
                 $results=CategoryClassificationCodec::decode($response,array_column($group['states'],'id'),$slugs);
+                $input=json_decode($group['request']['input'],true,512,JSON_THROW_ON_ERROR);
+                $results=CategoryClassificationCodec::guard($results,$input['articles'],$slugs);
                 $usage=['model'=>$response['model']??null,'input_tokens'=>$response['usage']['input_tokens']??null,'output_tokens'=>$response['usage']['output_tokens']??null];
                 DB::table('category_classification_groups')->where('id',$id)->where('website_id',$site->id)->update(['status'=>'review','results'=>json_encode($results,JSON_THROW_ON_ERROR),'usage'=>json_encode($usage,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
             }catch(\Throwable){
@@ -110,6 +113,7 @@ final class HistoricalCategoryClassification
                 $r=$results[$old['id']]??null;
                 if(!$r||$r['requires_review']){$skipped++;continue;}
                 $a=Article::lockForUpdate()->findOrFail($old['id']);
+                if(!$rollback&&($a->is_demo||str_contains(mb_strtolower((string)$a->body),'lorem ipsum')))throw new RuntimeException('Demo or placeholder article cannot be classified: '.$a->id);
                 $new=$old;$new['primary']=(int)$map[$r['primary']];$new['additional']=array_values(array_map(fn($s)=>(int)$map[$s],$r['additional']));
                 $expected=$rollback?$new:$old;$target=$rollback?$old:$new;
                 if($this->state($a)!==$expected)throw new RuntimeException('Article changed since classification: '.$a->id);
