@@ -98,9 +98,11 @@ final class SubscriptionLifecycle{
       $n->operator($customer,'renewal-overdue-review:'.$key,'Overdue renewal requires review','Outstanding payment must be reconciled before suspension. Order #'.$o->id.'.');return;
      }
      $lic->update(['status'=>'suspended','billing_grace_until'=>null]);
-     Website::findOrFail($t['site_id'])->update(['active'=>false]);
+     $site=Website::findOrFail($t['site_id']);$site->update(['active'=>false]);
      HostingAutopay::invalidateService('package',(int)$o->id);
-     $d['billing_suspended']=$t['start'];$this->save($o,$d);
+     $d['billing_suspended']=$t['start'];
+     $d['billing_suspend_licence_updated_at']=$lic->fresh()->getRawOriginal('updated_at');
+     $d['billing_suspend_site_updated_at']=$site->fresh()->getRawOriginal('updated_at');$this->save($o,$d);
      $n->queue($customer,'subscription-suspended:'.$key,'Publishing subscription ended',$cancel?'Your requested cancellation has taken effect. Content and payment records are preserved.':'Your subscription is overdue. Content is preserved; renew the eligible term in the portal or contact support.');
      $n->operator($customer,'subscription-suspended:'.$key,'Publishing subscription suspended','Commercial order #'.$o->id.' has ended. No data was deleted.');
     },3);$count++;}catch(\Throwable){Log::warning('Subscription lifecycle deferred',['commercial_order_id'=>$candidate->id]);}
