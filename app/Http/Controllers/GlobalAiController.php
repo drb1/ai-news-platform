@@ -5,10 +5,11 @@ use App\Services\GlobalAi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB,Validator};
 final class GlobalAiController{
- public function index(GlobalAi $ai){
+ public function index(GlobalAi $ai,Request $request){
   abort_if(config('remote.mode'),404);$s=$ai->settings();
   $configured=['openai'=>(bool)$s['openai_key'],'speech'=>(bool)$s['speech_key']];unset($s['openai_key'],$s['speech_key']);
-  $orgs=Organisation::with(['licence','websites'])->orderBy('name')->paginate(25);
+  $search=$request->query('q','');$search=is_string($search)?mb_substr(trim($search),0,100):'';
+  $orgs=Organisation::with(['licence.plan','websites'])->when($search!=='',fn($q)=>$q->where(fn($w)=>$w->whereRaw('LOWER(name) LIKE ?',['%'.mb_strtolower($search).'%'])->orWhereHas('websites',fn($sites)=>$sites->whereRaw('LOWER(domain) LIKE ?',['%'.mb_strtolower($search).'%']))))->orderBy('name')->paginate(25)->withQueryString();
   $policies=DB::table('publisher_ai_policies')->whereIn('organisation_id',$orgs->pluck('id'))->get()->keyBy('organisation_id');
   $usage=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfMonth())->selectRaw('organisation_id, sum(CASE WHEN historical_batch = false THEN units ELSE 0 END) as units, sum(reserved_minor) as reserved_minor, count(*) as attempts')->groupBy('organisation_id')->get()->keyBy('organisation_id');
   $siteIds=$orgs->getCollection()->flatMap(fn($org)=>$org->websites->pluck('id'));
