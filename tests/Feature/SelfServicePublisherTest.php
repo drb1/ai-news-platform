@@ -89,6 +89,48 @@ final class SelfServicePublisherTest extends TestCase{
   $this->assertSame(3,DB::table('hosting_invoices')->count());
   \App\Hosting\HostingAutopay::invalidateCustomer($customer->id);
   $this->assertSame('revoked',DB::table('hosting_autopay_mandates')->where('id',$mandate)->value('state'));
-  $this->travelBack();
+  // Exercise the remaining lifecycle using the existing package and payment ledger.
+  $originalEnv=app()->environment();
+  app()->instance('env','production');
+  try{
+   config(['lnn.deployment_role'=>'production','billing.subscription_lifecycle_enabled'=>true,'billing.subscription_grace_days'=>7,'billing.subscription_reminder_days'=>'7,3,0']);
+   $due=$lic->fresh()->ends_at->copy();
+   $this->travelTo($due->copy()->subDays(7)->addHour());
+   $life=app(\App\Commercial\SubscriptionLifecycle::class);
+   $life->tick();$life->tick();
+   $this->assertSame(1,DB::table('commercial_notifications')->where('event_key','renewal-reminder:'.$id.':'.$due->utc()->toDateString().':7')->count());
+   $this->assertNotNull($lic->fresh()->billing_grace_until);
+   DB::transaction(fn()=>$life->action($customer,$id,'cancel'));
+   $this->assertNull($lic->fresh()->billing_grace_until);
+   $this->assertNull(app(\App\Commercial\PackageRenewal::class)->offer(DB::table('commercial_orders')->where('id',$id)->first()));
+   DB::transaction(fn()=>$life->action($customer,$id,'resume'));
+   $newPlan=Plan::create(['code'=>'annual-fixture','name'=>'Annual software','features'=>['cms'],'website_limit'=>1,'editor_limit'=>5,'active'=>true]);
+   $newPrice=PlanPrice::create(['plan_id'=>$newPlan->id,'currency'=>'GBP','period'=>'annual','amount_minor'=>19000]);
+   DB::transaction(fn()=>$life->action($customer,$id,'change',$newPrice->id,43000));
+   $this->assertSame($plan->id,$lic->fresh()->plan_id);
+   $this->assertNull(app(\App\Commercial\PackageRenewal::class)->offer(DB::table('commercial_orders')->where('id',$id)->first()));
+   $this->travelTo($due->copy()->addDay());$life->tick();
+   $this->assertTrue($lic->fresh()->isActive());
+   $this->travelTo($due->copy()->addDays(8));$life->tick();
+   $this->assertSame('suspended',$lic->fresh()->status);$this->assertFalse($site->fresh()->active);
+   $commercial=DB::table('commercial_orders')->where('id',$id)->first();
+   $terms=app(\App\Commercial\PackageRenewal::class)->offer($commercial);
+   $this->assertNotNull($terms);$this->assertSame('annual',$terms['period']);$this->assertSame(43000,$terms['total']);
+   $renew=\App\Models\BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$payment->organisation_id,'commercial_order_id'=>$id,'user_id'=>$payment->user_id,'plan_id'=>$newPlan->id,'purpose'=>'publisher_renewal','period'=>'annual','currency'=>'GBP','amount_minor'=>43000,'renewal_terms'=>$terms,'status'=>'pending','stripe_session'=>'cs_live_grace_fixture','test_mode'=>false]);
+   $session['id']=$renew->stripe_session;$session['client_reference_id']=$renew->reference;$session['metadata']['order_reference']=$renew->reference;$session['payment_intent']='pi_grace_fixture';$session['amount_total']=43000;
+   $body=json_encode(['type'=>'checkout.session.completed','livemode'=>true,'data'=>['object'=>$session]],JSON_THROW_ON_ERROR);$time=time();
+   $request=Request::create('/platform-admin/stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.hash_hmac('sha256',$time.'.'.$body,'whsec_fixture')],$body);
+   $stripe->webhook($request);$stripe->webhook($request);
+   $this->assertSame('paid',$renew->fresh()->status);$this->assertTrue($site->fresh()->active);$this->assertTrue($lic->fresh()->isActive());
+   $this->assertSame($newPlan->id,$lic->fresh()->plan_id);$this->assertSame('disabled',$lic->fresh()->ai_mode);
+   $this->assertSame('annual',DB::table('hosting_contracts')->where('id',$terms['contract_id'])->value('billing_interval'));
+   $this->assertSame(4,DB::table('hosting_invoices')->where('state','paid')->count());
+   $statement=DB::transaction(fn()=>app(\App\Commercial\SubscriptionDocuments::class)->packageStatement($customer->id,$renew->id));
+   $this->assertSame(43000,$statement->amount_pence);
+   $financial=app(\App\Commercial\CommercialFinancialReport::class)->monthly(now('UTC')->format('Y-m'),1000);
+   $this->assertGreaterThanOrEqual(43000,$financial['packages']);
+   $this->assertSame(0,$financial['shared']); // do not count paid package hosting again
+  }finally{app()->instance('env',$originalEnv);$this->travelBack();}
+
  }
 }
