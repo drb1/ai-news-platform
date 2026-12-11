@@ -36,6 +36,8 @@ final class SelfServicePublisher{
   abort_if(Organisation::where('slug',$details['slug'])->exists()||Website::where('domain',$details['domain'])->exists(),409,'Publisher name or domain already reserved.');
   // Never attach an existing unrelated newsroom identity automatically.
   abort_if(User::whereRaw('LOWER(email) = ?',[$customer->email])->exists(),409,'Existing newsroom identity requires operator review.');
+  $total=$quote['software_amount_minor']+$quote['hosting']['first_period_pence'];
+  abort_unless($total>=30&&$total<=1000000,422,'Combined first-term price requires operator review.');
   $plan=Plan::lockForUpdate()->findOrFail($quote['plan_id']);$h=DB::table('hosting_packages')->where('id',$quote['hosting']['id'])->lockForUpdate()->first();abort_unless($h,409);
   $managed=$quote['included_ai_daily']!==null;
   $daily=0;if($managed)foreach($quote['included_ai_daily'] as $kind=>$n)$daily+=(int)$n*GlobalAi::weight($kind);
@@ -49,10 +51,11 @@ final class SelfServicePublisher{
   app(PublisherBranding::class)->apply($site,$details,$logo,$owner->id,$written);
   DB::table('customer_organisations')->insert(['customer_account_id'=>$customer->id,'organisation_id'=>$org->id]);
   DB::table('commercial_orders')->where('id',$orderId)->update(['status'=>'approved','provisioned_organisation_id'=>$org->id,'updated_at'=>now()]);
-  return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$org->id,'user_id'=>$owner->id,'plan_id'=>$plan->id,'commercial_order_id'=>$orderId,'purpose'=>'publisher_package','period'=>$quote['software_period'],'currency'=>'GBP','amount_minor'=>$quote['software_amount_minor']+$quote['hosting']['first_period_pence'],'status'=>'pending','test_mode'=>false]);
+  return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$org->id,'user_id'=>$owner->id,'plan_id'=>$plan->id,'commercial_order_id'=>$orderId,'purpose'=>'publisher_package','period'=>$quote['software_period'],'currency'=>'GBP','amount_minor'=>$total,'status'=>'pending','test_mode'=>false]);
  }
  /** Called only by verified Stripe settlement inside organisation lock. */
  public function activate(BillingOrder $payment):void{
+  abort_unless($payment->purpose==='publisher_package'&&!$payment->test_mode&&$payment->status==='pending'&&$payment->currency==='GBP'&&$payment->paid_at&&is_string($payment->stripe_payment)&&preg_match('/^pi_[A-Za-z0-9_]+$/D',$payment->stripe_payment),409);
   $order=DB::table('commercial_orders')->where('id',$payment->commercial_order_id)->lockForUpdate()->first();
   abort_unless($order&&$order->status==='approved'&&(int)$order->provisioned_organisation_id===(int)$payment->organisation_id&&$order->onboarding_details,409);
   $quote=json_decode($order->package_quote,true,512,JSON_THROW_ON_ERROR);
