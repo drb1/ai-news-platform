@@ -10,7 +10,7 @@
 <meta property="og:description" content="Bilingual publishing, editorial AI, WordPress migration and managed news hosting.">
 <meta name="theme-color" content="#f9fafc">
 @if(config('lnn.deployment_role') !== 'production')<meta name="robots" content="noindex,nofollow">@endif
-<link rel="stylesheet" href="/css/platform-landing.css?v=5">
+<link rel="stylesheet" href="/css/platform-landing.css?v=6">
 </head>
 @php
 $central = !config('remote.mode');
