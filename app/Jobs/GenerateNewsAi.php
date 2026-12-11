@@ -25,7 +25,9 @@ final class GenerateNewsAi implements ShouldQueue{
    $start=microtime(true);$payload=null;
    try{
     $usage->refresh();if($usage->status!=='queued')return;
-    $a=Article::findOrFail($usage->article_id);$lic=app(Entitlements::class)->requireAi($usage->kind);
+    $a=Article::findOrFail($usage->article_id);
+    if($usage->kind==='translation'&&$this->queue==='news-ai-auto'&&($a->status!=='published'||!$a->published_at||$a->published_at->isFuture())){$usage->update(['status'=>'skipped','error_code'=>'automatic_translation_waits_for_publication']);return;}
+    $lic=app(Entitlements::class)->requireAi($usage->kind);
     if($lic->ai_mode!==$usage->billing_mode||$a->sourceHash()!==$usage->source_hash)throw new \RuntimeException('stale_source_or_licence');
     if($a->is_demo&&(!\App\Editorial\DemoNews::allowed()||!config('lnn.demo_ai_enabled')))throw new \RuntimeException('demo_disabled');
     $existing=$a->outputs()->where(['kind'=>$usage->kind,'source_hash'=>$usage->source_hash])->first();
