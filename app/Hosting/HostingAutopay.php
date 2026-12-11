@@ -19,7 +19,7 @@ final class HostingAutopay{
  private function validId(mixed $id,string $prefix):bool{return is_string($id)&&strlen($id)<=255&&preg_match('/^'.preg_quote($prefix,'/').'[A-Za-z0-9_]+$/D',$id)===1;}
  public function services(int $customer,string $kind){
   $a=app(CustomerAccess::class);
-  if($kind==='shared')return DB::table('hosting_contracts')->whereIn('publisher_site_id',$a->sites($customer)->where('active',true)->whereNull('remote_server_id')->select('id'))->whereNotNull('next_bill_on')->where('monthly_price_pence','>',0);
+  if($kind==='shared')return DB::table('hosting_contracts')->whereNotIn('publisher_site_id',\App\Commercial\PublisherRenewals::combinedSiteIds())->whereIn('publisher_site_id',$a->sites($customer)->where('active',true)->whereNull('remote_server_id')->select('id'))->whereNotNull('next_bill_on')->where('monthly_price_pence','>',0);
   if($kind==='vps')return $a->allocations($customer)->where('kind','resale')->where('state','confirmed')->whereNotNull('next_bill_on')->where('monthly_price_pence','>',0);
   abort(404);
  }
