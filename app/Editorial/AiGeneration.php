@@ -26,7 +26,7 @@ final class AiGeneration{
   if($lic->ai_mode==='byok'&&!Narration::isAudio($kind)&&!in_array($kind,['duplicate','embedding'],true)&&!\App\Models\PublisherAiCredential::where('organisation_id',$lic->organisation_id)->first()?->openai_key)throw ValidationException::withMessages(['ai'=>'Configure your publisher OpenAI key before generating text.']);
   if($lic->ai_mode==='platform'&&!app(\App\Services\GlobalAi::class)->value('openai_key')&&!Narration::isAudio($kind))throw ValidationException::withMessages(['ai'=>'Configure OPENAI_API_KEY before generating text.']);
   return DB::transaction(function()use($article,$kind,$lic,$site,$replaceLegacy,$automatic){
-   Website::lockForUpdate()->findOrFail($site);
+   $freshSite=Website::lockForUpdate()->findOrFail($site);
    $a=Article::lockForUpdate()->findOrFail($article->id);$hash=$a->sourceHash();
    if($automatic&&$kind==='translation'&&($a->status!=='published'||!$a->published_at||$a->published_at->isFuture()))return 'Automatic translation waits for publication.';
    if($kind==='translation'&&!empty($a->legacy_data['migration_issues'])&&empty($a->legacy_data['migration_reviewed_at']))throw ValidationException::withMessages(['ai'=>'Resolve the legacy migration review before translating this article.']);
@@ -39,6 +39,10 @@ final class AiGeneration{
    if(AiUsage::where(['article_id'=>$a->id,'kind'=>$kind,'source_hash'=>$hash])->whereIn('status',array_merge(['queued','started'],\App\Services\HistoricalTranslationBatch::ACTIVE))->exists())return 'Generation already queued or processing.';
    if($automatic&&$kind==='translation'&&AiUsage::where('kind','translation')->whereIn('status',['queued','started'])->exists())return 'Automatic translation waiting for active work.';
    if($kind==='thumbnail'&&AiUsage::where('kind','thumbnail')->where('created_at','>=',now()->startOfDay())->count()>=10)throw ValidationException::withMessages(['ai'=>'Daily thumbnail attempt limit reached (10).']);
+   if($lic->ai_mode==='gateway'&&($reason=app(\App\Services\GlobalAi::class)->allowanceError($freshSite,$kind))!==null){
+    if($automatic)return $reason;
+    throw ValidationException::withMessages(['ai'=>$reason]);
+   }
    $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
    if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);
    if(self::dailyTokens()>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
