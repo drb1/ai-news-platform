@@ -57,10 +57,24 @@ final class CommercialAdminController{
   DB::transaction(function()use($d,$order){$o=DB::table('commercial_orders')->where('id',$order)->lockForUpdate()->first();abort_unless($o,404);
    $allowed=match($o->status){'requested'=>['approved','declined','cancelled'],'approved'=>['fulfilled','cancelled'],default=>[]};
    abort_unless(in_array($d['status'],$allowed,true),409,'Invalid order transition.');
+   if($o->package_quote){
+    $quote=json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR);
+    if($d['status']==='approved')abort_unless(\App\Commercial\PublisherPackageQuote::refresh($quote,true)==$quote,409,'Catalogue changed; request a new package quote.');
+    if($d['status']==='cancelled')abort_if($o->provisioned_organisation_id,409,'Provisioned services require a separate cancellation review.');
+    if($d['status']==='fulfilled'){
+     abort_unless($o->provisioned_organisation_id&&DB::table('customer_organisations')->where('customer_account_id',$o->customer_account_id)->where('organisation_id',$o->provisioned_organisation_id)->exists(),409,'Provision the approved package first.');
+     $lic=\App\Models\Licence::where('organisation_id',$o->provisioned_organisation_id)->first();
+     abort_unless($lic&&$lic->isActive()&&(int)$lic->plan_id===$quote['plan_id'],409,'Matching active licence required.');
+     $sites=\App\Models\Website::where('organisation_id',$o->provisioned_organisation_id)->where('active',true)->get();
+     abort_unless($sites->isNotEmpty(),409,'Activate the publisher website after setup.');
+     if($quote['hosting'])abort_unless(DB::table('hosting_contracts')->whereIn('publisher_site_id',$sites->pluck('id'))->where('hosting_package_id',$quote['hosting']['id'])->where('monthly_price_pence',$quote['hosting']['monthly_pence'])->where('billing_interval',$quote['hosting']['interval'])->exists(),409,'Matching hosting contract required.');
+     if($quote['included_ai_daily']!==null)abort_unless($lic->ai_mode==='gateway'&&DB::table('publisher_ai_policies')->where('organisation_id',$o->provisioned_organisation_id)->where('daily_units','>',0)->where('monthly_units','>',0)->exists(),409,'Managed AI policy required.');
+    }
+   }
    DB::table('commercial_orders')->where('id',$order)->update(['status'=>$d['status'],'operator_note'=>$d['note'],'updated_at'=>now()]);$this->audit('customer.order_status',$order,['status'=>$d['status']]);app(\App\Commercial\CustomerNotices::class)->queue($o->customer_account_id,'order:'.$order.':'.$d['status'],'Order update','Order #'.$order.' is now '.$d['status'].'.');
   });return back()->with('notice','Order state recorded. No external action was executed.');
  }
- public function showOrder(int $order){$this->central();$o=DB::table('commercial_orders')->where('id',$order)->first();abort_unless($o,404);return view('platform.commercial-order',['order'=>$o,'items'=>DB::table('commercial_order_items')->where('commercial_order_id',$order)->get()]);}
+ public function showOrder(int $order){$this->central();$o=DB::table('commercial_orders')->where('id',$order)->first();abort_unless($o,404);return view('platform.commercial-order',['order'=>$o,'packageQuote'=>$o->package_quote?json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR):null,'items'=>DB::table('commercial_order_items')->where('commercial_order_id',$order)->get()]);}
  public function showTicket(int $ticket){$this->central();$t=DB::table('customer_tickets')->where('id',$ticket)->first();abort_unless($t,404);return view('platform.commercial-ticket',['ticket'=>$t,'messages'=>DB::table('customer_ticket_messages')->where('customer_ticket_id',$ticket)->orderBy('id')->paginate(50)]);}
  public function reply(Request $r,int $ticket){
   $this->central();$d=$r->validate(['body'=>'required|string|max:5000','status'=>'required|in:open,answered,closed']);
