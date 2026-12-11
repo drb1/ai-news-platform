@@ -18,7 +18,7 @@ final class SubscriptionDocumentsTest extends TestCase{
   });
   $org=Organisation::create(['name'=>'Software fixture','slug'=>'software-fixture']);
   $site=Website::create(['organisation_id'=>$org->id,'name'=>'Software fixture','domain'=>'software.example.com','active'=>true,'domain_verified_at'=>now()]);
-  $user=User::factory()->create();$site->members()->attach($user->id,['role'=>'owner']);
+  $user=User::create(['name'=>'Test publisher owner','email'=>'software-owner@example.com','password'=>'fixture-password-only','role'=>'editor']);$site->members()->attach($user->id,['role'=>'owner']);
   $customer=CustomerAccount::create(['name'=>'Fixture','email'=>'software-customer@example.com','password'=>'long-unique-password']);
   DB::table('customer_organisations')->insert(['customer_account_id'=>$customer->id,'organisation_id'=>$org->id]);
   $plan=Plan::create(['code'=>'software-only-fixture','name'=>'Software only','features'=>['cms'],'website_limit'=>1,'editor_limit'=>5,'active'=>true]);
