@@ -72,13 +72,29 @@ jobs:
           extensions: mbstring, dom, curl, fileinfo, gd, intl, pdo_sqlite, pdo_pgsql, sodium, zip, bcmath
           tools: composer:v2
           coverage: none
+      - name: Prepare diagnostics
+        run: mkdir -p ci-diagnostics
       - name: Install test dependencies
         id: dependencies
-        run: composer install --no-interaction --prefer-dist --no-progress
+        shell: bash
+        run: |
+          php -v | tee ci-diagnostics/php.txt
+          composer install --no-interaction --prefer-dist --no-progress 2>&1 | tee ci-diagnostics/composer.txt
       - name: Validate PHP syntax
-        run: find app config database routes tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
+        shell: bash
+        run: find app config database routes tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l 2>&1 | tee ci-diagnostics/lint.txt
       - name: Run commercial regression suite
-        run: php artisan test --filter='IncludedAiAllowanceTest|GatewayCreditCheckoutTest|GatewayPaymentAdjustmentsTest|PublisherPackageQuoteTest|SelfServicePublisherTest|SubscriptionDocumentsTest|TelegramAlertsTest'
+        shell: bash
+        run: vendor/bin/phpunit --filter='IncludedAiAllowanceTest|GatewayCreditCheckoutTest|GatewayPaymentAdjustmentsTest|PublisherPackageQuoteTest|SelfServicePublisherTest|SubscriptionDocumentsTest|TelegramAlertsTest' --log-junit ci-diagnostics/commercial.xml 2>&1 | tee ci-diagnostics/commercial.txt
       - name: Run full feature suite
         if: always() && steps.dependencies.outcome == 'success'
-        run: php artisan test
+        shell: bash
+        run: vendor/bin/phpunit --log-junit ci-diagnostics/full.xml 2>&1 | tee ci-diagnostics/full.txt
+      - name: Preserve diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commercial-validation-${{ matrix.database }}
+          path: ci-diagnostics/
+          if-no-files-found: warn
+          retention-days: 7
