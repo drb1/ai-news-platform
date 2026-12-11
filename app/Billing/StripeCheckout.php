@@ -12,6 +12,9 @@ class StripeCheckout {
  public function gatewayLiveEnabled():bool{
   return !config('remote.mode')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&config('billing.gateway_live_enabled')&&!config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_live_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_');
  }
+ public function gatewaySettlementEnabled():bool{
+  return $this->gatewayLiveEnabled()||(!config('remote.mode')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&config('billing.gateway_settlement_enabled')&&!config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_live_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_'));
+ }
  public function topupAmounts():array{
   $amounts=app(\App\Services\GlobalAi::class)->value('topup_amounts_minor');
   if(!is_array($amounts))return [];
@@ -55,6 +58,7 @@ class StripeCheckout {
   $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference])->asForm()->connectTimeout(10)->timeout(25)->withOptions(['allow_redirects'=>false])->post('https://api.stripe.com/v1/checkout/sessions',[
    'mode'=>'payment','payment_method_types'=>['card'],'adaptive_pricing'=>['enabled'=>'false'],
    'client_reference_id'=>$order->reference,'metadata'=>['order_reference'=>$order->reference],
+   'payment_intent_data'=>['metadata'=>['order_reference'=>$order->reference]],
    'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>strtolower($order->currency),'unit_amount'=>$order->amount_minor,'product_data'=>['name'=>$live?'AI gateway credit top-up':($order->purpose==='credits'?'Sandbox AI credits':'Sandbox software licence '.$order->period)]]]],
    'success_url'=>$returnUrl.'?checkout=returned','cancel_url'=>$returnUrl.'?checkout=cancelled',
   ])->throw()->json();
@@ -63,13 +67,16 @@ class StripeCheckout {
   return $session['url'];
  }
  public function webhook(Request $r):void{
-  $live=$this->gatewayLiveEnabled();abort_unless($live||$this->enabled(),503);
+  $live=$this->gatewaySettlementEnabled();abort_unless($live||$this->enabled(),503);
   $raw=$r->getContent();abort_if(strlen($raw)>1048576,413);$header=(string)$r->header('Stripe-Signature');$timestamp=null;$signatures=[];
   foreach(explode(',',$header) as $part){[$k,$v]=array_pad(explode('=',trim($part),2),2,'');if($k==='t'&&ctype_digit($v))$timestamp=$v;if($k==='v1')$signatures[]=$v;}
   abort_unless($timestamp&&abs(time()-(int)$timestamp)<=300,400,'Invalid webhook timestamp.');
   $expected=hash_hmac('sha256',$timestamp.'.'.$raw,config('billing.webhook_secret'));
   abort_unless(collect($signatures)->contains(fn($sig)=>hash_equals($expected,$sig)),400,'Invalid webhook signature.');
   $event=json_decode($raw,true);abort_unless(is_array($event)&&($event['livemode']??null)===$live,400);
+  if($live&&in_array($event['type']??null,GatewayPaymentAdjustments::EVENTS,true)){
+   $object=$event['data']['object']??null;abort_unless(is_array($object),400);app(GatewayPaymentAdjustments::class)->event($object);return;
+  }
   if(!in_array($event['type']??null,['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'],true))return;
   $s=$event['data']['object']??[];$ref=$s['client_reference_id']??null;
   if(!is_string($ref)||!Str::isUuid($ref)||($s['metadata']['order_reference']??null)!==$ref)return;
@@ -77,7 +84,7 @@ class StripeCheckout {
   $this->settle($order,$s,(string)$event['type'],$live);
  }
  public function reconcile(string $reference,string $sessionId):string{
-  abort_unless($this->gatewayLiveEnabled(),503);
+  abort_unless($this->gatewaySettlementEnabled(),503);
   abort_unless(Str::isUuid($reference)&&strlen($sessionId)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sessionId),422);
   $order=BillingOrder::where('reference',$reference)->where('purpose','gateway_credits')->where('test_mode',false)->firstOrFail();
   $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sessionId)->throw()->json();
