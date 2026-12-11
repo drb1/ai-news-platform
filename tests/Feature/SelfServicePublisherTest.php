@@ -47,5 +47,27 @@ final class SelfServicePublisherTest extends TestCase{
   $this->assertSame('fulfilled',DB::table('commercial_orders')->where('id',$id)->value('status'));
   $this->assertSame(1,DB::table('hosting_invoices')->where('state','paid')->where('amount_pence',2000)->count());
   $this->assertSame(2,DB::table('commercial_notifications')->where('customer_account_id',$customer->id)->count());
+  // A fulfilled combined package is excluded from independent hosting billing.
+  config(['billing.package_renewal_enabled'=>true]);
+  $this->travelTo($lic->fresh()->ends_at->copy()->addHour());
+  $this->assertSame(0,app(\App\Hosting\HostingBilling::class)->issueDue());
+  $this->assertSame(1,DB::table('hosting_invoices')->count());
+  $commercial=DB::table('commercial_orders')->where('id',$id)->first();
+  $terms=app(\App\Commercial\PackageRenewal::class)->offer($commercial);
+  $this->assertNotNull($terms);
+  $this->assertSame(5900,$terms['total']);
+  // Settlement is exercised separately from checkout creation and agreement acceptance.
+  $renewal=\App\Models\BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$payment->organisation_id,'commercial_order_id'=>$id,'user_id'=>$payment->user_id,'plan_id'=>$plan->id,'purpose'=>'publisher_renewal','period'=>'monthly','currency'=>'GBP','amount_minor'=>5900,'renewal_terms'=>$terms,'status'=>'pending','stripe_session'=>'cs_live_renewal_fixture','test_mode'=>false]);
+  $session['id']=$renewal->stripe_session;$session['client_reference_id']=$renewal->reference;$session['metadata']['order_reference']=$renewal->reference;$session['payment_intent']='pi_renewal_fixture';
+  $body=json_encode(['type'=>'checkout.session.completed','livemode'=>true,'data'=>['object'=>$session]],JSON_THROW_ON_ERROR);$time=time();
+  $request=Request::create('/platform-admin/stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.hash_hmac('sha256',$time.'.'.$body,'whsec_fixture')],$body);
+  $stripe->webhook($request);$stripe->webhook($request);
+  $this->assertSame('paid',$renewal->fresh()->status);
+  $this->assertSame($terms['end'],$lic->fresh()->ends_at->utc()->toDateString());
+  $this->assertSame($terms['end'],DB::table('hosting_contracts')->where('id',$terms['contract_id'])->value('next_bill_on'));
+  $this->assertSame(2,DB::table('hosting_invoices')->where('state','paid')->count());
+  $this->assertSame(1,Licence::where('organisation_id',$payment->organisation_id)->count());
+  $this->assertSame(1,Website::where('organisation_id',$payment->organisation_id)->count());
+  $this->travelBack();
  }
 }
