@@ -20,12 +20,13 @@ final class AutomaticTranslation{
    if(!$nepali)$eligible->where('source_language','ne');
    $eligible->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%']);
    if(($allocated=StagingTranslationBudget::allocatedWhenFull())!==null)$eligible->whereIn('articles.id',$allocated);
+   if(HistoricalBatchLimits::forSite($site)['enabled'])$eligible->whereNull('legacy_id');
    $a=null;
-   if(!$explicit&&config('lnn.translate_imports',true))$a=(clone $eligible)->where('import_translation',true)->oldest('id')->first();
+   if(!$explicit&&config('lnn.translate_imports',true))$a=(clone $eligible)->where('import_translation',true)->latest('published_at')->orderByDesc('id')->first();
    if(!$a&&($explicit||$site->auto_translation)){
     $ready=fn($a)=>trim(ArticleText::plain($a->body??'',$a->body_format??'plain'))!==''&&(empty($a->legacy_data['migration_issues'])||!empty($a->legacy_data['migration_reviewed_at']));
     $a=(clone $eligible)->whereNull('legacy_id')->whereIn('status',['draft','review','scheduled','published'])->latest('published_at')->orderByDesc('id')->limit(30)->get()->first($ready);
-    if(!$a)$a=(clone $eligible)->oldest('id')->limit(30)->get()->first($ready);
+    if(!$a)$a=(clone $eligible)->latest('published_at')->orderByDesc('id')->limit(30)->get()->first($ready);
    }
    if(!$a)return 0;$result=app(AiGeneration::class)->enqueue($a,'translation',false,true);return str_starts_with($result,'AI generation queued.')?1:0;
   }catch(\Throwable $e){Log::warning('Automatic translation not queued',['website_id'=>$site->id,'exception'=>get_class($e)]);return 0;}finally{$lock->release();}
