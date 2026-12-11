@@ -9,9 +9,11 @@
 @unless(config('remote.mode'))
 <section class="panel" id="new-publisher">
     <h2>Create publisher</h2>
+@if($packageOrder)<p><strong>Approved order #{{ $packageOrder->id }} — {{ $packageQuote['package'] }}</strong>. The approved package is enforced on the server. Complete DNS, server and owner setup before launch.</p>@endif
     <p class="muted">Enter the publisher details, choose a software plan and decide whether we provide hosting.</p>
     <form method="post" enctype="multipart/form-data" action="{{ route('platform.organisations.create') }}" data-publisher-setup>
         @csrf
+        @if($packageOrder)<input type="hidden" name="package_order_id" value="{{ $packageOrder->id }}"><label>Verified payment or agreed billing terms<textarea name="package_payment_note" maxlength="1000" required>{{ old('package_payment_note') }}</textarea></label><label><input type="checkbox" name="package_confirmed" value="1" required> Confirm payment or agreed billing terms were independently checked. No charge is collected here.</label>@endif
         <fieldset>
             <legend>1. Publisher details</legend>
             <div class="fields">
@@ -28,7 +30,7 @@
                 <select name="plan_id" required data-software-plan>
                     <option value="">Select a software plan</option>
                     @foreach($plans as $plan)
-                        <option value="{{ $plan->id }}" @selected((string)old('plan_id')===(string)$plan->id)>{{ $plan->name }} — {{ $plan->website_limit }} website(s), {{ $plan->editor_limit }} editor(s)</option>
+                        <option value="{{ $plan->id }}" @selected((string)old('plan_id',$packageQuote['plan_id']??null)===(string)$plan->id)>{{ $plan->name }} — {{ $plan->website_limit }} website(s), {{ $plan->editor_limit }} editor(s)</option>
                     @endforeach
                     <option value="custom" @selected(old('plan_id')==='custom')>Custom — agreed price and features</option>
                 </select>
@@ -53,14 +55,14 @@
                 </div>
             </div>
             <div class="workspace-grid">
-                <label class="workspace-tile"><input type="radio" name="offer_type" value="managed_hosting" @checked(old('offer_type','managed_hosting')==='managed_hosting') required><span><strong>Software + hosting</strong><small>We host and manage the website. Hosting is billed separately from the software.</small></span></label>
-                <label class="workspace-tile"><input type="radio" name="offer_type" value="software_only" @checked(old('offer_type')==='software_only') required><span><strong>Software only</strong><small>The publisher uses its own registered server. No hosting fee.</small></span></label>
+                <label class="workspace-tile"><input type="radio" name="offer_type" value="managed_hosting" @checked(old('offer_type',$packageOrder?($packageQuote['hosting']?'managed_hosting':'software_only'):'managed_hosting')==='managed_hosting') required><span><strong>Software + hosting</strong><small>We host and manage the website. Hosting is billed separately from the software.</small></span></label>
+                <label class="workspace-tile"><input type="radio" name="offer_type" value="software_only" @checked(old('offer_type',$packageOrder&&!$packageQuote['hosting']?'software_only':null)==='software_only') required><span><strong>Software only</strong><small>The publisher uses its own registered server. No hosting fee.</small></span></label>
             </div>
             <div class="fields">
                 <label>Software billing
                     <select name="software_period" data-software-period>
                         @foreach(['lifetime'=>'Lifetime — one-time payment','monthly'=>'Monthly licence','annual'=>'Annual licence','complimentary'=>'Complimentary licence'] as $period=>$label)
-                            <option value="{{ $period }}" @selected(old('software_period','lifetime')===$period)>{{ $label }}</option>
+                            <option value="{{ $period }}" @selected(old('software_period',$packageQuote['software_period']??'lifetime')===$period)>{{ $label }}</option>
                         @endforeach
                     </select>
                     <small>Monthly and annual licences start today and expire after the selected term. Renew them manually when agreed.</small>
@@ -68,7 +70,7 @@
                 <label>Currency
                     <select name="software_currency" data-software-currency>
                         @foreach(['GBP','NPR','USD','AUD','EUR'] as $currency)
-                            <option value="{{ $currency }}" @selected(old('software_currency','GBP')===$currency)>{{ $currency }}</option>
+                            <option value="{{ $currency }}" @selected(old('software_currency',$packageQuote['currency']??'GBP')===$currency)>{{ $currency }}</option>
                         @endforeach
                     </select>
                     <small>Managed hosting is priced in GBP.</small>
@@ -80,7 +82,7 @@
                         <select name="hosting_package_id" data-hosting-package>
                             <option value="">Select hosting package</option>
                             @foreach($hostingPackages as $package)
-                                <option value="{{ $package->id }}" data-price="{{ $package->price_pence }}" @selected((string)old('hosting_package_id')===(string)$package->id)>{{ $package->name }} — £{{ number_format($package->price_pence/100,2) }}/month</option>
+                                <option value="{{ $package->id }}" data-price="{{ $package->price_pence }}" @selected((string)old('hosting_package_id',$packageQuote['hosting']['id']??null)===(string)$package->id)>{{ $package->name }} — £{{ number_format($package->price_pence/100,2) }}/month</option>
                             @endforeach
                             <option value="custom" @selected(old('hosting_package_id')==='custom')>Custom hosting — agreed monthly price</option>
                         </select>
@@ -88,8 +90,8 @@
                     </label>
                     <label>Hosting billing
                         <select name="hosting_billing_interval" data-hosting-interval>
-                            <option value="monthly" @selected(old('hosting_billing_interval','monthly')==='monthly')>Monthly</option>
-                            <option value="annual" @selected(old('hosting_billing_interval')==='annual')>Annual</option>
+                            <option value="monthly" @selected(old('hosting_billing_interval',$packageQuote['hosting']['interval']??'monthly')==='monthly')>Monthly</option>
+                            <option value="annual" @selected(old('hosting_billing_interval',$packageQuote['hosting']['interval']??null)==='annual')>Annual</option>
                         </select>
                     </label>
                     <label>Start hosting billing (optional)<input type="date" name="hosting_start_on" min="{{ now()->toDateString() }}" value="{{ old('hosting_start_on') }}"><small>Leave blank until you agree the start date with the publisher.</small></label>
@@ -135,7 +137,7 @@
             <label>Custom publisher slug<input name="slug" value="{{ old('slug') }}" placeholder="Generated automatically from the name"><small>Used for the temporary website address. Use a unique DNS-compatible name.</small></label>
             @include('platform.branding-fields',['brand'=>null])
             <label>Initial media storage<select name="media_storage_mode"><option value="default" @selected(old('media_storage_mode','default')==='default')>Deployment default</option><option value="local" @selected(old('media_storage_mode')==='local')>Local private storage</option></select></label>
-            <label>AI service<select name="ai_service"><option value="disabled" @selected(old('ai_service','disabled')==='disabled')>Disabled until configured</option><option value="byok" @selected(old('ai_service')==='byok')>Publisher's own keys</option><option value="gateway" @selected(old('ai_service')==='gateway')>Central AI service</option></select></label>
+            <label>AI service<select name="ai_service"><option value="disabled" @selected(old('ai_service',($packageQuote['included_ai_daily']??null)!==null?'gateway':'disabled')==='disabled')>Disabled until configured</option><option value="byok" @selected(old('ai_service')==='byok')>Publisher's own keys</option><option value="gateway" @selected(old('ai_service',($packageQuote['included_ai_daily']??null)!==null?'gateway':null)==='gateway')>Central AI service</option></select></label>
             <div class="fields"><label>Daily AI units<input type="number" name="daily_units" min="0" max="100000" value="{{ old('daily_units',0) }}"></label><label>Monthly AI units<input type="number" name="monthly_units" min="0" max="1000000" value="{{ old('monthly_units',0) }}"></label></div>
         </details>
         <div class="workspace-actions"><button type="submit">Create publisher</button><small>Website starts inactive. Activate after DNS and HTTPS setup.</small></div>
