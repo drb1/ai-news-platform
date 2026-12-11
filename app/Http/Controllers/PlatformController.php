@@ -25,13 +25,14 @@ class PlatformController {
  }
  public function organisations(Request $r){
   $filters=$r->validate(['q'=>'nullable|string|max:100','package_order'=>'nullable|integer|min:1']);$q=trim($filters['q']??'');
-  $packageOrder=null;$packageQuote=null;
+  $packageOrder=null;$packageQuote=null;$packageDetails=[];
   if(isset($filters['package_order'])){
    abort_if(config('remote.mode'),404);
    $packageOrder=DB::table('commercial_orders')->where('id',$filters['package_order'])->where('status','approved')->whereNotNull('package_quote')->whereNull('provisioned_organisation_id')->first();abort_unless($packageOrder,404);
    $packageQuote=json_decode($packageOrder->package_quote,true,512,JSON_THROW_ON_ERROR);
+   $packageDetails=json_decode($packageOrder->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
   }
-  return view('platform.organisations',['packageOrder'=>$packageOrder,'packageQuote'=>$packageQuote,'organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->orderBy('id')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
+  return view('platform.organisations',['packageOrder'=>$packageOrder,'packageQuote'=>$packageQuote,'packageDetails'=>$packageDetails,'organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->orderBy('id')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
  }
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
@@ -210,6 +211,7 @@ class PlatformController {
   DB::transaction(function()use($organisation,$website,$d){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$site=$org->websites()->lockForUpdate()->findOrFail($website);
    if($site->remote_server_id)throw ValidationException::withMessages(['active'=>'Activate this website on its assigned remote installation.']);
+   if($d['active']&&\App\Models\BillingOrder::where('organisation_id',$org->id)->where('purpose','publisher_package')->exists()&&!\App\Models\BillingOrder::where('organisation_id',$org->id)->where('purpose','publisher_package')->where('status','paid')->exists())throw ValidationException::withMessages(['active'=>'Reconcile the combined checkout before activation.']);
    if($d['active']&&!$org->licence()->firstOrFail()->isActive())throw ValidationException::withMessages(['active'=>'Activate a valid licence first.']);
    if($d['active']&&!$site->domain_verified_at)throw ValidationException::withMessages(['active'=>'Verify DNS ownership first.']);
    $site->update(['active'=>(bool)$d['active']]);$this->audit('website.status',$site,['active'=>$site->active,'ownership_attested'=>(bool)$d['active']]);
@@ -225,6 +227,7 @@ class PlatformController {
   $d=$r->validate($rules);
   DB::transaction(function()use($organisation,$d){
    $lic=$organisation->licence()->lockForUpdate()->firstOrFail();
+   if($d['status']==='active'&&\App\Models\BillingOrder::where('organisation_id',$organisation->id)->where('purpose','publisher_package')->exists()&&!\App\Models\BillingOrder::where('organisation_id',$organisation->id)->where('purpose','publisher_package')->where('status','paid')->exists())throw ValidationException::withMessages(['status'=>'Reconcile combined checkout before activating the licence.']);
    $old=$lic->only(['status','ends_at','hosting_until','updates_until']);
    $changes=['status'=>$d['status'],'hosting_until'=>$d['hosting_until']??null,'updates_until'=>$d['updates_until']??null];
    if($lic->kind==='subscription')$changes['ends_at']=$d['ends_at'];
