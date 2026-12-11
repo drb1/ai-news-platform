@@ -78,7 +78,7 @@ final class CategoryArchiveRunner{
      $fresh=$this->row($id,true);
      if($fresh->status!=='ready'||$fresh->pending_group||(int)$fresh->cursor!==(int)$r->cursor)return false;
      if((int)$fresh->reserved_microusd+$reserve>$p['budget_microusd']){$this->update($id,['status'=>'budget']);return false;}
-     $this->update($id,['pending_group'=>$gid,'reserved_microusd'=>(int)$fresh->reserved_microusd+$reserve]);
+     $this->update($id,['pending_group'=>$gid,'pending_reserve_microusd'=>$reserve,'reserved_microusd'=>(int)$fresh->reserved_microusd+$reserve]);
      return true;
     });
     if(!$ok)break;
@@ -109,8 +109,9 @@ final class CategoryArchiveRunner{
    $states=$g['snapshot']['states'];$p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
    $usage=$g['usage'];if(!is_int($usage['input_tokens']??null)||!is_int($usage['output_tokens']??null))throw new RuntimeException('Missing usage.');
    $actual=CategoryArchiveBudget::actual($usage['input_tokens'],$usage['output_tokens'],$p['input_rate'],$p['output_rate']);
-   // Keep conservative reservation rather than refund it: no optimistic spend accounting.
-   $this->update($id,['pending_group'=>null,'cursor'=>max(array_column($states,'id')),'processed'=>(int)$r->processed+count($states),'status'=>$r->status==='paused'?'paused':'ready']);
+   $total=(int)$r->reserved_microusd-(int)$r->pending_reserve_microusd+$actual;
+   $status=$total>=$p['budget_microusd']?'budget':($r->status==='paused'?'paused':'ready');
+   $this->update($id,['pending_group'=>null,'pending_reserve_microusd'=>0,'reserved_microusd'=>$total,'cursor'=>max(array_column($states,'id')),'processed'=>(int)$r->processed+count($states),'status'=>$status]);
   });
  }
  public function reconcile(string $id):array{
