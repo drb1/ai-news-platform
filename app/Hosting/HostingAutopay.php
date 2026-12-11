@@ -1,7 +1,7 @@
 <?php
 namespace App\Hosting;
 
-use App\Commercial\CustomerAccess;
+use App\Commercial\{CustomerAccess,PackageAutopay,PackageRenewal};
 use App\Models\CustomerAccount;
 use Illuminate\Support\Facades\{DB,Http};
 use Illuminate\Support\Str;
@@ -19,7 +19,7 @@ final class HostingAutopay{
  private function validId(mixed $id,string $prefix):bool{return is_string($id)&&strlen($id)<=255&&preg_match('/^'.preg_quote($prefix,'/').'[A-Za-z0-9_]+$/D',$id)===1;}
  public function services(int $customer,string $kind){
   $a=app(CustomerAccess::class);
-  if($kind==='shared')return DB::table('hosting_contracts')->whereIn('publisher_site_id',$a->sites($customer)->where('active',true)->whereNull('remote_server_id')->select('id'))->whereNotNull('next_bill_on')->where('monthly_price_pence','>',0);
+  if($kind==='shared')return DB::table('hosting_contracts')->whereIn('publisher_site_id',$a->sites($customer)->where('active',true)->whereNull('remote_server_id')->whereNotExists(fn($q)=>$q->selectRaw('1')->from('commercial_orders as co')->join('billing_orders as bo','bo.commercial_order_id','=','co.id')->whereColumn('co.provisioned_organisation_id','websites.organisation_id')->whereColumn('bo.organisation_id','websites.organisation_id')->where('bo.purpose','publisher_package')->where('bo.test_mode',false)->where('bo.status','paid'))->select('id'))->whereNotNull('next_bill_on')->where('monthly_price_pence','>',0);
   if($kind==='vps')return $a->allocations($customer)->where('kind','resale')->where('state','confirmed')->whereNotNull('next_bill_on')->where('monthly_price_pence','>',0);
   abort(404);
  }
@@ -30,14 +30,14 @@ final class HostingAutopay{
  public static function invalidateService(string $kind,int $id):void{
   DB::table('hosting_autopay_mandates')->where('kind',$kind)->where('service_id',$id)->whereIn('state',['creating','awaiting','active'])->update(['state'=>'revoked','updated_at'=>now()]);
  }
- public function amount(object $service):int{return (int)$service->monthly_price_pence*($service->billing_interval==='annual'?12:1);}
+ public function amount(object $service):int{return isset($service->combined_amount)?(int)$service->combined_amount:(int)$service->monthly_price_pence*($service->billing_interval==='annual'?12:1);}
  public function setup(int $customer,string $kind,int $serviceId,int $acceptedAmount,string $interval,string $firstPeriod,string $returnUrl):string{
   $mode=$this->mode();if(!$mode)throw new RuntimeException('Automatic collection is disabled.');
   $test=$mode==='test';
   $m=DB::transaction(function()use($customer,$kind,$serviceId,$acceptedAmount,$interval,$firstPeriod,$test){
    $account=CustomerAccount::lockForUpdate()->findOrFail($customer);
    if(!$account->active||!\App\Commercial\CustomerSecurity::verified($account)||$account->setup_hash!==null)throw new RuntimeException('Account inactive.');
-   $service=$this->services($customer,$kind)->where('id',$serviceId)->lockForUpdate()->first();
+   $service=$kind==='package'?app(PackageAutopay::class)->service($customer,$serviceId,true):$this->services($customer,$kind)->where('id',$serviceId)->lockForUpdate()->first();
    if(!$service||$this->amount($service)!==$acceptedAmount||$service->billing_interval!==$interval||$acceptedAmount<30||$service->next_bill_on!==$firstPeriod||$service->next_bill_on<=now('UTC')->toDateString())throw new RuntimeException('Billing terms changed or no future billing period. Refresh and review.');
    if(DB::table('hosting_autopay_mandates')->where('kind',$kind)->where('service_id',$serviceId)->where('test_mode',$test)->whereIn('state',['creating','awaiting','active'])->exists())throw new RuntimeException('An authorisation already exists. Finish or revoke it first.');
    $id=DB::table('hosting_autopay_mandates')->insertGetId(['customer_account_id'=>$customer,'kind'=>$kind,'service_id'=>$serviceId,'reference'=>(string)Str::uuid(),'test_mode'=>$test,'amount_pence'=>$acceptedAmount,'interval'=>$interval,'first_period'=>$service->next_bill_on,'state'=>'creating','consented_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
@@ -66,7 +66,7 @@ final class HostingAutopay{
   if(($i['id']??null)!==$s['setup_intent']||($i['status']??null)!=='succeeded'||($i['usage']??null)!=='off_session'||($i['livemode']??null)!==!$test||($i['customer']??null)!==$m->stripe_customer||($i['metadata']['hosting_mandate']??null)!==$m->reference||!$this->validId($i['payment_method']??null,'pm_'))throw new RuntimeException('Card authorisation could not be verified.');
   DB::transaction(function()use($m,$i,$customer){
    $account=CustomerAccount::lockForUpdate()->findOrFail($customer);
-   $service=$this->services($customer,$m->kind)->where('id',$m->service_id)->lockForUpdate()->first();
+   $service=$m->kind==='package'?app(PackageAutopay::class)->service($customer,(int)$m->service_id,true):$this->services($customer,$m->kind)->where('id',$m->service_id)->lockForUpdate()->first();
    if(!$account->active||$account->setup_hash!==null||!$service||$service->billing_interval!==$m->interval||$this->amount($service)!==(int)$m->amount_pence||$service->next_bill_on!==$m->first_period||$m->first_period<=now('UTC')->toDateString())throw new RuntimeException('Billing terms changed. Revoke this setup and review the new terms.');
    if(DB::table('hosting_autopay_mandates')->where('id',$m->id)->where('state','awaiting')->update(['state'=>'active','stripe_method'=>$i['payment_method'],'updated_at'=>now()])!==1)throw new RuntimeException('Setup was revoked.');
   });
@@ -84,6 +84,10 @@ final class HostingAutopay{
   $mandates=DB::table('hosting_autopay_mandates')->where('state','active')->where('test_mode',$test)->orderBy('id')->lazyById(100);
   foreach($mandates as $m){
    if($count>=max(1,min(100,$limit)))break;
+   if($m->kind==='package'){
+    try{if(app(PackageAutopay::class)->submit($m))$count++;}catch(\Throwable){\Illuminate\Support\Facades\Log::warning('Package collection deferred',['mandate_id'=>$m->id]);}
+    continue;
+   }
    $table=HostingPayments::table($m->kind);$field=$m->kind==='shared'?'hosting_contract_id':'hosting_allocation_id';
    // Only current/future agreed periods, never catch up old arrears without another authorisation.
    $invoice=DB::table($table)->where($field,$m->service_id)->where('state','open')->where('period_start','>=',$m->first_period)->where('period_start',now('UTC')->toDateString())->where('amount_pence',$m->amount_pence)->whereNotExists(fn($q)=>$q->selectRaw('1')->from('hosting_payment_attempts')->whereColumn('hosting_payment_attempts.invoice_id',$table.'.id')->where('kind',$m->kind)->where('test_mode',$test))->orderBy('id')->first();
