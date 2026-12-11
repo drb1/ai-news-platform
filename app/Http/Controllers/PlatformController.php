@@ -45,7 +45,7 @@ class PlatformController {
   // The guided form composes a software licence and optional managed hosting.
   // Legacy API clients retain the previous manual-grant workflow.
   $offer=null;$custom=null;$customHosting=null;
-  $orderInput=$r->validate(['package_order_id'=>'nullable|integer|min:1','package_confirmed'=>'required_with:package_order_id|accepted','package_payment_note'=>'required_with:package_order_id|nullable|string|max:1000']);
+  $orderInput=$r->validate(['package_order_id'=>'nullable|integer|min:1','package_confirmed'=>[Rule::requiredIf(fn()=>$r->filled('package_order_id')),'nullable','accepted'],'package_payment_note'=>'required_with:package_order_id|nullable|string|max:1000']);
   $orderId=$orderInput['package_order_id']??null;
   if($orderId){
    $order=DB::table('commercial_orders')->where('id',$orderId)->where('status','approved')->whereNotNull('package_quote')->whereNull('provisioned_organisation_id')->first();abort_unless($order,409,'Order is not available for provisioning.');
