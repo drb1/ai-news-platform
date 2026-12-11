@@ -244,15 +244,17 @@ class PlatformController {
   $revised=DB::transaction(function()use($plan,$d){
    $p=Plan::lockForUpdate()->findOrFail($plan->id);
    if(!array_key_exists('included_ai_daily',$d))$d['included_ai_daily']=$p->included_ai_daily;
+   \App\Billing\IncludedAiAllowance::validateFeatures($d['included_ai_daily'],$d['features']);
    if(!$p->licences()->exists()&&!$p->billingOrders()->exists()){
     $before=$p->only(array_keys($d));$p->update($d);
+    if(\App\Billing\IncludedAiAllowance::managed($p))PlanPrice::where('plan_id',$p->id)->where('period','lifetime')->delete();
     $this->audit('plan.updated',$p,['before'=>$before,'after'=>$d]);
     return false;
    }
    // Existing licences and order records reference immutable plan entitlements.
    $code=substr($p->code,0,59).'-'.Str::lower(Str::random(12));
    $next=Plan::create($d+['code'=>$code,'active'=>$p->active]);
-   foreach(PlanPrice::where('plan_id',$p->id)->get() as $price)PlanPrice::create(['plan_id'=>$next->id,'currency'=>$price->currency,'period'=>$price->period,'amount_minor'=>$price->amount_minor]);
+   foreach(PlanPrice::where('plan_id',$p->id)->when(\App\Billing\IncludedAiAllowance::managed($next),fn($q)=>$q->where('period','!=','lifetime'))->get() as $price)PlanPrice::create(['plan_id'=>$next->id,'currency'=>$price->currency,'period'=>$price->period,'amount_minor'=>$price->amount_minor]);
    $p->update(['active'=>false]);
    $this->audit('plan.revised',$next,['previous_plan_id'=>$p->id,'previous_code'=>$p->code,'previous_plan_retired'=>true,'features'=>$next->features,'website_limit'=>$next->website_limit,'editor_limit'=>$next->editor_limit]);
    return true;
