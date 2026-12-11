@@ -28,13 +28,14 @@ final class SubscriptionLifecycle{
    $t=app(PackageRenewal::class)->terms($o,false,true);
    $details=json_decode($o->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
    $quote=$details['current_quote']??json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR);
-   $plans=PlanPrice::where('currency','GBP')->where('period',$t['period'])->where('amount_minor','>',0)->whereIn('plan_id',\App\Models\Plan::where('active',true)->where('code','not like','private-custom-%')->select('id'))->orderBy('amount_minor')->limit(50)->get();
+   $plans=PlanPrice::where('currency','GBP')->whereIn('period',['monthly','annual'])->where('amount_minor','>',0)->whereIn('plan_id',\App\Models\Plan::where('active',true)->where('code','not like','private-custom-%')->select('id'))->orderBy('amount_minor')->limit(50)->get();
    $choices=[];
    foreach($plans as $price){
     if((int)$price->id===(int)$quote['price_id'])continue;
     $plan=\App\Models\Plan::find($price->plan_id);
     if(!$plan||!in_array('cms',$plan->features??[],true))continue;
-    $choices[]=['id'=>$price->id,'name'=>$plan->name,'total'=>(int)$price->amount_minor+$t['hosting']];
+    $hosting=(int)($quote['hosting']['monthly_pence']??0)*($price->period==='annual'?12:1);
+    $choices[]=['id'=>$price->id,'name'=>$plan->name,'period'=>$price->period,'total'=>(int)$price->amount_minor+$hosting];
    }
    return ['terms'=>$t,'cancel_at'=>$details['cancel_at']??null,'next_quote'=>$details['next_quote']??null,'choices'=>$choices];
   }catch(\Throwable){return [];}
@@ -55,8 +56,10 @@ final class SubscriptionLifecycle{
    abort_if(isset($details['cancel_at']),409,'Resume subscription before changing plan.');
    $current=$details['current_quote']??json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR);
    $next=PublisherPackageQuote::build((int)$priceId,null,null,true);
-   abort_unless($next['currency']==='GBP'&&$next['software_period']===$t['period']&&$next['software_amount_minor']+$t['hosting']===$amount&&$next['website_limit']>=1&&Website::findOrFail($t['site_id'])->members()->count()<=$next['editor_limit'],409,'Review the new price and editor limits.');
-   $next['hosting']=$current['hosting'];$next['package']=PublisherPackageQuote::name((bool)$current['hosting'],$next['included_ai_daily']!==null);
+   $hosting=(int)($current['hosting']['monthly_pence']??0)*($next['software_period']==='annual'?12:1);
+   abort_unless($next['currency']==='GBP'&&in_array($next['software_period'],['monthly','annual'],true)&&$next['software_amount_minor']+$hosting===$amount&&$next['website_limit']>=1&&Website::findOrFail($t['site_id'])->members()->count()<=$next['editor_limit'],409,'Review the new price and editor limits.');
+   $next['hosting']=$current['hosting'];if($next['hosting']){$next['hosting']['interval']=$next['software_period'];$next['hosting']['first_period_pence']=$hosting;}
+   $next['package']=PublisherPackageQuote::name((bool)$current['hosting'],$next['included_ai_daily']!==null);
    $details['next_quote']=$next;
   }else abort(422);
   // Any changed consent requires a new mandate; never change its amount.
