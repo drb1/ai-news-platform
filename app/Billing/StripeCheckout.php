@@ -27,7 +27,7 @@ class StripeCheckout {
    if($lic->status!=='active')throw ValidationException::withMessages(['purchase'=>'Contact support about your licence.']);
    $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>!$live];
    if($live){
-    if(!$lic->isActive()||$lic->ai_mode!=='gateway')throw ValidationException::withMessages(['purchase'=>'An active managed AI licence is required.']);
+    if(!$lic->isActive()||$lic->ai_mode!=='gateway'||(!IncludedAiAllowance::managed($lic->plan)&&!DB::table('publisher_ai_policies')->where('organisation_id',$org)->where('prepaid_required',true)->exists()))throw ValidationException::withMessages(['purchase'=>'An active managed AI licence is required.']);
     if(!ctype_digit($selection)||!in_array((int)$selection,$this->topupAmounts(),true))throw ValidationException::withMessages(['purchase'=>'Choose a current AI top-up amount.']);
     if(BillingOrder::where('organisation_id',$org)->where('purpose','gateway_credits')->where('test_mode',false)->whereIn('status',['pending','review'])->exists())throw ValidationException::withMessages(['purchase'=>'A top-up is outstanding. Reconcile it before starting another.']);
     $data+=['currency'=>'GBP','amount_minor'=>(int)$selection,'credits'=>(int)$selection];
@@ -104,6 +104,7 @@ class StripeCheckout {
    if($live){
     abort_unless($o->currency==='GBP'&&$o->credits===$o->amount_minor,409);
     // Payment was verified; credit remains owned by the organisation even if its licence expired meanwhile.
+    abort_if(BillingOrder::where('stripe_payment',$s['payment_intent'])->where('id','!=',$o->id)->exists(),409,'Payment already assigned to another order.');
     app(GatewayWallet::class)->creditPayment($o->organisation_id,$o->amount_minor,$s['payment_intent']);
     $o->update(['status'=>'paid','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);
     return;
