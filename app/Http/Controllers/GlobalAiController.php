@@ -49,7 +49,7 @@ final class GlobalAiController{
    $before=\App\Editorial\AiLimits::forSite($site)+['historical'=>\App\Editorial\HistoricalBatchLimits::forSite($site)];
    $site->forceFill(['editorial_ai_limits'=>array_replace($site->editorial_ai_limits??[],[
     'daily_attempts'=>(int)$d['daily_attempts'],'daily_tokens'=>(int)$d['daily_tokens'],'daily_thumbnails'=>(int)$d['daily_thumbnails'],
-    'historical_enabled'=>(bool)$d['historical_enabled'],'historical_daily_translations'=>(int)$d['historical_daily_translations'],'historical_daily_tokens'=>(int)$d['historical_daily_tokens']
+    'historical_enabled'=>(bool)$d['historical_enabled'],'historical_daily_translations'=>(int)$d['historical_daily_translations'],'historical_daily_tokens'=>(int)$d['historical_daily_tokens'],'historical_batch_size'=>(int)$d['historical_batch_size']
    ]),'translation_daily_limit'=>(int)$d['translation_daily_limit']])->save();
    PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.editorial_limits_updated','subject_type'=>'Website','subject_id'=>$site->id,'details'=>['before'=>$before,'after'=>\App\Editorial\AiLimits::forSite($site)+['historical'=>\App\Editorial\HistoricalBatchLimits::forSite($site)]]]);
   });

@@ -38,6 +38,8 @@
 <h4>Historical translation batches — newest published first</h4>
 <p class="muted">Enabling submits paid OpenAI batches in production. Pausing stops new submissions; pending results can still be collected. Separate archive capacity; shared monthly monetary and prepaid controls.</p>
 <label>Historical processing<select name="historical_enabled"><option value="0">Paused</option><option value="1" @selected($historical['enabled'])>Enabled</option></select></label>
+<label>Articles per submitted batch<input type="number" name="historical_batch_size" min="1" max="100" required value="{{ $historical['batch_size'] }}"></label>
+@if(!empty($site->editorial_ai_limits['historical_pause_reason']))<p class="muted">Last automatic suspension: {{ $site->editorial_ai_limits['historical_pause_reason'] }}</p>@endif
 <label>Daily historical translations ({{ $archiveUsed->attempts??0 }} reserved)<input type="number" name="historical_daily_translations" min="0" max="10000" required value="{{ $historical['daily_translations'] }}"></label>
 <label>Daily historical token reservations ({{ $archiveUsed->tokens??0 }} used/reserved)<input type="number" name="historical_daily_tokens" min="0" max="1000000000" required value="{{ $historical['daily_tokens'] }}"></label>
 <p>Historical progress: @foreach($historicalStates[$site->id]??[] as $state) {{ $state->status }}: {{ $state->total }} · @endforeach</p>
