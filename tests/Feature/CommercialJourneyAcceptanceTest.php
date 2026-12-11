@@ -57,7 +57,7 @@ final class CommercialJourneyAcceptanceTest extends TestCase{
   $this->postOk(self::ADMIN.'/hosting/pools/'.$pool.'/allocations',$allocation);
   $vps=DB::table('hosting_allocations')->value('id');
   $this->postOk(self::ADMIN.'/commercial/customers/'.$buyer->id.'/link',['kind'=>'allocation','target'=>$vps,'confirmed'=>1]);
-  $this->postOk(self::ADMIN.'/hosting/packages',['name'=>'Acceptance monthly','price_pence'=>1499,'storage_warning_gib'=>10]);
+  $this->postOk(self::ADMIN.'/hosting/packages',['name'=>'Acceptance monthly','price_pence'=>1499,'storage_warning_gib'=>10,'storage_type'=>'local','local_allowance_gib'=>10,'enforce_storage'=>true]);
   $today=now('UTC')->toDateString();
     $package=DB::table('hosting_packages')->where('name','Acceptance monthly')->sole();
   $schedule=['package_id'=>$package->id,'billing_interval'=>'monthly','next_bill_on'=>$today];
