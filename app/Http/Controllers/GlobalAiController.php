@@ -1,6 +1,6 @@
 <?php
 namespace App\Http\Controllers;
-use App\Models\{GlobalAiSetting,Organisation,PlatformAudit,RemoteServer};
+use App\Models\{GlobalAiSetting,Organisation,PlatformAudit,RemoteServer,Website};
 use App\Services\GlobalAi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\{Auth,DB,Validator};
@@ -8,10 +8,15 @@ final class GlobalAiController{
  public function index(GlobalAi $ai){
   abort_if(config('remote.mode'),404);$s=$ai->settings();
   $configured=['openai'=>(bool)$s['openai_key'],'speech'=>(bool)$s['speech_key']];unset($s['openai_key'],$s['speech_key']);
-  $orgs=Organisation::with('licence')->orderBy('name')->paginate(25);
+  $orgs=Organisation::with(['licence','websites'])->orderBy('name')->paginate(25);
   $policies=DB::table('publisher_ai_policies')->whereIn('organisation_id',$orgs->pluck('id'))->get()->keyBy('organisation_id');
   $usage=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfMonth())->selectRaw('organisation_id, sum(units) as units, sum(reserved_minor) as reserved_minor, count(*) as attempts')->groupBy('organisation_id')->get()->keyBy('organisation_id');
-  return response()->view('platform.global-ai',['settings'=>$s,'configured'=>$configured,'organisations'=>$orgs,'policies'=>$policies,'usage'=>$usage,'wallets'=>DB::table('gateway_credit_entries')->whereIn('organisation_id',$orgs->pluck('id'))->selectRaw('organisation_id,sum(amount_minor) as balance')->groupBy('organisation_id')->pluck('balance','organisation_id')])->header('Cache-Control','private, no-store');
+  $siteIds=$orgs->getCollection()->flatMap(fn($org)=>$org->websites->pluck('id'));
+  $editorialUsage=DB::table('ai_usages')->whereIn('website_id',$siteIds)->where('created_at','>=',now()->startOfDay())
+   ->selectRaw("website_id, SUM(CASE WHEN error_code IS NULL OR error_code NOT IN ('gateway_allowance_exhausted','automatic_translation_waits_for_publication') THEN 1 ELSE 0 END) AS attempts, SUM(CASE WHEN kind = 'translation' AND (error_code IS NULL OR error_code NOT IN ('gateway_allowance_exhausted','automatic_translation_waits_for_publication')) THEN 1 ELSE 0 END) AS translations, SUM(CASE WHEN kind = 'thumbnail' AND (error_code IS NULL OR error_code NOT IN ('gateway_allowance_exhausted','automatic_translation_waits_for_publication')) THEN 1 ELSE 0 END) AS thumbnails, SUM(COALESCE(batch_reserved_tokens,COALESCE(input_tokens,0)+COALESCE(output_tokens,0))) AS tokens")
+   ->groupBy('website_id')->get()->keyBy('website_id');
+  $dailyGateway=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfDay())->selectRaw('organisation_id,sum(units) as units')->groupBy('organisation_id')->pluck('units','organisation_id');
+  return response()->view('platform.global-ai',['settings'=>$s,'configured'=>$configured,'organisations'=>$orgs,'policies'=>$policies,'usage'=>$usage,'editorialUsage'=>$editorialUsage,'dailyGateway'=>$dailyGateway,'wallets'=>DB::table('gateway_credit_entries')->whereIn('organisation_id',$orgs->pluck('id'))->selectRaw('organisation_id,sum(amount_minor) as balance')->groupBy('organisation_id')->pluck('balance','organisation_id')])->header('Cache-Control','private, no-store');
  }
  public function save(Request $r,GlobalAi $ai){
   abort_if(config('remote.mode'),404);
@@ -32,6 +37,20 @@ final class GlobalAiController{
    abort_if($d['mode']==='platform'&&$lic->kind!=='complimentary',422);$lic->update(['ai_mode'=>$d['mode']]);DB::table('publisher_ai_policies')->updateOrInsert(['organisation_id'=>$org->id],['daily_units'=>$d['daily_units'],'monthly_units'=>$d['monthly_units'],'monthly_budget_minor'=>$d['monthly_budget_minor']??null,'prepaid_required'=>(bool)($d['prepaid_required']??false),'created_at'=>now(),'updated_at'=>now()]);
    PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.policy_updated','subject_type'=>'Organisation','subject_id'=>$org->id,'details'=>$d]);
   });return redirect()->route('platform.globalAi.index')->with('notice','Publisher AI policy saved.');
+ }
+ public function editorialLimits(Request $r,Website $website){
+  abort_if(config('remote.mode')||$website->remote_server_id,404);
+  $d=$r->validate(\App\Editorial\AiLimits::RULES);
+  DB::transaction(function()use($website,$d){
+   $site=Website::lockForUpdate()->findOrFail($website->id);
+   abort_if($site->remote_server_id,404);
+   $before=\App\Editorial\AiLimits::forSite($site);
+   $site->forceFill(['editorial_ai_limits'=>[
+    'daily_attempts'=>(int)$d['daily_attempts'],'daily_tokens'=>(int)$d['daily_tokens'],'daily_thumbnails'=>(int)$d['daily_thumbnails']
+   ],'translation_daily_limit'=>(int)$d['translation_daily_limit']])->save();
+   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.editorial_limits_updated','subject_type'=>'Website','subject_id'=>$site->id,'details'=>['before'=>$before,'after'=>\App\Editorial\AiLimits::forSite($site)]]);
+  });
+  return redirect()->route('platform.globalAi.index')->with('notice','Publisher editorial limits saved. No restart required.');
  }
  public function credit(Request $r,Organisation $organisation){
   abort_if(config('remote.mode'),404);$d=$r->validate(['amount_minor'=>'required|integer|min:1|max:100000000','reference'=>'required|string|regex:/^[A-Za-z0-9_.:-]{1,100}$/D','reason'=>'required|string|max:200','confirm'=>'accepted']);
