@@ -18,9 +18,11 @@
 @if($o->status==='fulfilled'&&$o->package_quote&&($packagePayments[$o->id]??collect())->first())
 @php $renewal=$renewalOffers[$o->id]??null; $lastRenewal=($renewalPayments[$o->id]??collect())->first(); @endphp
 @if($lastRenewal)<p>Latest renewal: {{ $lastRenewal->status }} · £{{ number_format($lastRenewal->amount_minor/100,2) }} · Reference {{ $lastRenewal->reference }}</p>@endif
-@if($renewal)
+@if($lastRenewal&&$lastRenewal->hosting_autopay_mandate_id&&in_array($lastRenewal->status,['pending','review'],true))
+<p>An automatic payment is outstanding. Contact support before attempting another payment.</p>
+@elseif($renewal)
 <p>Next term: {{ $renewal['start'] }} – {{ $renewal['end'] }} (UTC, end exclusive). Software £{{ number_format($renewal['software']/100,2) }} + hosting £{{ number_format($renewal['hosting']/100,2) }} = <strong>£{{ number_format($renewal['total']/100,2) }}</strong>.</p>
-<p>One-time renewal, not automatic card collection. Late renewal retains the original period dates.</p>
+<p>One-time renewal. To authorise future automatic payments, visit <a href="{{ route('platform.customer.autopay') }}">Automatic payments</a>. Late renewal retains the original period dates.</p>
 <form method="post" action="{{ route('platform.customer.package.checkout',$o->id) }}">@csrf
 <input type="hidden" name="renewal_start" value="{{ $renewal['start'] }}"><input type="hidden" name="renewal_amount" value="{{ $renewal['total'] }}">
 <label><input type="checkbox" name="renewal_confirmed" value="1" required> I agree to pay the displayed amount for this period.</label>
