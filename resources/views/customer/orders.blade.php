@@ -21,6 +21,7 @@
 @if($lastRenewal&&$lastRenewal->hosting_autopay_mandate_id&&in_array($lastRenewal->status,['pending','review'],true))
 <p>An automatic payment is outstanding. Do not attempt another payment before reconciliation.</p>
 @if($lastRenewal->status==='review'&&$lastRenewal->stripe_payment)<form method="post" action="{{ route('platform.customer.package.checkout',$o->id) }}">@csrf<input type="hidden" name="lifecycle_action" value="recover"><input type="hidden" name="billing_id" value="{{ $lastRenewal->id }}"><label><input type="checkbox" name="confirmed" value="1" required> Cancel the verified failed or action-required payment (only if no funds received) so I can retry manually.</label><button>Recover payment</button></form>@endif
+@elseif($lastRenewal?->status==='review')<p>Contact support to reconcile the outstanding renewal before paying again.</p>
 @elseif($renewal)
 @if(isset($renewal['next_quote']))<p>New plan after verified renewal: <strong>{{ $renewal['next_quote']['plan_name'] }}</strong></p>@endif
 <p>Next term: {{ $renewal['start'] }} – {{ $renewal['end'] }} (UTC, end exclusive). Software £{{ number_format($renewal['software']/100,2) }} + hosting £{{ number_format($renewal['hosting']/100,2) }} = <strong>£{{ number_format($renewal['total']/100,2) }}</strong>.</p>
@@ -35,7 +36,7 @@
 <details><summary>Subscription preferences</summary>
 <p>Current paid term ends {{ $life['terms']['start'] }} (UTC). Changes preserve the current service until renewal; plan changes take effect only after payment. Monthly and annual changes can take effect at renewal. <a href="{{ route('platform.customer.tickets') }}">Contact support</a> for changes requiring hosting migration.</p>
 @if($life['cancel_at'])<p>Cancellation scheduled for {{ $life['cancel_at'] }}.</p>@endif
-@if($life['next_quote'])<p>Next requested plan: {{ $life['next_quote']['plan_name'] }}. Confirm its renewal separately.</p>@endif
+@if($life['next_quote'])<p>Next requested plan: {{ $life['next_quote']['plan_name'] }}. Confirm its renewal separately on or after the current term ends.</p>@endif
 <form method="post" action="{{ route('platform.customer.package.checkout',$o->id) }}">@csrf<input type="hidden" name="lifecycle_action" value="{{ $life['cancel_at']?'resume':'cancel' }}"><label><input type="checkbox" name="confirmed" value="1" required> {{ $life['cancel_at']?'Resume future renewal eligibility (new card consent required)':'Stop future renewal and end service at expiry; retain content and records' }}</label><button>{{ $life['cancel_at']?'Resume subscription':'Cancel at end of term' }}</button></form>
 @if(!$life['cancel_at']&&!empty($life['choices']))
 <form method="post" action="{{ route('platform.customer.package.checkout',$o->id) }}">@csrf<input type="hidden" name="lifecycle_action" value="change"><label>Next plan <select name="price_choice" required>@foreach($life['choices'] as $choice)<option value="{{ $choice['id'] }}:{{ $choice['total'] }}">{{ $choice['name'] }} — £{{ number_format($choice['total']/100,2) }}/{{ $choice['period'] }}</option>@endforeach</select></label><label><input type="checkbox" name="confirmed" value="1" required> Request this price at next renewal; revoke old recurring authorisation.</label><button>Schedule plan change</button></form>
