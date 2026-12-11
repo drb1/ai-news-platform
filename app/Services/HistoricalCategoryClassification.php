@@ -75,7 +75,7 @@ final class HistoricalCategoryClassification
                 DB::table('category_classification_groups')->insert(['id'=>$id,'website_id'=>$site->id,'status'=>'started','snapshot'=>json_encode($snapshot,JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
             });
             try{
-                $response=app(GlobalAi::class)->execute($site,'categorise',$group['request'],$id,$group['count']);
+                $response=app(GlobalAi::class)->execute($site,'categorise',$group['request'],$id,$group['count'],true);
                 $results=CategoryClassificationCodec::decode($response,array_column($group['states'],'id'),$slugs);
                 $input=json_decode($group['request']['input'],true,512,JSON_THROW_ON_ERROR);
                 $results=CategoryClassificationCodec::guard($results,$input['articles'],$slugs);
