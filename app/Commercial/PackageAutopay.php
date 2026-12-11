@@ -22,7 +22,7 @@ final class PackageAutopay{
   abort_unless($this->enabled(),503);
   $terms=app(PackageRenewal::class)->mandateTerms($customer,$id,$lock);
   abort_if(isset($terms['next_quote']),409,'Plan changes require a separately confirmed renewal.');
-  return (object)['id'=>$id,'label'=>'Combined publishing package #'.$id,'billing_interval'=>$terms['period'],'next_bill_on'=>$terms['start'],'monthly_price_pence'=>$terms['total'],'combined_amount'=>$terms['total']];
+  return (object)['id'=>$id,'label'=>($terms['contract_id']?'Combined publishing package #':'Software subscription #').$id,'billing_interval'=>$terms['period'],'next_bill_on'=>$terms['start'],'monthly_price_pence'=>$terms['total'],'combined_amount'=>$terms['total']];
  }
  public function services(int $customer):array{
   if(!$this->enabled())return [];
