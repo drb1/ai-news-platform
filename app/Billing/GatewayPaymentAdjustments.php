@@ -33,12 +33,12 @@ final class GatewayPaymentAdjustments{
    $payment=$this->get('charges/'.$object['charge'])['payment_intent']??null;
   }
   if(!is_string($payment)||!preg_match('/^pi_[A-Za-z0-9_]{1,100}$/D',$payment))return;
-  $order=BillingOrder::where('purpose','gateway_credits')->where('test_mode',false)->where('stripe_payment',$payment)->first();
+  $order=BillingOrder::whereIn('purpose',['gateway_credits','publisher_package','publisher_renewal'])->where('test_mode',false)->where('stripe_payment',$payment)->first();
   if(!$order){
    $pi=$this->get('payment_intents/'.$payment);
    $ref=$pi['metadata']['order_reference']??null;
    if(!is_string($ref)||!Str::isUuid($ref))return;
-   $order=BillingOrder::where('purpose','gateway_credits')->where('test_mode',false)->where('reference',$ref)->first();
+   $order=BillingOrder::whereIn('purpose',['gateway_credits','publisher_package','publisher_renewal'])->where('test_mode',false)->where('reference',$ref)->first();
    if(!$order)return;
    // A refund/dispute event may arrive before the checkout completion event.
    abort_unless($order->stripe_payment===$payment,409,'Awaiting original payment reconciliation.');
@@ -51,7 +51,7 @@ final class GatewayPaymentAdjustments{
    Organisation::lockForUpdate()->findOrFail($order->organisation_id);
    $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
    $payment=$o->stripe_payment;
-   abort_unless(in_array($o->purpose,['gateway_credits','publisher_package'],true)&&!$o->test_mode&&$o->status==='paid'&&$o->currency==='GBP'&&is_string($payment)&&preg_match('/^pi_[A-Za-z0-9_]{1,100}$/D',$payment),409);
+   abort_unless(in_array($o->purpose,['gateway_credits','publisher_package','publisher_renewal'],true)&&!$o->test_mode&&$o->status==='paid'&&$o->currency==='GBP'&&is_string($payment)&&preg_match('/^pi_[A-Za-z0-9_]{1,100}$/D',$payment),409);
    if($o->purpose==='gateway_credits')abort_unless(DB::table('gateway_credit_entries')->where('organisation_id',$o->organisation_id)->where('reference','stripe:'.$payment)->where('amount_minor',$o->amount_minor)->exists(),409);
    // Fetch while holding the organisation lock so concurrent webhook deliveries cannot
    // write an older snapshot after a newer snapshot. Bounded requests, no automatic retries.
@@ -64,7 +64,7 @@ final class GatewayPaymentAdjustments{
     foreach($list['data'] as $item)abort_unless(($item['payment_intent']??null)===$payment,409);
    }
    $target=self::target($o->amount_minor,$refunds['data'],$disputes['data']);
-   if($o->purpose==='publisher_package'){
+   if(in_array($o->purpose,['publisher_package','publisher_renewal'],true)){
     if($target>0){
      $commercial=DB::table('commercial_orders')->where('id',$o->commercial_order_id)->lockForUpdate()->first();
      abort_unless($commercial&&(int)$commercial->provisioned_organisation_id===(int)$o->organisation_id,409);
