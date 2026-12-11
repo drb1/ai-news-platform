@@ -47,5 +47,31 @@ final class SelfServicePublisherTest extends TestCase{
   $this->assertSame('fulfilled',DB::table('commercial_orders')->where('id',$id)->value('status'));
   $this->assertSame(1,DB::table('hosting_invoices')->where('state','paid')->where('amount_pence',2000)->count());
   $this->assertSame(2,DB::table('commercial_notifications')->where('customer_account_id',$customer->id)->count());
+  config(['commercial.package_renewals_enabled'=>true,'commercial.package_expiry_enforced'=>true,'commercial.package_grace_days'=>7]);
+  $agreement=DB::table('commercial_agreements')->insertGetId(['version'=>'renewal-test','body'=>'Test terms','published_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+  DB::table('commercial_agreement_acceptances')->insert(['customer_account_id'=>$customer->id,'commercial_agreement_id'=>$agreement,'accepted_at'=>now()]);
+  $due=$lic->fresh()->ends_at->copy()->utc();
+  $this->travelTo($due->copy()->addDays(8));
+  $renewals=app(\App\Commercial\PublisherRenewals::class);
+  $this->assertSame(0,app(\App\Hosting\HostingBilling::class)->issueDue());
+  $this->assertSame(1,$renewals->maintain());
+  $this->assertFalse($site->fresh()->active);
+  $this->assertSame(0,$renewals->maintain());
+  $renewal=$renewals->reserve($customer->id,$customer->session_version,$id,5900,$due->toDateString());
+  $this->assertSame('publisher_renewal',$renewal->purpose);
+  $this->assertSame($due->toDateString(),$renewal->service_period_start);
+  $renewal->update(['stripe_session'=>'cs_live_renewalfixture']);
+  $this->assertSame($renewal->id,$renewals->reserve($customer->id,$customer->session_version,$id,5900,$due->toDateString())->id);
+  $session=array_replace($session,['id'=>'cs_live_renewalfixture','client_reference_id'=>$renewal->reference,'metadata'=>['order_reference'=>$renewal->reference],'payment_intent'=>'pi_renewalfixture']);
+  $body=json_encode(['type'=>'checkout.session.completed','livemode'=>true,'data'=>['object'=>$session]],JSON_THROW_ON_ERROR);$time=time();
+  $request=Request::create('/platform-admin/stripe/webhook','POST',[],[],[],['HTTP_STRIPE_SIGNATURE'=>'t='.$time.',v1='.hash_hmac('sha256',$time.'.'.$body,'whsec_fixture')],$body);
+  $stripe->webhook($request);$stripe->webhook($request);
+  $this->assertSame('paid',$renewal->fresh()->status);
+  $this->assertTrue($site->fresh()->active);
+  $this->assertTrue($lic->fresh()->isActive());
+  $this->assertSame($due->copy()->addMonthNoOverflow()->toDateString(),$lic->fresh()->ends_at->toDateString());
+  $this->assertSame(2,DB::table('hosting_invoices')->where('state','paid')->where('amount_pence',2000)->count());
+  $this->assertSame(0,app(\App\Hosting\HostingBilling::class)->issueDue());
+  $this->travelBack();
  }
 }
