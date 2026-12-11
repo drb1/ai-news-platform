@@ -151,7 +151,7 @@ SQL;
   $this->get($root.'/en/news/'.$a->slug)->assertStatus(301)->assertRedirect($root.'/en/archives/115598');
   $this->get($root.'/sitemap-1.xml')->assertOk()->assertSee('/archives/115598')->assertSee('/en/archives/115598');
  }
- public function test_imported_drafts_auto_queue_both_languages_without_regular_auto_translation():void{
+ public function test_imported_drafts_wait_for_publication_then_auto_queue_both_languages():void{
   [$site,$owner,$base]=$this->fixtures();$site->update(['auto_translation'=>false,'translation_daily_limit'=>5]);
   config(['lnn.openai_key'=>'fake','lnn.translate_imports'=>true]);
   $ne=$this->row(115601);$en=$this->row(115602);$en['post_title']='English imported news';$en['language']='en';
@@ -159,11 +159,16 @@ SQL;
   $job=app(CurrentSite::class)->run($site,fn()=>WordPressImport::latest('id')->firstOrFail());
   $this->post($base.'/'.$job->id.'/advance')->assertRedirect();
   app(CurrentSite::class)->run($site,function(){
-   $auto=app(\App\Editorial\AutomaticTranslation::class);$this->assertSame(1,$auto->run());$this->assertSame(1,$auto->run());$this->assertSame(0,$auto->run());
+   $auto=app(\App\Editorial\AutomaticTranslation::class);$this->assertSame(0,$auto->run());
+   $this->assertDatabaseCount('ai_usages',0);
    foreach([115601=>'en',115602=>'ne'] as $id=>$target){
     $article=Article::where('legacy_id',$id)->sole();$this->assertSame('draft',$article->status);$this->assertSame($target,$article->targetLanguage());
+    $article->update(['status'=>'published','published_at'=>now()->subMinute()]);
+    $this->assertSame(1,$auto->run());$this->assertSame(0,$auto->run());
     $this->assertDatabaseHas('ai_usages',['article_id'=>$article->id,'kind'=>'translation','status'=>'queued']);
+    \App\Models\AiUsage::where('article_id',$article->id)->where('kind','translation')->update(['status'=>'generated']);
    }
+   $this->assertSame(0,$auto->run());
   });
  }
 }
