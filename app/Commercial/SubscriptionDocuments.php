@@ -34,7 +34,7 @@ final class SubscriptionDocuments{
   $q=DB::table('commercial_invoice_documents')->where('kind',$original->kind)->where('statement_id',$original->statement_id);
   $credited=(int)(clone $q)->where('document_sequence','>',0)->sum('amount_pence');
   abort_if($credited+$refund['amount']>(int)$original->amount_pence,409,'Refund exceeds remaining invoice balance.');
-  $snapshot=(array)$original;unset($snapshot['id'],$snapshot['created_at']);
+  $snapshot=array_intersect_key((array)$original,array_flip(['kind','statement_id','customer_account_id','supplier_name','supplier_address','supplier_email','customer_name','customer_address','period_start','period_end']));
   $snapshot['document_sequence']=(int)(clone $q)->max('document_sequence')+1;$snapshot['refund_reference']=$refundRef;
   $snapshot['issued_on']=now('UTC')->toDateString();$snapshot['amount_pence']=$refund['amount'];$snapshot['created_at']=now();
   return DB::table('commercial_invoice_documents')->insertGetId($snapshot);
