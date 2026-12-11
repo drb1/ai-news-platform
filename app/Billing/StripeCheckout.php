@@ -60,7 +60,7 @@ class StripeCheckout {
  public function session(BillingOrder $order,string $returnUrl):string {
   $live=!$order->test_mode;
   abort_unless($live?(($order->purpose==='gateway_credits'&&$this->gatewayLiveEnabled())||($order->purpose==='publisher_package'&&$this->packageLiveEnabled())||($order->purpose==='publisher_renewal'&&$this->renewalLiveEnabled())):$this->enabled(),503);
-  abort_unless($order->status==='pending'&&!$order->stripe_session,409);
+  abort_unless($order->status==='pending'&&!$order->stripe_session&&!$order->hosting_autopay_mandate_id,409);
   $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference])->asForm()->connectTimeout(10)->timeout(25)->withOptions(['allow_redirects'=>false])->post('https://api.stripe.com/v1/checkout/sessions',[
    'mode'=>'payment','payment_method_types'=>['card'],'adaptive_pricing'=>['enabled'=>'false'],
    'client_reference_id'=>$order->reference,'metadata'=>['order_reference'=>$order->reference],
@@ -75,6 +75,7 @@ class StripeCheckout {
  /** Resume an existing package checkout, never generate a second session blindly. */
  public function resumePackage(BillingOrder $order):?string{
   abort_unless((($order->purpose==='publisher_package'&&$this->packageLiveEnabled())||($order->purpose==='publisher_renewal'&&$this->renewalLiveEnabled()))&&!$order->test_mode&&$order->status==='pending',409);
+  abort_unless(!$order->hosting_autopay_mandate_id,409);
   $sid=$order->stripe_session;
   abort_unless(is_string($sid)&&strlen($sid)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sid),409,'Checkout session must be reconciled by support.');
   $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sid)->throw()->json();
@@ -97,6 +98,9 @@ class StripeCheckout {
   if($live&&in_array($event['type']??null,GatewayPaymentAdjustments::EVENTS,true)){
    $object=$event['data']['object']??null;abort_unless(is_array($object),400);app(GatewayPaymentAdjustments::class)->event($object);return;
   }
+  if($live&&in_array($event['type']??null,['payment_intent.succeeded','payment_intent.payment_failed','payment_intent.canceled'],true)){
+   $pi=$event['data']['object']??null;abort_unless(is_array($pi),400);app(\App\Commercial\PackageAutopay::class)->event($pi);return;
+  }
   if(!in_array($event['type']??null,['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'],true))return;
   $s=$event['data']['object']??[];$ref=$s['client_reference_id']??null;
   if(!is_string($ref)||!Str::isUuid($ref)||($s['metadata']['order_reference']??null)!==$ref)return;
@@ -107,6 +111,7 @@ class StripeCheckout {
   abort_unless($this->gatewaySettlementEnabled(),503);
   abort_unless(Str::isUuid($reference)&&strlen($sessionId)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sessionId),422);
   $order=BillingOrder::where('reference',$reference)->whereIn('purpose',['gateway_credits','publisher_package','publisher_renewal'])->where('test_mode',false)->firstOrFail();
+  abort_unless(!$order->hosting_autopay_mandate_id,409);
   $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sessionId)->throw()->json();
   abort_unless(is_array($s)&&($s['id']??null)===$sessionId&&($s['client_reference_id']??null)===$reference&&($s['metadata']['order_reference']??null)===$reference&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$order->amount_minor&&($s['currency']??null)==='gbp',409,'Session does not match recorded order.');
   DB::transaction(function()use($order,$sessionId){
