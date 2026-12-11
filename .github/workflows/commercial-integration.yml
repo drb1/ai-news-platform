@@ -1,0 +1,83 @@
+name: Commercial integration validation
+
+on:
+  push:
+    branches:
+      - fix/commercial-integration-validation
+  pull_request:
+    branches:
+      - feat/subscription-lifecycle-completion
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commercial-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, pgsql]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: news_integration
+          POSTGRES_USER: news_test
+          POSTGRES_PASSWORD: local_test_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U news_test -d news_integration"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      APP_URL: http://127.0.0.1
+      DB_CONNECTION: ${{ matrix.database }}
+      DB_DATABASE: ${{ matrix.database == 'pgsql' && 'news_integration' || ':memory:' }}
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USERNAME: news_test
+      DB_PASSWORD: local_test_only
+      CACHE_STORE: array
+      SESSION_DRIVER: array
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: array
+      BILLING_PACKAGE_LIVE_ENABLED: false
+      BILLING_PACKAGE_RENEWAL_ENABLED: false
+      BILLING_PACKAGE_AUTOPAY_ENABLED: false
+      BILLING_GATEWAY_LIVE_ENABLED: false
+      BILLING_GATEWAY_SETTLEMENT_ENABLED: false
+      BILLING_SUBSCRIPTION_LIFECYCLE_ENABLED: false
+      HOSTING_STRIPE_LIVE_ENABLED: false
+      HOSTING_AUTOPAY_LIVE_ENABLED: false
+      COMMERCIAL_TELEGRAM_ENABLED: false
+      COMMERCIAL_NOTIFICATIONS_ENABLED: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: mbstring, dom, curl, fileinfo, gd, intl, pdo_sqlite, pdo_pgsql, sodium, zip, bcmath
+          tools: composer:v2
+          coverage: none
+      - name: Install test dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+      - name: Validate PHP syntax
+        run: find app config database routes tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
+      - name: Run commercial regression suite
+        run: php artisan test --filter='IncludedAiAllowanceTest|GatewayCreditCheckoutTest|GatewayPaymentAdjustmentsTest|PublisherPackageQuoteTest|SelfServicePublisherTest|SubscriptionDocumentsTest|TelegramAlertsTest'
+      - name: Run full feature suite
+        if: always() && steps.setup.outcome != 'failure'
+        run: php artisan test
