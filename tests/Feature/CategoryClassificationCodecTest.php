@@ -7,7 +7,7 @@ use RuntimeException;
 
 final class CategoryClassificationCodecTest extends TestCase
 {
-    private function result(int $id=1,string $primary='uk',array $additional=['politics']):array {
+    private function classificationFixture(int $id=1,string $primary='uk',array $additional=['politics']):array {
         return ['article_id'=>$id,'primary'=>$primary,'additional'=>$additional,'requires_review'=>false,'reason'=>'The subject is in the UK.'];
     }
     private function response(array $results):array {
@@ -20,23 +20,23 @@ final class CategoryClassificationCodecTest extends TestCase
         $this->assertSame(['uk','politics'],$fields['primary']['enum']);
     }
     public function test_decodes_valid_result():void {
-        $result=$this->result();
+        $result=$this->classificationFixture();
         $this->assertSame([1=>$result],CategoryClassificationCodec::decode($this->response([$result]),[1],['uk','politics']));
     }
     public function test_rejects_unapproved_slug():void {
         $this->expectException(RuntimeException::class);
-        CategoryClassificationCodec::decode($this->response([$this->result(1,'legacy')]),[1],['uk','politics']);
+        CategoryClassificationCodec::decode($this->response([$this->classificationFixture(1,'legacy')]),[1],['uk','politics']);
     }
     public function test_rejects_duplicate_article_id():void {
         $this->expectException(RuntimeException::class);
-        CategoryClassificationCodec::decode($this->response([$this->result(),$this->result()]),[1,2],['uk','politics']);
+        CategoryClassificationCodec::decode($this->response([$this->classificationFixture(),$this->classificationFixture()]),[1,2],['uk','politics']);
     }
     public function test_rejects_primary_as_additional():void {
         $this->expectException(RuntimeException::class);
-        CategoryClassificationCodec::decode($this->response([$this->result(1,'uk',['uk'])]),[1],['uk','politics']);
+        CategoryClassificationCodec::decode($this->response([$this->classificationFixture(1,'uk',['uk'])]),[1],['uk','politics']);
     }
     public function test_rejects_missing_results():void {
         $this->expectException(RuntimeException::class);
-        CategoryClassificationCodec::decode($this->response([$this->result()]),[1,2],['uk','politics']);
+        CategoryClassificationCodec::decode($this->response([$this->classificationFixture()]),[1,2],['uk','politics']);
     }
 }
