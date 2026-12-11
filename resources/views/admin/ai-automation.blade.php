@@ -2,6 +2,15 @@
 @section('title','AI automation')
 @section('content')
 <div class="section-heading"><div><span class="eyebrow">AI WORKSPACE</span><h1>AI automation</h1><p class="muted">Choose which features run automatically for this publisher.</p></div><a class="button secondary" href="{{ route('admin.index') }}">Back to articles</a></div>
+<section class="card" style="margin-bottom:16px">
+<h2>Today's editorial AI usage</h2>
+<p class="muted">Allowances are managed by the platform administrator. Gateway units and billing limits may restrict usage independently.</p>
+<div class="stats">
+@foreach(['daily_attempts'=>'Editorial attempts','daily_tokens'=>'Recorded tokens','translation_daily_limit'=>'Translations','daily_thumbnails'=>'Thumbnails'] as $key=>$label)
+<div><small>{{ $label }}</small><strong>{{ number_format($usage[$key]) }} / {{ number_format($limits[$key]) }}</strong></div>
+@endforeach
+</div>
+</section>
 <section class="card">
 <p class="muted">Automatic jobs use existing AI allowances and may incur provider charges. Automatically generated summaries and translations are approved after publication when their switches remain enabled. Manual generation and other editorial suggestions retain their existing review workflow. Turning a switch off prevents new automatic work, not manual generation or already queued work.</p>
 <form method="post" action="{{ route('admin.automation.save') }}" class="form-grid">@csrf

@@ -19,10 +19,27 @@
 <section class="panel"><h2>Publisher allowances</h2><p>Text, moderation and embeddings: 1 unit; translation: 3; narration: 5; thumbnail: 10. Failed or uncertain provider attempts consume reserved units. Zero blocks requests.</p>
 @foreach($organisations as $org)@if($org->licence)
 <form method="post" action="{{ route('platform.globalAi.policy',$org) }}">@csrf
-<h3>{{ $org->name }}</h3><p>Current mode: {{ $org->licence->ai_mode }} · This month: {{ $usage[$org->id]->units??0 }} units, {{ $usage[$org->id]->attempts??0 }} attempts</p>
+<h3>{{ $org->name }}</h3><p>Current mode: {{ $org->licence->ai_mode }} · Today: {{ $dailyGateway[$org->id]??0 }} / {{ $policies[$org->id]->daily_units??0 }} units · This month: {{ $usage[$org->id]->units??0 }} units, {{ $usage[$org->id]->attempts??0 }} attempts</p>
 <label>Mode<select name="mode"><option value="disabled" @selected($org->licence->ai_mode==='disabled')>Disabled</option>@if($org->licence->kind==='complimentary')<option value="platform" @selected($org->licence->ai_mode==='platform')>Legacy complimentary shared access</option>@endif
 <option value="gateway" @selected($org->licence->ai_mode==='gateway')>Global AI gateway</option><option value="byok" @selected($org->licence->ai_mode==='byok')>Own API keys</option></select></label>
 <label>Daily units<input type="number" name="daily_units" min="0" max="100000" required value="{{ $policies[$org->id]->daily_units??0 }}"></label><label>Monthly units<input type="number" name="monthly_units" min="0" max="1000000" required value="{{ $policies[$org->id]->monthly_units??0 }}"></label><label>Monthly gateway charge cap (GBP pence; blank = no monetary cap)<input type="number" name="monthly_budget_minor" min="0" max="100000000" value="{{ $policies[$org->id]->monthly_budget_minor??'' }}"></label><label><input type="checkbox" name="prepaid_required" value="1" @checked($policies[$org->id]->prepaid_required??false)> Require prepaid funds</label><p>This month: £{{ number_format(($usage[$org->id]->reserved_minor??0)/100,2) }} reserved · Wallet: £{{ number_format(($wallets[$org->id]??0)/100,2) }}</p><button>Save publisher policy</button></form>
+@foreach($org->websites as $site)
+@if(!$site->remote_server_id)
+@php $limits=\App\Editorial\AiLimits::forSite($site); $used=$editorialUsage[$site->id]??null; @endphp
+<form method="post" action="{{ route('platform.globalAi.editorialLimits',$site) }}">
+@csrf
+<h4>{{ $site->name }} · {{ $site->domain }}</h4>
+<p class="muted">Editorial limits apply to this website only. Values take effect without redeployment. Zero disables new requests of the relevant type. Daily tokens are a recorded-usage threshold, not a guaranteed provider spending cap.</p>
+<label>Daily editorial attempts ({{ $used->attempts??0 }} used)<input type="number" name="daily_attempts" min="0" max="100000" required value="{{ $limits['daily_attempts'] }}"></label>
+<label>Daily editorial tokens ({{ $used->tokens??0 }} recorded)<input type="number" name="daily_tokens" min="0" max="1000000000" required value="{{ $limits['daily_tokens'] }}"></label>
+<label>Daily translations ({{ $used->translations??0 }} used)<input type="number" name="translation_daily_limit" min="0" max="100000" required value="{{ $limits['translation_daily_limit'] }}"></label>
+<label>Daily AI thumbnails ({{ $used->thumbnails??0 }} used)<input type="number" name="daily_thumbnails" min="0" max="10000" required value="{{ $limits['daily_thumbnails'] }}"></label>
+<button>Save editorial limits</button>
+</form>
+@else
+<p class="muted">{{ $site->name }}: remote installation. Central gateway allowances apply; local editorial limits remain managed on that installation.</p>
+@endif
+@endforeach
 <form method="post" action="{{ route('platform.globalAi.credit',$org) }}">@csrf<h4>Manual credit grant</h4><label>GBP pence<input type="number" name="amount_minor" min="1" max="100000000" required></label><label>Unique payment or promotional reference<input name="reference" required maxlength="100"></label><label>Reason<input name="reason" required maxlength="200"></label><label><input type="checkbox" name="confirm" value="1" required> Confirm authorised credit grant; no payment is collected here</label><button>Grant prepaid credit</button></form>
 @endif @endforeach {{ $organisations->links() }}</section>
 @endsection
