@@ -1,0 +1,122 @@
+<?php
+namespace App\Services;
+
+use App\Billing\Entitlements;
+use App\Editorial\CategoryArchiveBudget;
+use App\Models\{Article,Category,Website};
+use App\Tenancy\CurrentSite;
+use Illuminate\Support\Facades\{Cache,DB};
+use Illuminate\Support\Str;
+use RuntimeException;
+
+/** Explicit operator-driven runner; never automatically applies or retries paid requests. */
+final class CategoryArchiveRunner{
+ private function site():Website{
+  $s=app(CurrentSite::class)->get();
+  if(config('remote.mode')||!$s->active||$s->remote_server_id)throw new RuntimeException('Active central publisher required.');
+  return $s;
+ }
+ private function row(string $id,bool $lock=false):object{
+  $q=DB::table('category_archive_runs')->where('website_id',$this->site()->id)->where('id',$id);
+  $r=($lock?$q->lockForUpdate():$q)->first();
+  if(!$r)throw new RuntimeException('Unknown archive run.');
+  return $r;
+ }
+ private function update(string $id,array $data):void{
+  DB::table('category_archive_runs')->where('website_id',$this->site()->id)->where('id',$id)->update($data+['updated_at'=>now()]);
+ }
+ public function create(array $slugs,array $sources,int $limit,int $budget,int $inputRate,int $outputRate,int $after):array{
+  $s=$this->site();$lic=app(Entitlements::class)->requireAi('categorise');
+  if($lic->ai_mode!=='gateway'||$budget<1||$budget>1000000000||$limit<1||$limit>10||$after<0)throw new RuntimeException('Invalid migration policy.');
+  CategoryArchiveBudget::reserve(1,12000,$inputRate,$outputRate);
+  $service=app(HistoricalCategoryClassification::class);$service->prepare($slugs,1,$after,$sources);
+  $model=(string)app(GlobalAi::class)->value('openai_model');
+  if($model==='')throw new RuntimeException('Model required.');
+  $last=(int)Article::whereNotNull('legacy_id')->max('id');
+  $id=(string)Str::uuid();
+  $policy=['allow'=>$slugs,'source'=>$sources,'limit'=>$limit,'budget_microusd'=>$budget,'input_rate'=>$inputRate,'output_rate'=>$outputRate,'model'=>$model,'last_id'=>$last];
+  DB::transaction(function()use($s,$id,$policy,$after){
+   Website::lockForUpdate()->findOrFail($s->id);
+   if(DB::table('category_archive_runs')->where('website_id',$s->id)->whereIn('status',['ready','paused','blocked','budget'])->exists())throw new RuntimeException('An unfinished archive run already exists.');
+   DB::table('category_archive_runs')->insert(['id'=>$id,'website_id'=>$s->id,'status'=>'ready','policy'=>json_encode($policy,JSON_THROW_ON_ERROR),'cursor'=>$after,'created_at'=>now(),'updated_at'=>now()]);
+  });
+  return $this->status($id);
+ }
+ public function status(string $id):array{
+  $r=$this->row($id);$p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
+  return ['run'=>$id,'status'=>$r->status,'cursor'=>(int)$r->cursor,'processed'=>(int)$r->processed,'reserved_microusd'=>(int)$r->reserved_microusd,'pending_group'=>$r->pending_group,'policy'=>$p];
+ }
+ public function control(string $id,string $action):array{
+  DB::transaction(function()use($id,$action){
+   $r=$this->row($id,true);
+   if($action==='pause'&&$r->status==='ready')$this->update($id,['status'=>'paused']);
+   elseif($action==='resume'&&$r->status==='paused'&&!$r->pending_group)$this->update($id,['status'=>'ready']);
+   elseif($action==='close'&&in_array($r->status,['ready','paused','budget','blocked'],true)&&!$r->pending_group)$this->update($id,['status'=>'closed']);
+   else throw new RuntimeException('Run cannot perform requested transition.');
+  });
+  return $this->status($id);
+ }
+ public function run(string $id,int $groups):array{
+  $s=$this->site();
+  if($groups<1||$groups>10)throw new RuntimeException('Groups per invocation must be 1–10.');
+  $lock=Cache::lock('category-archive-run:'.$s->id,1800);
+  if(!$lock->get())throw new RuntimeException('Archive runner already active.');
+  try{
+   $service=app(HistoricalCategoryClassification::class);
+   for($i=0;$i<$groups;$i++){
+    $r=$this->row($id);if($r->status!=='ready'||$r->pending_group)break;
+    $p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
+    if(app(GlobalAi::class)->value('openai_model')!==$p['model'])throw new RuntimeException('Configured model changed.');
+    $g=$service->prepare($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],(int)$p['last_id']);
+    if(!$g['count']){$this->update($id,['status'=>'complete']);break;}
+    $remaining=$this->gatewayRemaining();
+    if($remaining<$g['count'])break;
+    $bytes=strlen(json_encode($g['request'],JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+    $reserve=CategoryArchiveBudget::reserve($bytes,12000,$p['input_rate'],$p['output_rate']);
+    $gid=(string)Str::uuid();
+    $ok=DB::transaction(function()use($id,$r,$p,$reserve,$gid){
+     $fresh=$this->row($id,true);
+     if($fresh->status!=='ready'||$fresh->pending_group||(int)$fresh->cursor!==(int)$r->cursor)return false;
+     if((int)$fresh->reserved_microusd+$reserve>$p['budget_microusd']){$this->update($id,['status'=>'budget']);return false;}
+     $this->update($id,['pending_group'=>$gid,'reserved_microusd'=>(int)$fresh->reserved_microusd+$reserve]);
+     return true;
+    });
+    if(!$ok)break;
+    try{
+     $result=$service->classify($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],$g['input_bytes'],$gid,(int)$p['last_id'],$g['states']);
+     if(($result['group']??null)!==$gid||($result['count']??0)!==$g['count'])throw new RuntimeException('Unexpected group result.');
+     $this->settle($id,$gid);
+    }catch(\Throwable){
+     $this->update($id,['status'=>'blocked']);
+     break;
+    }
+   }
+   return $this->status($id);
+  }finally{$lock->release();}
+ }
+ private function gatewayRemaining():int{
+  $s=$this->site();$org=$s->organisation_id;
+  $policy=DB::table('publisher_ai_policies')->where('organisation_id',$org)->first();
+  if(!$policy)return 0;
+  $q=DB::table('global_ai_requests')->where('organisation_id',$org);
+  return max(0,min((int)$policy->daily_units-(int)(clone $q)->where('created_at','>=',now()->startOfDay())->sum('units'),(int)$policy->monthly_units-(int)(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('units')));
+ }
+ private function settle(string $id,string $gid):void{
+  DB::transaction(function()use($id,$gid){
+   $r=$this->row($id,true);if($r->pending_group!==$gid)throw new RuntimeException('Pending group mismatch.');
+   $g=app(HistoricalCategoryClassification::class)->inspect($gid);
+   if($g['status']!=='review')throw new RuntimeException('Group is not ready for review.');
+   $states=$g['snapshot']['states'];$p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
+   $usage=$g['usage'];if(!is_int($usage['input_tokens']??null)||!is_int($usage['output_tokens']??null))throw new RuntimeException('Missing usage.');
+   $actual=CategoryArchiveBudget::actual($usage['input_tokens'],$usage['output_tokens'],$p['input_rate'],$p['output_rate']);
+   // Keep conservative reservation rather than refund it: no optimistic spend accounting.
+   $this->update($id,['pending_group'=>null,'cursor'=>max(array_column($states,'id')),'processed'=>(int)$r->processed+count($states),'status'=>$r->status==='paused'?'paused':'ready']);
+  });
+ }
+ public function reconcile(string $id):array{
+  $r=$this->row($id);
+  if(!$r->pending_group)throw new RuntimeException('No pending group.');
+  $this->settle($id,$r->pending_group);
+  return $this->status($id);
+ }
+}
