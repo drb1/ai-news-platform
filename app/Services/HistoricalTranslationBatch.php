@@ -44,7 +44,7 @@ final class HistoricalTranslationBatch{
     $fresh=Website::lockForUpdate()->findOrFail($site->id);
     if(!$fresh->active||$fresh->remote_server_id)throw new RuntimeException('Publisher changed.');
     if(AiUsage::whereIn('status',self::ACTIVE)->exists())throw new RuntimeException('Resolve the existing historical batch first.');
-    $daily=AiUsage::where('created_at','>=',now()->startOfDay());
+    $daily=\App\Editorial\AiLimits::attemptsToday();
     $attempts=max(0,\App\Editorial\AiLimits::forSite($fresh)['daily_attempts']-(clone $daily)->count());
     $translations=max(0,(int)$fresh->translation_daily_limit-(clone $daily)->where('kind','translation')->count());
     $tokens=max(0,\App\Editorial\AiLimits::forSite($fresh)['daily_tokens']-AiGeneration::dailyTokens());
