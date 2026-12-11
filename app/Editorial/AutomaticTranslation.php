@@ -20,7 +20,7 @@ final class AutomaticTranslation{
    if(!$nepali)$eligible->where('source_language','ne');
    $eligible->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%']);
    if(($allocated=StagingTranslationBudget::allocatedWhenFull())!==null)$eligible->whereIn('articles.id',$allocated);
-   if(HistoricalBatchLimits::forSite($site)['enabled'])$eligible->whereNull('legacy_id');
+   if(array_key_exists('historical_enabled',$site->editorial_ai_limits??[]))$eligible->whereNull('legacy_id');
    $a=null;
    if(!$explicit&&config('lnn.translate_imports',true))$a=(clone $eligible)->where('import_translation',true)->latest('published_at')->orderByDesc('id')->first();
    if(!$a&&($explicit||$site->auto_translation)){
