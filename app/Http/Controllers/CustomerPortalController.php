@@ -115,7 +115,8 @@ final class CustomerPortalController{
   $terms=app(\App\Commercial\CommercialTerms::class);$promotion=$terms->promotion($r->session()->get('customer_promotion'),$id);$agreement=$terms->latest();
   $nonce=(string)Str::uuid();$r->session()->put(['customer_order_nonce'=>$nonce,'customer_order_quote'=>$this->quote($products,$cart),'customer_promotion_quote'=>$terms->snapshot($promotion),'customer_agreement_quote'=>$agreement?->id]);
 
-  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement'));
+  $packagePayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
+  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments'));
  }
  private function quote(iterable $products,array $cart):array{
   $quote=[];foreach($products as $p)$quote[(int)$p->id]=['name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>(int)$p->amount_pence,'quantity'=>(int)$cart[$p->id]];
