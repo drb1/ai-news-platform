@@ -25,6 +25,7 @@ class StripeCheckout {
    }else{
     $price=PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->findOrFail((int)$selection);
     if(!$lic->plan->active||$lic->kind!=='subscription'||!in_array($price->period,['monthly','annual','lifetime'],true))throw ValidationException::withMessages(['purchase'=>'Only same-plan subscription renewal or lifetime conversion is available.']);
+    if($price->period==='lifetime'&&IncludedAiAllowance::managed($lic->plan))throw ValidationException::withMessages(['purchase'=>'Managed AI cannot be converted to a lifetime licence.']);
     // One outstanding software order at a time. Operator reconciliation is required for abandoned orders.
     if(BillingOrder::where('organisation_id',$org)->where('purpose','software')->whereIn('status',['pending','review'])->exists())throw ValidationException::withMessages(['purchase'=>'A software order is outstanding. Complete it or contact support.']);
     $data+=['plan_id'=>$lic->plan_id,'period'=>$price->period,'currency'=>$price->currency,'amount_minor'=>$price->amount_minor];
@@ -65,9 +66,10 @@ class StripeCheckout {
    if(($s['payment_status']??null)!=='paid')return;
    abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===false&&($s['amount_total']??null)===$o->amount_minor&&strtoupper((string)($s['currency']??''))===$o->currency&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400,'Payment does not match order.');
    if($o->status!=='pending'){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
-   $lic=Licence::where('organisation_id',$o->organisation_id)->lockForUpdate()->firstOrFail();
+   $lic=Licence::where('organisation_id',$o->organisation_id)->with('plan')->lockForUpdate()->firstOrFail();
    if($o->purpose==='software'){
     if($lic->status!=='active'||$lic->kind!=='subscription'||$lic->plan_id!==$o->plan_id){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
+    if($o->period==='lifetime'&&IncludedAiAllowance::managed($lic->plan)){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
     if($o->period==='lifetime')$lic->update(['kind'=>'lifetime','ends_at'=>null]);
     else{$start=$lic->ends_at&&$lic->ends_at->gt(now())?$lic->ends_at->copy():now();$lic->update(['ends_at'=>$o->period==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow()]);}
    }else{
