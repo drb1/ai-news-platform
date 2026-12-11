@@ -11,7 +11,7 @@ use RuntimeException;
 
 final class HistoricalCategoryCommand extends Command
 {
-    protected $signature='news:category-batch {action=preview} {--domain=} {--owner=} {--allow=*} {--source=*} {--limit=10} {--after=0} {--group=} {--max-input-bytes=} {--confirm-domain=}';
+    protected $signature='news:category-batch {action=preview} {--domain=} {--owner=} {--allow=*} {--source=*} {--limit=10} {--after=0} {--group=} {--max-input-bytes=} {--confirm-domain=} {--published-only}';
     protected $description='Preview, classify, inspect, apply or roll back historical categories for a central publisher';
 
     public function handle():int {
@@ -30,8 +30,8 @@ final class HistoricalCategoryCommand extends Command
             $result=app(CurrentSite::class)->run($site,function()use($action,$group,$source){
                 $service=app(HistoricalCategoryClassification::class);
                 return match($action){
-                    'preview'=>$service->prepare($this->option('allow'),(int)$this->option('limit'),(int)$this->option('after'),array_map('intval',$source)),
-                    'classify'=>$service->classify($this->option('allow'),(int)$this->option('limit'),(int)$this->option('after'),array_map('intval',$source),(int)$this->option('max-input-bytes')),
+                    'preview'=>$service->prepare($this->option('allow'),(int)$this->option('limit'),(int)$this->option('after'),array_map('intval',$source),null,(bool)$this->option('published-only')),
+                    'classify'=>$service->classify($this->option('allow'),(int)$this->option('limit'),(int)$this->option('after'),array_map('intval',$source),(int)$this->option('max-input-bytes'),null,null,null,(bool)$this->option('published-only')),
                     'status'=>$service->inspect($group),
                     'apply','rollback'=>$service->apply($group,$action==='rollback')
                 };
