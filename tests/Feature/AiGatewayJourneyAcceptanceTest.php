@@ -48,9 +48,9 @@ final class AiGatewayJourneyAcceptanceTest extends TestCase{
   [$b,$ownerB,$articlesB]=$this->publisher('beta-ai', $plan,7);
   $wallet=app(GatewayWallet::class);
   Http::fake(['https://api.openai.com/v1/responses'=>Http::sequence()
-   ->push($this->response(['Alpha exclusive summary one','Alpha exclusive summary two','Alpha exclusive summary three']))
+   ->push($this->response(['Alpha exclusive summary one','Alpha exclusive summary two']))
    ->push(['error'=>['message'=>'Synthetic provider failure']],503)
-   ->push($this->response(['Beta exclusive summary one','Beta exclusive summary two','Beta exclusive summary three']))]);
+   ->push($this->response(['Beta exclusive summary one','Beta exclusive summary two']))]);
   // Duplicate submission is deduplicated before the provider is contacted.
   $j1=$this->queue($a,$articlesA[0]);
   $this->assertSame($j1->id,$this->queue($a,$articlesA[0])->id);
