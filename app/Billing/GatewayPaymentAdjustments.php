@@ -46,7 +46,7 @@ final class GatewayPaymentAdjustments{
   $this->sync($order);
  }
  public function sync(BillingOrder $order):int{
-  abort_unless(app(StripeCheckout::class)->gatewayLiveEnabled(),503);
+  abort_unless(app(StripeCheckout::class)->gatewaySettlementEnabled(),503);
   return DB::transaction(function()use($order){
    Organisation::lockForUpdate()->findOrFail($order->organisation_id);
    $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
