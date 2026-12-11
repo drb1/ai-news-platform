@@ -35,7 +35,7 @@ final class CommercialJourneyAcceptanceTest extends TestCase{
   $this->adminLogin($admin);
   foreach(['/commercial/customers','/commercial/terms','/commercial/business','/commercial/invoices','/hosting','/hosting/commercial','/hosting/operations','/organisations','/plans','/audit'] as $page)$this->get(self::ADMIN.$page)->assertOk()->assertHeader('X-Frame-Options','DENY');
   // Create a real publisher via the same endpoint used by the superadmin.
-  $this->postOk(self::ADMIN.'/organisations',['name'=>'Acceptance News','slug'=>'acceptance-news','plan_id'=>Plan::firstOrFail()->id,'kind'=>'lifetime']);
+  $this->postOk(self::ADMIN.'/organisations',['name'=>'Acceptance News','slug'=>'acceptance-news','plan_id'=>Plan::where('code','essential')->where('active',true)->sole()->id,'kind'=>'lifetime']);
   $org=Organisation::where('slug','acceptance-news')->firstOrFail();$site=$org->websites()->firstOrFail();
   $this->get('https://'.$site->domain.'/')->assertNotFound();
   $this->postOk(self::ADMIN.'/organisations/'.$org->id.'/sites/'.$site->id.'/status',['active'=>1,'verified'=>1]);
@@ -59,7 +59,13 @@ final class CommercialJourneyAcceptanceTest extends TestCase{
   $this->postOk(self::ADMIN.'/commercial/customers/'.$buyer->id.'/link',['kind'=>'allocation','target'=>$vps,'confirmed'=>1]);
   $this->postOk(self::ADMIN.'/hosting/packages',['name'=>'Acceptance monthly','price_pence'=>1499,'storage_warning_gib'=>10]);
   $today=now('UTC')->toDateString();
-  $this->postOk(self::ADMIN.'/hosting/schedule/'.$site->id,['package_id'=>DB::table('hosting_packages')->value('id'),'billing_interval'=>'monthly','next_bill_on'=>$today]);
+    $package=DB::table('hosting_packages')->where('name','Acceptance monthly')->sole();
+  $schedule=['package_id'=>$package->id,'billing_interval'=>'monthly','next_bill_on'=>$today];
+  // Changing storage policy on an active publisher must remain blocked.
+  $this->post(self::ADMIN.'/hosting/schedule/'.$site->id,$schedule)->assertSessionHasErrors('package_id');
+  $this->postOk(self::ADMIN.'/organisations/'.$org->id.'/sites/'.$site->id.'/status',['active'=>0]);
+  $this->postOk(self::ADMIN.'/hosting/schedule/'.$site->id,$schedule);
+  $this->postOk(self::ADMIN.'/organisations/'.$org->id.'/sites/'.$site->id.'/status',['active'=>1,'verified'=>1]);
   $this->postOk(self::ADMIN.'/hosting/vps/'.$vps.'/schedule',['billing_interval'=>'monthly','next_bill_on'=>$today]);
   $this->assertSame(1,app(HostingBilling::class)->issueDue());$this->assertSame(0,app(HostingBilling::class)->issueDue());
   $this->assertSame(1,app(VpsBilling::class)->issueDue());$this->assertSame(0,app(VpsBilling::class)->issueDue());
