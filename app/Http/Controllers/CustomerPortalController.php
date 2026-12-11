@@ -37,6 +37,35 @@ final class CustomerPortalController{
   $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
   return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
  }
+ public function packageCheckout(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
+  $a=Auth::guard('customer')->user();abort_unless($stripe->packageLiveEnabled(),503);
+  $commercial=DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','approved')->whereNotNull('provisioned_organisation_id')->first();abort_unless($commercial,404);
+  $payment=\App\Models\BillingOrder::where('commercial_order_id',$order)->where('organisation_id',$commercial->provisioned_organisation_id)->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->firstOrFail();
+  try{
+   if($payment->status==='pending'){
+    $url=$stripe->resumePackage($payment);
+    if($url)return redirect()->away($url);
+    return back()->with('notice','Existing payment status refreshed. Check your order.');
+   }
+   abort_unless($payment->status==='expired',409,'The existing payment needs review.');
+   $new=DB::transaction(function()use($a,$r,$order,$commercial,$payment){
+    $customer=CustomerAccount::lockForUpdate()->findOrFail($a->id);
+    abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$customer)&&\App\Commercial\CustomerSecurity::mfaValid($r,$customer),403);
+    \App\Models\Organisation::lockForUpdate()->findOrFail($commercial->provisioned_organisation_id);
+    $o=DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->lockForUpdate()->first();
+    abort_unless($o&&$o->status==='approved'&&(int)$o->provisioned_organisation_id===(int)$payment->organisation_id,409);
+    $last=\App\Models\BillingOrder::where('commercial_order_id',$order)->latest('id')->lockForUpdate()->first();
+    abort_unless($last&&$last->id===$payment->id&&$last->status==='expired'&&!\App\Models\BillingOrder::where('commercial_order_id',$order)->where('status','paid')->exists(),409);
+    $quote=json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR);$details=json_decode($o->onboarding_details,true,512,JSON_THROW_ON_ERROR);
+    abort_unless(\App\Commercial\PublisherPackageQuote::refresh($quote,true)==$quote&&app(\App\Commercial\SelfServicePublisher::class)->eligible($quote,$details),409,'Package needs renewed review.');
+    $agreement=app(\App\Commercial\CommercialTerms::class)->latest();
+    abort_unless($agreement&&(int)$agreement->id===(int)$o->commercial_agreement_id&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$a->id)->where('commercial_agreement_id',$agreement->id)->exists(),409);
+    abort_unless(\App\Models\Licence::where('organisation_id',$last->organisation_id)->where('status','suspended')->exists()&&!\App\Models\Website::where('organisation_id',$last->organisation_id)->where('active',true)->exists(),409);
+    return \App\Models\BillingOrder::create($last->only(['organisation_id','user_id','plan_id','commercial_order_id','purpose','period','currency','amount_minor','test_mode'])+['reference'=>(string)Str::uuid(),'status'=>'pending']);
+   });
+   return redirect()->away($stripe->session($new,route('platform.customer.orders')));
+  }catch(\Throwable){return back()->withErrors(['payment'=>'Unable to resume checkout. The original order is preserved. Contact support if payment was already attempted.']);}
+ }
  public function publisherSetup(Request $r,int $website,\App\Editorial\OwnerAccounts $owners){
   $a=Auth::guard('customer')->user();$access=app(CustomerAccess::class);
   abort_unless($access->sites($a->id)->where('id',$website)->where('active',true)->whereNull('remote_server_id')->exists(),404);
