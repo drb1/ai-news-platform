@@ -83,6 +83,19 @@ jobs:
       - name: Validate PHP syntax
         shell: bash
         run: find app config database routes tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l 2>&1 | tee ci-diagnostics/lint.txt
+      - name: Check every test class loads independently
+        shell: bash
+        run: |
+          failures=0
+          while IFS= read -r -d '' file; do
+            if ! php -r 'require "vendor/autoload.php"; require $argv[1];' "$file" >> ci-diagnostics/test-loading.txt 2>&1; then
+              echo "::error file=$file::Test class could not load"
+              printf 'Failed to load: %s\n' "$file" >> ci-diagnostics/test-loading.txt
+              failures=$((failures + 1))
+            fi
+          done < <(find tests/Feature tests/Unit -type f -name '*Test.php' -print0)
+          cat ci-diagnostics/test-loading.txt
+          test "$failures" -eq 0
       - name: Run commercial regression suite
         shell: bash
         run: vendor/bin/phpunit --filter='IncludedAiAllowanceTest|GatewayCreditCheckoutTest|GatewayPaymentAdjustmentsTest|PublisherPackageQuoteTest|SelfServicePublisherTest|SubscriptionDocumentsTest|TelegramAlertsTest' --log-junit ci-diagnostics/commercial.xml 2>&1 | tee ci-diagnostics/commercial.txt
