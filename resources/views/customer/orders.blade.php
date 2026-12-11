@@ -7,7 +7,9 @@
 <a href="{{ route('platform.customer.catalogue') }}">Browse catalogue</a></section>
 <section class="card"><h2>Order history</h2>@forelse($orders as $o)<article><h3>Order #{{ $o->id }} — {{ $o->status }}</h3>@if($o->package_quote)@php $package=json_decode($o->package_quote,true); @endphp
 <p>{{ $package['package'] }} · {{ $package['plan_name'] }} — {{ $package['currency'] }} {{ number_format($package['software_amount_minor']/100,2) }} / {{ $package['software_period'] }}</p>@if($package['hosting'])<p>Hosting {{ $package['hosting']['name'] }} — £{{ number_format($package['hosting']['first_period_pence']/100,2) }} / {{ $package['hosting']['interval'] }}</p>@endif
-@if($o->provisioned_organisation_id)<p>Publisher linked. Review My services for its status.</p>@endif
+@if($o->provisioned_organisation_id)<p>Publisher linked. <a href="{{ route('platform.customer.index') }}">Open My services</a> for its status.</p>@endif
+@php $payment=($packagePayments[$o->id]??collect())->first(); @endphp
+@if($payment)<p>Checkout: {{ $payment->status }} · £{{ number_format($payment->amount_minor/100,2) }} · Reference {{ $payment->reference }}</p>@if($payment->status==='pending')<p>Payment confirmation is pending. Do not pay again until the recorded session is reconciled.</p>@elseif($payment->status==='expired')<p>Checkout expired. Contact support to reopen the existing setup; do not create a duplicate publisher.</p>@endif @endif
 @endif
 @foreach($items[$o->id]??[] as $item)<p>{{ $item->name }} × {{ $item->quantity }} · £{{ number_format($item->unit_pence*$item->quantity/100,2) }} / {{ $item->interval }} · Discount £{{ number_format($item->discount_pence/100,2) }}</p>@endforeach @if($o->operator_note)<p>Operator: {{ $o->operator_note }}</p>@endif</article>@empty<p>No orders yet.</p>@endforelse {{ $orders->links() }}</section>
 @endsection
