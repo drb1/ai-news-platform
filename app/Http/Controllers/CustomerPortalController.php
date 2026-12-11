@@ -180,6 +180,7 @@ final class CustomerPortalController{
    abort_unless($agreement?->id===$agreementId,409,'Agreement changed. Review again.');
    if(config('commercial.agreements_required')||$agreement||$self)abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current agreement before ordering.');
    $order=DB::table('commercial_orders')->insertGetId(['customer_account_id'=>$id,'commercial_agreement_id'=>$agreement?->id,'reference'=>$d['nonce'],'package_quote'=>json_encode($quote,JSON_THROW_ON_ERROR),'onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
+   app(\App\Commercial\CustomerNotices::class)->operator($id,'order:'.$order,'New package request','Customer #'.$id.' submitted publishing order #'.$order.'.');
    if($self)return app(\App\Commercial\SelfServicePublisher::class)->prepare($account,$order,$quote,$details,$r->file('logo_upload'),$site,$written);
    return null;
   });}catch(\Throwable $e){app(\App\Editorial\PublisherBranding::class)->cleanup($site,$written);throw $e;}
@@ -206,6 +207,7 @@ final class CustomerPortalController{
    if($promotion)abort_unless($products->contains(fn($p)=>$terms->discount($p,$cart[$p->id],$promotion)>0),422,'No eligible item for this promotion.');
    $order=DB::table('commercial_orders')->insertGetId(['customer_account_id'=>$id,'commercial_agreement_id'=>$agreement?->id,'commercial_promotion_id'=>$promotion?->id,'promotion_code'=>$promotion?->code,'promotion_percent'=>$promotion?->percent,'reference'=>$d['nonce'],'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
    foreach($products as $p)DB::table('commercial_order_items')->insert(['commercial_order_id'=>$order,'commercial_product_id'=>$p->id,'name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>$p->amount_pence,'quantity'=>$cart[$p->id],'discount_pence'=>$terms->discount($p,$cart[$p->id],$promotion),'created_at'=>now(),'updated_at'=>now()]);
+   app(\App\Commercial\CustomerNotices::class)->operator($id,'order:'.$order,'New service order','Customer #'.$id.' submitted service order #'.$order.'.');
    if($promotion)DB::table('commercial_promotion_uses')->insert(['commercial_promotion_id'=>$promotion->id,'customer_account_id'=>$id,'commercial_order_id'=>$order,'created_at'=>now()]);
   });
   $r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_promotion','customer_promotion_quote','customer_agreement_quote','publisher_package_quote','publisher_package_nonce','publisher_package_agreement']);return back()->with('notice','Order request submitted. No payment or provisioning has occurred.');
@@ -217,7 +219,9 @@ final class CustomerPortalController{
   if(in_array($d['kind'],['upgrade','downgrade','renew','cancel'],true)&&!isset($d['allocation']))throw ValidationException::withMessages(['allocation'=>'Select the relevant VPS.']);
   $ticket=DB::transaction(function()use($d,$id){
    $ticket=DB::table('customer_tickets')->insertGetId(['customer_account_id'=>$id,'subject'=>$d['subject'],'kind'=>$d['kind'],'hosting_allocation_id'=>$d['allocation']??null,'status'=>'open','created_at'=>now(),'updated_at'=>now()]);
-   DB::table('customer_ticket_messages')->insert(['customer_ticket_id'=>$ticket,'author'=>'customer','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);return $ticket;
+   DB::table('customer_ticket_messages')->insert(['customer_ticket_id'=>$ticket,'author'=>'customer','body'=>$d['body'],'created_at'=>now(),'updated_at'=>now()]);
+   app(\App\Commercial\CustomerNotices::class)->operator($id,'ticket:'.$ticket,'New support request','Customer #'.$id.' opened ticket #'.$ticket.'. View the admin portal.');
+   return $ticket;
   });return redirect()->route('platform.customer.ticket',['ticket'=>$ticket]);
  }
  public function showTicket(int $ticket){
