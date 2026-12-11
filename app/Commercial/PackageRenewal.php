@@ -35,7 +35,8 @@ final class PackageRenewal{
   $lic=($lock?$licences->lockForUpdate():$licences)->sole();
   $contracts=DB::table('hosting_contracts')->where('publisher_site_id',$site->id);
   $contract=($lock?$contracts->lockForUpdate():$contracts)->first();
-  $billingSuspended=($details['billing_suspended']??null)===$lic->ends_at?->utc()->toDateString()&&$lic->status==='suspended'&&!$site->active;
+  $billingSuspended=($details['billing_suspended']??null)===$lic->ends_at?->utc()->toDateString()&&$lic->status==='suspended'&&!$site->active
+   &&($details['billing_suspend_licence_updated_at']??null)===$lic->getRawOriginal('updated_at')&&($details['billing_suspend_site_updated_at']??null)===$site->getRawOriginal('updated_at');
   abort_unless(($site->active&&$lic->status==='active'||$billingSuspended)&&!$site->remote_server_id&&$site->domain_verified_at
    &&$lic->kind==='subscription'&&$lic->ends_at&&(int)$lic->plan_id===(int)$quote['plan_id'],409,'Service terms changed; contact support.');
   if(!$currentOnly)abort_if(!empty($details['cancel_at']),409,'Subscription is scheduled to end.');
@@ -127,7 +128,7 @@ final class PackageRenewal{
   }
   if(isset($details['billing_suspended'])){
    abort_unless($details['billing_suspended']===$lic->ends_at?->utc()->toDateString()&&$lic->status==='suspended',409);
-   $changes['status']='active';Website::findOrFail($terms['site_id'])->update(['active'=>true]);unset($details['billing_suspended']);
+   $changes['status']='active';Website::findOrFail($terms['site_id'])->update(['active'=>true]);unset($details['billing_suspended'],$details['billing_suspend_licence_updated_at'],$details['billing_suspend_site_updated_at']);
   }
   $lic->update($changes);
   DB::table('commercial_orders')->where('id',$order->id)->update(['onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
