@@ -55,6 +55,7 @@ final class HistoricalTranslationBatch{
      ->whereNotExists(fn($b)=>$b->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind','translation'));
     // A legacy numeric cursor is only a filter, not a publication-order cursor.
     if($after>0)$q->where('id','<',$after);
+    $q->whereNotNull('body')->where('body','!=','');
     if(!AiAutomation::enabled($fresh,'translation_en'))$q->where('source_language','en');
     if(!AiAutomation::enabled($fresh,'translation_ne'))$q->where('source_language','ne');
     $out=['mode'=>$execute?'execute':'dry-run','group'=>$execute?$group:null,'model'=>$model,'examined'=>0,'selected'=>0,'reserved_tokens'=>0,'next_after'=>$after,'legacy_ids'=>[],'articles'=>[]];
@@ -106,7 +107,7 @@ final class HistoricalTranslationBatch{
    $rows=AiUsage::where('batch_group',$group)->get();
    if($rows->isEmpty()||$rows->count()>100)throw new RuntimeException('Unknown or invalid batch group.');
    $active=$rows->filter(fn($r)=>in_array($r->status,self::ACTIVE,true));
-   if($active->isEmpty())return ['group'=>$group,'status'=>'already_reconciled'];
+   if($active->isEmpty()){if($mode==='gateway')app(HistoricalGatewayReservation::class)->settle($site,$group);return ['group'=>$group,'status'=>'already_reconciled'];}
    $first=$active->first();$file=$this->validId($first->provider_input_file_id,'file');
    $id=$this->validId($first->provider_batch_id??$attach,'batch');
    if($attach!==null&&$attach!==$id)throw new RuntimeException('Provider ID conflicts with recorded batch.');
@@ -152,7 +153,7 @@ final class HistoricalTranslationBatch{
      }
      $sourcePoints=$payload['source_summary_points']??null;unset($payload['source_summary_points']);
      $a->outputs()->create(['kind'=>'translation','source_hash'=>$u->source_hash,'payload'=>$payload,'approved_at'=>null,'auto_approval_pending'=>(bool)$u->historical_batch]);
-     if($u->historical_batch&&\App\Editorial\ShortSummary::valid($sourcePoints)&&AiAutomation::enabled(Website::findOrFail($site->id),'summary')&&!$a->outputs()->where('kind','summary')->where('source_hash',$u->source_hash)->exists()&&!AiUsage::where('article_id',$a->id)->where('kind','summary')->where('source_hash',$u->source_hash)->exists()){
+     if($u->historical_batch&&\App\Editorial\ShortSummary::valid($sourcePoints)&&AiAutomation::enabled(Website::findOrFail($site->id),'summary')&&!$a->outputs()->where('kind','summary')->where('source_hash',$u->source_hash)->exists()&&!AiUsage::where('article_id',$a->id)->where('kind','summary')->where('source_hash',$u->source_hash)->whereIn('status',['queued','started','generated'])->exists()){
       $a->outputs()->create(['kind'=>'summary','source_hash'=>$u->source_hash,'payload'=>['points'=>$sourcePoints],'approved_at'=>null,'auto_approval_pending'=>true]);
      }
      $u->forceFill(['status'=>'generated','error_code'=>null])->save();return 'generated';
