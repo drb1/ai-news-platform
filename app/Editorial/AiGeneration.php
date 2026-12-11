@@ -43,7 +43,7 @@ final class AiGeneration{
     if($automatic)return $reason;
     throw ValidationException::withMessages(['ai'=>$reason]);
    }
-   $daily=AiUsage::where('created_at','>=',now()->startOfDay())->count();
+   $daily=AiUsage::where('created_at','>=',now()->startOfDay())->where(fn($q)=>$q->whereNull('error_code')->orWhereNotIn('error_code',['gateway_allowance_exhausted','automatic_translation_waits_for_publication']))->count();
    if($daily>=max(0,(int)config('lnn.ai_daily_attempt_limit',50)))throw ValidationException::withMessages(['ai'=>'Daily editorial AI attempt limit reached.']);
    if(self::dailyTokens()>=max(0,(int)config('lnn.ai_daily_token_limit',250000)))throw ValidationException::withMessages(['ai'=>'Daily recorded AI token limit reached.']);
    if($kind==='translation'&&!StagingTranslationBudget::reserve((int)$a->id))throw ValidationException::withMessages(['ai'=>'Staging translation limit reached (80 distinct articles). Full archive translation is available only in production.']);
