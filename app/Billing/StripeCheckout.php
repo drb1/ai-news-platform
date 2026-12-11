@@ -34,7 +34,7 @@ class StripeCheckout {
    Organisation::lockForUpdate()->findOrFail($org);
    $lic=Licence::where('organisation_id',$org)->with('plan')->lockForUpdate()->firstOrFail();
    if($lic->status!=='active')throw ValidationException::withMessages(['purchase'=>'Contact support about your licence.']);
-   $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>!$live];
+   $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>!$live,'status'=>'pending'];
    if($live){
     if(!$lic->isActive()||$lic->ai_mode!=='gateway'||(!IncludedAiAllowance::managed($lic->plan)&&!DB::table('publisher_ai_policies')->where('organisation_id',$org)->where('prepaid_required',true)->exists()))throw ValidationException::withMessages(['purchase'=>'An active managed AI licence is required.']);
     if(!ctype_digit($selection)||!in_array((int)$selection,$this->topupAmounts(),true))throw ValidationException::withMessages(['purchase'=>'Choose a current AI top-up amount.']);
