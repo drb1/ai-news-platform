@@ -2,10 +2,10 @@
 @section('title','CDN management')
 @section('content')
 <h1>CDN management</h1>
-<p>Central media delivery, scoped invalidation and publisher DNS. Keep the edge TTL at 60 seconds during rollout.</p>
+<p>Central media delivery, scoped invalidation and publisher DNS. Extended news TTL is optional; retain the baseline until invalidation tests pass.</p>
 <div class="card">
  <h2>Configuration</h2>
- <p>Media host: <strong>{{ $host ?: 'Not configured' }}</strong> · Edge TTL: {{ $ttl }} seconds · Pending purges: {{ $pending }} · Retry pending: {{ $failed }}</p>
+ <p>Media host: <strong>{{ $host ?: 'Not configured' }}</strong> · Baseline edge TTL: {{ $ttl }} seconds · Pending purges: {{ $pending }} · Retry pending: {{ $failed }}</p>
  <p>Pending DNS jobs: {{ $dnsPending }} · DNS retries: {{ $dnsFailed }} · HTTPS health: {{ $settings?->health_status ?? 'Not checked' }} @if($settings?->health_checked_at) ({{ $settings->health_checked_at }} UTC) @endif</p>
  <form method="post" action="{{ route('platform.cdn.save') }}">@csrf
  <label>Cloudflare zone ID<input name="zone_id" required maxlength="32" value="{{ old('zone_id',$settings?->zone_id) }}"></label>
@@ -23,6 +23,13 @@
  @if($stats=session('cdn_stats'))
  <h3>{{ $stats['scope'] }} — last 24 hours (provider estimates)</h3>
  <p>{{ number_format($stats['requests']) }} requests · {{ $stats['hit_ratio'] === null ? 'No traffic' : $stats['hit_ratio'].'% HIT' }} · {{ number_format($stats['bytes']/1048576,2) }} MiB transferred · {{ number_format($stats['hit_bytes']/1048576,2) }} MiB on HIT responses</p>
+ @if(!empty($stats['statuses']))
+ <table><thead><tr><th>Cache status</th><th>Requests</th><th>MiB</th></tr></thead><tbody>
+ @foreach($stats['statuses'] as $status=>$counts)
+ <tr><td>{{ strtoupper($status) }}</td><td>{{ number_format($counts['requests']) }}</td><td>{{ number_format($counts['bytes']/1048576,2) }}</td></tr>
+ @endforeach
+ </tbody></table>
+ @endif
  <p>HIT bytes are not an exact measure of origin bandwidth savings. Updated {{ $stats['as_of'] }}.</p>
  @endif
 </div>
@@ -34,7 +41,16 @@
  <form method="post" action="{{ route('platform.cdn.publisher',$site->id) }}">@csrf
  <label><input type="hidden" name="enabled" value="0"><input type="checkbox" name="enabled" value="1" @checked(($site->publisher_profile['central_media_enabled']??false)===true)> Central news images</label>
  <label><input type="checkbox" name="commercial" value="1" @checked(($site->publisher_profile['commercial_cdn_enabled']??false)===true)> Commercial image variants</label>
- <label><input type="checkbox" name="versioned" value="1" @checked(($site->publisher_profile['versioned_cdn_urls']??false)===true)> Revisioned image URLs (60-second TTL retained)</label>
+ <label><input type="checkbox" name="versioned" value="1" @checked(($site->publisher_profile['versioned_cdn_urls']??false)===true)> Revisioned image URLs</label>
+ <label>News edge TTL (validated revisioned URLs only above baseline)
+ <select name="news_cdn_ttl">
+ <option value="" @selected(!isset($site->publisher_profile['news_cdn_ttl']))>Use baseline ({{ $ttl }} seconds)</option>
+ @foreach(\App\Hosting\CdnCachePolicy::OPTIONS as $seconds)
+ <option value="{{ $seconds }}" @selected(($site->publisher_profile['news_cdn_ttl']??null)===$seconds)>{{ $seconds }} seconds</option>
+ @endforeach
+ </select></label>
+ <label><input type="checkbox" name="ttl_confirm" value="1"> I have tested invalidation and accept the stale-content risk of extended TTL if purging fails.</label>
+ <p>Ads retain the baseline TTL. Pending purges fall back to the baseline for newly fetched news images. Existing edge entries are unaffected until purged or expired.</p>
  <button>Save publisher settings</button></form>
  @if($settings)
  <form method="post" action="{{ route('platform.cdn.purge',$site->id) }}">@csrf <label><input type="checkbox" name="confirm" value="1" required> Confirm this publisher’s cache purge</label><button class="secondary">Queue purge</button></form>
