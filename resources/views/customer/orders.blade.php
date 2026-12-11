@@ -15,5 +15,13 @@
 @endif
 @endif
 @endif
+@if(isset($renewalQuotes[$o->id]))
+@php $renewal=$renewalQuotes[$o->id]; @endphp
+<section class="workspace-tile"><h4>Renew subscription</h4><p>Service period {{ $renewal['start'] }} – {{ $renewal['end'] }} (exclusive)</p><p>Software £{{ number_format(($renewal['amount']-$renewal['hosting'])/100,2) }} + hosting £{{ number_format($renewal['hosting']/100,2) }} = <strong>£{{ number_format($renewal['amount']/100,2) }}</strong></p>
+@if($agreement)<p><a href="{{ route('platform.customer.agreements') }}">Review current agreement</a></p>@endif
+<form method="post" action="{{ route('platform.customer.package.renew',$o->id) }}">@csrf<input type="hidden" name="amount" value="{{ $renewal['amount'] }}"><input type="hidden" name="period_start" value="{{ $renewal['start'] }}"><label><input type="checkbox" name="confirmed" value="1" required> I accept the quoted renewal period and price. This is a one-time payment, not a recurring card authorisation.</label><button>Pay or resume renewal</button></form>
+</section>
+@endif
+@foreach(($renewalPayments[$o->id]??collect())->take(5) as $renewalPayment)<p>Renewal {{ $renewalPayment->service_period_start }} – {{ $renewalPayment->service_period_end }}: {{ $renewalPayment->status }} · £{{ number_format($renewalPayment->amount_minor/100,2) }}</p>@endforeach
 @foreach($items[$o->id]??[] as $item)<p>{{ $item->name }} × {{ $item->quantity }} · £{{ number_format($item->unit_pence*$item->quantity/100,2) }} / {{ $item->interval }} · Discount £{{ number_format($item->discount_pence/100,2) }}</p>@endforeach @if($o->operator_note)<p>Operator: {{ $o->operator_note }}</p>@endif</article>@empty<p>No orders yet.</p>@endforelse {{ $orders->links() }}</section>
 @endsection
