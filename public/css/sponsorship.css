@@ -1,5 +1,4 @@
 .ad-banner[hidden]{display:none!important}
-.ad-banner .ad-disclosure{display:block;font:600 11px/1.5 system-ui,sans-serif;color:var(--muted,#596579);text-align:center;margin:0 0 4px;overflow-wrap:anywhere}
 .sponsored-disclosure{display:block;border:1px solid #c6a96b;border-radius:6px;padding:8px 12px;margin:10px 0;font-size:13px;background:#fff7e8;color:#624716}
 .sponsored-disclosure a{color:inherit;text-decoration:underline}
 .sponsored-story-label{display:block;background:#fff7e8;color:#624716;font:650 11px/1.35 system-ui,sans-serif;text-align:center;padding:3px 6px}
