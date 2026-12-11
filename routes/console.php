@@ -363,6 +363,8 @@ Artisan::command('hosting:collect-authorised-payments {--limit=30}',function(){
 });
 \Illuminate\Support\Facades\Schedule::command('hosting:collect-authorised-payments')->everyFifteenMinutes()->when(fn()=>app(\App\Hosting\HostingAutopay::class)->mode()!==null)->withoutOverlapping(15)->runInBackground();
 
+Artisan::command('commercial:maintain-renewals {--limit=100}',function(){$this->info('Paused '.app(\App\Commercial\PublisherRenewals::class)->maintain((int)$this->option('limit')).' overdue websites. No payments collected.');return 0;});
+\Illuminate\Support\Facades\Schedule::command('commercial:maintain-renewals')->hourly()->when(fn()=>\App\Commercial\PublisherRenewals::enabled())->withoutOverlapping();
 Artisan::command('commercial:deliver-notices',function(){$this->info('Delivered '.app(\App\Commercial\CustomerNotices::class)->deliver().' customer notices.');return 0;});
 \Illuminate\Support\Facades\Schedule::command('commercial:deliver-notices')->everyMinute()->when(fn()=>!config('remote.mode')&&config('commercial.notifications_enabled'))->withoutOverlapping();
 
