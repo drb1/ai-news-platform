@@ -363,6 +363,10 @@ Artisan::command('hosting:collect-authorised-payments {--limit=30}',function(){
 });
 \Illuminate\Support\Facades\Schedule::command('hosting:collect-authorised-payments')->everyFifteenMinutes()->when(fn()=>app(\App\Hosting\HostingAutopay::class)->mode()!==null)->withoutOverlapping(15)->runInBackground();
 
+Artisan::command('commercial:subscription-lifecycle',function(){
+ $this->info('Reviewed '.app(\App\Commercial\SubscriptionLifecycle::class)->tick().' subscription records.');return 0;
+});
+\Illuminate\Support\Facades\Schedule::command('commercial:subscription-lifecycle')->everyFifteenMinutes()->when(fn()=>app(\App\Commercial\SubscriptionLifecycle::class)->enabled())->withoutOverlapping(30)->runInBackground();
 Artisan::command('commercial:deliver-notices',function(){$this->info('Delivered '.app(\App\Commercial\CustomerNotices::class)->deliver().' customer notices.');return 0;});
 \Illuminate\Support\Facades\Schedule::command('commercial:deliver-notices')->everyMinute()->when(fn()=>!config('remote.mode')&&config('commercial.notifications_enabled'))->withoutOverlapping();
 
