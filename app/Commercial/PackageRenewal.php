@@ -63,7 +63,8 @@ final class PackageRenewal{
   return $result;
  }
  private function window(array $terms):bool{
-  $now=now('UTC');return $now->gte(CarbonImmutable::parse($terms['start_at']??$terms['start'],'UTC')->subDays(14))&&$now->lt(CarbonImmutable::parse($terms['eligible_until']??$terms['end_at']??$terms['end'],'UTC'));
+  $now=now('UTC');$start=CarbonImmutable::parse($terms['start_at']??$terms['start'],'UTC');
+  return $now->gte(isset($terms['next_quote'])?$start:$start->subDays(14))&&$now->lt(CarbonImmutable::parse($terms['eligible_until']??$terms['end_at']??$terms['end'],'UTC'));
  }
  public function offer(object $order):?array{
   if(!app(StripeCheckout::class)->renewalLiveEnabled())return null;
@@ -105,7 +106,7 @@ final class PackageRenewal{
   $order=DB::table('commercial_orders')->where('id',$payment->commercial_order_id)->lockForUpdate()->first();
   abort_unless($order&&(int)$order->provisioned_organisation_id===(int)$payment->organisation_id,409);
   $terms=$this->terms($order,true);
-  abort_unless($payment->renewal_terms==$terms&&$payment->amount_minor===$terms['total']&&(int)$payment->plan_id===$terms['plan_id']&&$payment->period===$terms['period']&&now('UTC')->lt(CarbonImmutable::parse($terms['eligible_until']??$terms['end_at']??$terms['end'],'UTC')),409,'Paid renewal requires manual reconciliation.');
+  abort_unless($payment->renewal_terms==$terms&&$payment->amount_minor===$terms['total']&&(int)$payment->plan_id===$terms['plan_id']&&$payment->period===$terms['period']&&(!isset($terms['next_quote'])||now('UTC')->gte(CarbonImmutable::parse($terms['start_at']??$terms['start'],'UTC')))&&now('UTC')->lt(CarbonImmutable::parse($terms['eligible_until']??$terms['end_at']??$terms['end'],'UTC')),409,'Paid renewal requires manual reconciliation.');
   if($terms['contract_id'])DB::table('hosting_invoices')->insert(['hosting_contract_id'=>$terms['contract_id'],'period_start'=>$terms['start'],'period_end'=>$terms['end'],'amount_pence'=>$terms['hosting'],'state'=>'paid','payment_reference'=>$payment->stripe_payment,'paid_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
   if($terms['contract_id'])DB::table('hosting_contracts')->where('id',$terms['contract_id'])->update(['next_bill_on'=>$terms['end'],'billing_interval'=>$terms['period'],'updated_at'=>now()]);
   $lic=Licence::findOrFail($terms['licence_id']);
@@ -130,6 +131,6 @@ final class PackageRenewal{
   }
   $lic->update($changes);
   DB::table('commercial_orders')->where('id',$order->id)->update(['onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
-  app(CustomerNotices::class)->queue((int)$order->customer_account_id,'renewal-paid:'.$payment->id,'Publishing subscription renewed','Your software and hosting renewal has been confirmed. Your next renewal date is '.$terms['end'].' (UTC).');
+  app(CustomerNotices::class)->queue((int)$order->customer_account_id,'renewal-paid:'.$payment->id,'Publishing subscription renewed','Your publishing subscription renewal has been confirmed. Your next renewal date is '.$terms['end'].' (UTC).');
  }
 }
