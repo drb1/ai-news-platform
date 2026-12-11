@@ -16,7 +16,8 @@ final class GlobalAi{
  public function value(string $key):mixed{return $this->settings()[$key]??null;}
  public static function weight(string $kind):int{return match($kind){'thumbnail'=>10,'audio','audio_en'=>5,'translation'=>3,default=>1};}
  /** No provider keys, arbitrary URLs, tools, file uploads or model selection from clients. */
- public function execute(Website $site,string $kind,array $payload,string $id):array{
+ public function execute(Website $site,string $kind,array $payload,string $id,int $articleCount=1):array{
+  abort_unless($articleCount>=1&&$articleCount<=10&&($articleCount===1||($kind==='categorise'&&!config('remote.mode')&&!$site->remote_server_id)),422);
   abort_unless(in_array($kind,self::KINDS,true)&&Str::isUuid($id),422);
   $settings=$this->settings();abort_unless($settings['enabled'],503,'Global AI is disabled.');
   $audio=Narration::isAudio($kind);$image=$kind==='thumbnail';$embedding=in_array($kind,['embedding','duplicate'],true);$moderation=$kind==='moderation';
@@ -33,7 +34,7 @@ final class GlobalAi{
     abort_unless(is_string($input)&&mb_strlen($input)<=40000&&is_string($instructions)&&mb_strlen($instructions)<=4000&&is_array($schema)&&strlen(json_encode($schema))<=50000&&($schema['type']??null)==='object',422);
    }
   }
-  $org=$site->organisation_id;$units=self::weight($kind);$price=(int)($settings['operation_prices_minor'][$kind]??0);
+  $org=$site->organisation_id;$units=self::weight($kind)*$articleCount;$price=(int)($settings['operation_prices_minor'][$kind]??0)*$articleCount;
   $row=DB::transaction(function()use($org,$site,$kind,$id,$units,$price){
    Organisation::lockForUpdate()->findOrFail($org);$fresh=Website::findOrFail($site->id);$lic=Licence::where('organisation_id',$org)->with('plan')->firstOrFail();
    abort_unless($lic->isActive()&&$lic->ai_mode==='gateway'&&in_array(self::feature($kind),$lic->plan?->features??[],true),403,'Global AI is not authorised for this publisher.');
