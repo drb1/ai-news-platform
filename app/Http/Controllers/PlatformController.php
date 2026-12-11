@@ -36,10 +36,8 @@ class PlatformController {
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
  }
- private function newSite(Organisation $org,string $name,string $domain):Website {
-  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false,'domain_token'=>bin2hex(random_bytes(24)),'domain_verified_at'=>PlatformDomains::managed($domain)?now():null]);
-  app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));
-  return $site;
+ private function newSite(Organisation $org,string $name,string $domain):Website{
+  return app(\App\Commercial\PublisherProvisioning::class)->newSite($org,$name,$domain);
  }
  public function createOrganisation(Request $r){
   if(config('remote.mode'))throw ValidationException::withMessages(['name'=>'This dedicated installation already has a centrally assigned publisher.']);
@@ -126,23 +124,8 @@ class PlatformController {
     if(($d['ai_service']??'disabled')!=='gateway')throw ValidationException::withMessages(['ai_service'=>'Select central AI service for this managed AI plan.']);
     if(empty($d['daily_units'])||empty($d['monthly_units']))throw ValidationException::withMessages(['daily_units'=>'Configure positive daily and monthly gateway safety limits.']);
    }
-   $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
-   $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>$d['ai_service']??'disabled']);
-   if(($d['ai_service']??'disabled')==='gateway')DB::table('publisher_ai_policies')->insert(['organisation_id'=>$org->id,'daily_units'=>$d['daily_units']??0,'monthly_units'=>$d['monthly_units']??0,'created_at'=>now(),'updated_at'=>now()]);
-   $site=$this->newSite($org,$d['name'],$d['domain']);
-   if($remote)$site->update(['remote_server_id'=>$remote->id]);
-   else if(!empty($d['media_storage_mode']))$site->update(['publisher_profile'=>array_replace($site->publisher_profile??[],['media_storage_mode'=>$d['media_storage_mode']])]);
-   if($quote){
-    $profile=$site->publisher_profile??[];$profile['onboarding_offer']=$quote;
-    if($package){
-     DB::table('hosting_contracts')->insert(['publisher_site_id'=>$site->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>$package->price_pence,'storage_warning_gib'=>$package->storage_warning_gib,'storage_policy'=>$package->storage_policy,'billing_interval'=>$offer['hosting_billing_interval'],'next_bill_on'=>$offer['hosting_start_on']??null,'created_at'=>now(),'updated_at'=>now()]);
-     if($package->storage_warning_gib!==null)$profile['storage_warning_gib']=(int)$package->storage_warning_gib;
-     $profile=\App\Hosting\StoragePolicy::apply($profile,$package->storage_policy);
-     if(($profile['hosting_storage_policy']['type']??null)==='cloud'&&$r->hasFile('logo_upload'))throw ValidationException::withMessages(['logo_upload'=>'Connect the cloud media bucket after creating the publisher, then upload the logo.']);
-    }
-    $site->update(['publisher_profile'=>$profile]);
-    $this->audit('organisation.offer_assigned',$org,$quote+['website_id'=>$site->id]);
-   }
+   [$org,$lic,$site]=app(\App\Commercial\PublisherProvisioning::class)->create($d,$plan,$remote,$quote,$package,$offer,$r->hasFile('logo_upload'));
+   if($quote)$this->audit('organisation.offer_assigned',$org,$quote+['website_id'=>$site->id]);
    $brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
    if($remote){$desired=array_filter(array_intersect_key($d,array_flip(['owner_name','owner_email','primary_color','secondary_color'])),fn($v)=>$v!==null&&$v!=='');
     if($written)$desired['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
