@@ -10,13 +10,15 @@ final class GlobalAiController{
   $configured=['openai'=>(bool)$s['openai_key'],'speech'=>(bool)$s['speech_key']];unset($s['openai_key'],$s['speech_key']);
   $orgs=Organisation::with(['licence','websites'])->orderBy('name')->paginate(25);
   $policies=DB::table('publisher_ai_policies')->whereIn('organisation_id',$orgs->pluck('id'))->get()->keyBy('organisation_id');
-  $usage=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfMonth())->selectRaw('organisation_id, sum(units) as units, sum(reserved_minor) as reserved_minor, count(*) as attempts')->groupBy('organisation_id')->get()->keyBy('organisation_id');
+  $usage=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfMonth())->selectRaw('organisation_id, sum(CASE WHEN historical_batch = false THEN units ELSE 0 END) as units, sum(reserved_minor) as reserved_minor, count(*) as attempts')->groupBy('organisation_id')->get()->keyBy('organisation_id');
   $siteIds=$orgs->getCollection()->flatMap(fn($org)=>$org->websites->pluck('id'));
-  $editorialUsage=DB::table('ai_usages')->whereIn('website_id',$siteIds)->where('created_at','>=',now()->startOfDay())
+  $editorialUsage=DB::table('ai_usages')->whereIn('website_id',$siteIds)->where('historical_batch',false)->where('created_at','>=',now()->startOfDay())
    ->selectRaw("website_id, SUM(CASE WHEN error_code IS NULL OR error_code NOT IN ('gateway_allowance_exhausted','automatic_translation_waits_for_publication') THEN 1 ELSE 0 END) AS attempts, SUM(CASE WHEN kind = 'translation' AND (error_code IS NULL OR error_code NOT IN ('gateway_allowance_exhausted','automatic_translation_waits_for_publication')) THEN 1 ELSE 0 END) AS translations, SUM(CASE WHEN kind = 'thumbnail' AND (error_code IS NULL OR error_code NOT IN ('gateway_allowance_exhausted','automatic_translation_waits_for_publication')) THEN 1 ELSE 0 END) AS thumbnails, SUM(COALESCE(batch_reserved_tokens,COALESCE(input_tokens,0)+COALESCE(output_tokens,0))) AS tokens")
    ->groupBy('website_id')->get()->keyBy('website_id');
-  $dailyGateway=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('created_at','>=',now()->startOfDay())->selectRaw('organisation_id,sum(units) as units')->groupBy('organisation_id')->pluck('units','organisation_id');
-  return response()->view('platform.global-ai',['settings'=>$s,'configured'=>$configured,'organisations'=>$orgs,'policies'=>$policies,'usage'=>$usage,'editorialUsage'=>$editorialUsage,'dailyGateway'=>$dailyGateway,'wallets'=>DB::table('gateway_credit_entries')->whereIn('organisation_id',$orgs->pluck('id'))->selectRaw('organisation_id,sum(amount_minor) as balance')->groupBy('organisation_id')->pluck('balance','organisation_id')])->header('Cache-Control','private, no-store');
+  $dailyGateway=DB::table('global_ai_requests')->whereIn('organisation_id',$orgs->pluck('id'))->where('historical_batch',false)->where('created_at','>=',now()->startOfDay())->selectRaw('organisation_id,sum(units) as units')->groupBy('organisation_id')->pluck('units','organisation_id');
+  $historicalUsage=DB::table('ai_usages')->whereIn('website_id',$siteIds)->where('historical_batch',true)->where('created_at','>=',now()->startOfDay())->selectRaw('website_id, count(*) as attempts, SUM(COALESCE(batch_reserved_tokens,COALESCE(input_tokens,0)+COALESCE(output_tokens,0))) as tokens')->groupBy('website_id')->get()->keyBy('website_id');
+  $historicalStates=DB::table('ai_usages')->whereIn('website_id',$siteIds)->where('historical_batch',true)->selectRaw('website_id,status,count(*) as total')->groupBy('website_id','status')->get()->groupBy('website_id');
+  return response()->view('platform.global-ai',['settings'=>$s,'configured'=>$configured,'organisations'=>$orgs,'policies'=>$policies,'usage'=>$usage,'editorialUsage'=>$editorialUsage,'historicalUsage'=>$historicalUsage,'historicalStates'=>$historicalStates,'dailyGateway'=>$dailyGateway,'wallets'=>DB::table('gateway_credit_entries')->whereIn('organisation_id',$orgs->pluck('id'))->selectRaw('organisation_id,sum(amount_minor) as balance')->groupBy('organisation_id')->pluck('balance','organisation_id')])->header('Cache-Control','private, no-store');
  }
  public function save(Request $r,GlobalAi $ai){
   abort_if(config('remote.mode'),404);
@@ -40,15 +42,16 @@ final class GlobalAiController{
  }
  public function editorialLimits(Request $r,Website $website){
   abort_if(config('remote.mode')||$website->remote_server_id,404);
-  $d=$r->validate(\App\Editorial\AiLimits::RULES);
+  $d=$r->validate(\App\Editorial\AiLimits::RULES+\App\Editorial\HistoricalBatchLimits::RULES);
   DB::transaction(function()use($website,$d){
    $site=Website::lockForUpdate()->findOrFail($website->id);
    abort_if($site->remote_server_id,404);
-   $before=\App\Editorial\AiLimits::forSite($site);
-   $site->forceFill(['editorial_ai_limits'=>[
-    'daily_attempts'=>(int)$d['daily_attempts'],'daily_tokens'=>(int)$d['daily_tokens'],'daily_thumbnails'=>(int)$d['daily_thumbnails']
-   ],'translation_daily_limit'=>(int)$d['translation_daily_limit']])->save();
-   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.editorial_limits_updated','subject_type'=>'Website','subject_id'=>$site->id,'details'=>['before'=>$before,'after'=>\App\Editorial\AiLimits::forSite($site)]]);
+   $before=\App\Editorial\AiLimits::forSite($site)+['historical'=>\App\Editorial\HistoricalBatchLimits::forSite($site)];
+   $site->forceFill(['editorial_ai_limits'=>array_replace($site->editorial_ai_limits??[],[
+    'daily_attempts'=>(int)$d['daily_attempts'],'daily_tokens'=>(int)$d['daily_tokens'],'daily_thumbnails'=>(int)$d['daily_thumbnails'],
+    'historical_enabled'=>(bool)$d['historical_enabled'],'historical_daily_translations'=>(int)$d['historical_daily_translations'],'historical_daily_tokens'=>(int)$d['historical_daily_tokens']
+   ]),'translation_daily_limit'=>(int)$d['translation_daily_limit']])->save();
+   PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>'global_ai.editorial_limits_updated','subject_type'=>'Website','subject_id'=>$site->id,'details'=>['before'=>$before,'after'=>\App\Editorial\AiLimits::forSite($site)+['historical'=>\App\Editorial\HistoricalBatchLimits::forSite($site)]]]);
   });
   return redirect()->route('platform.globalAi.index')->with('notice','Publisher editorial limits saved. No restart required.');
  }
