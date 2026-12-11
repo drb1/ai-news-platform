@@ -54,7 +54,18 @@ final class PackageRenewal{
   if(!app(StripeCheckout::class)->renewalLiveEnabled())return null;
   try{$terms=$this->terms($order);return $this->window($terms)?$terms:null;}catch(\Throwable){return null;}
  }
- public function create(CustomerAccount $customer,int $orderId,string $start,int $amount):BillingOrder{
+ public function mandateTerms(int $customer,int $orderId,bool $lock=false):array{
+  $candidate=DB::table('commercial_orders')->where('id',$orderId)->where('customer_account_id',$customer)->first();
+  abort_unless($candidate&&$candidate->provisioned_organisation_id,404);
+  if($lock)Organisation::lockForUpdate()->findOrFail($candidate->provisioned_organisation_id);
+  $q=DB::table('commercial_orders')->where('id',$orderId)->where('customer_account_id',$customer);
+  $order=($lock?$q->lockForUpdate():$q)->first();
+  abort_unless($order&&(int)$order->provisioned_organisation_id===(int)$candidate->provisioned_organisation_id&&DB::table('customer_organisations')->where('customer_account_id',$customer)->where('organisation_id',$order->provisioned_organisation_id)->exists(),403);
+  $agreement=app(CommercialTerms::class)->latest();
+  abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$customer)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current agreement first.');
+  return $this->terms($order,$lock);
+ }
+ public function create(CustomerAccount $customer,int $orderId,string $start,int $amount,?int $mandateId=null):BillingOrder{
   abort_unless(app(StripeCheckout::class)->renewalLiveEnabled(),503);
   // Customer lock held by controller; organisation -> order -> service locks.
   $candidate=DB::table('commercial_orders')->where('id',$orderId)->where('customer_account_id',$customer->id)->first();
@@ -67,8 +78,11 @@ final class PackageRenewal{
   $agreement=app(CommercialTerms::class)->latest();
   abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$customer->id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current customer agreement first.');
   $existing=BillingOrder::where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->whereIn('status',['pending','review'])->lockForUpdate()->first();
-  if($existing){abort_unless($existing->status==='pending'&&(int)$existing->commercial_order_id===$orderId&&$existing->renewal_terms==$terms,409,'An existing renewal requires review.');return $existing;}
-  return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$order->provisioned_organisation_id,'commercial_order_id'=>$orderId,'user_id'=>$terms['user_id'],'plan_id'=>$terms['plan_id'],'purpose'=>'publisher_renewal','period'=>$terms['period'],'currency'=>'GBP','amount_minor'=>$terms['total'],'renewal_terms'=>$terms,'status'=>'pending','test_mode'=>false]);
+  if($mandateId){
+   abort_if($existing||BillingOrder::where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->where('renewal_terms->start',$start)->exists(),409,'Renewal already attempted.');
+  }
+  if($existing){abort_unless(!$existing->hosting_autopay_mandate_id&&$existing->status==='pending'&&(int)$existing->commercial_order_id===$orderId&&$existing->renewal_terms==$terms,409,'An existing renewal requires review.');return $existing;}
+  return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$order->provisioned_organisation_id,'commercial_order_id'=>$orderId,'user_id'=>$terms['user_id'],'plan_id'=>$terms['plan_id'],'purpose'=>'publisher_renewal','period'=>$terms['period'],'currency'=>'GBP','amount_minor'=>$terms['total'],'renewal_terms'=>$terms,'hosting_autopay_mandate_id'=>$mandateId,'status'=>'pending','test_mode'=>false]);
  }
  /** Invoked inside the signed payment settlement transaction, under organisation lock. */
  public function activate(BillingOrder $payment):void{
