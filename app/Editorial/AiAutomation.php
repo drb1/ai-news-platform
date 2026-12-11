@@ -32,7 +32,7 @@ final class AiAutomation{
      $q=Article::where('is_demo',false)->where(fn($b)=>$b->where('status','published')->orWhere(fn($d)=>$d->whereNull('legacy_id')->whereIn('status',['draft','review','scheduled'])))
       ->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%'])
       ->whereDoesntHave('outputs',fn($b)=>$b->where('kind',$kind)->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))
-      ->whereNotExists(fn($b)=>$b->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind',$kind));
+      ->whereNotExists(fn($b)=>$b->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind',$kind)->where(fn($b)=>$b->whereNull('ai_usages.error_code')->orWhere('ai_usages.error_code','!=','gateway_allowance_exhausted')));
      if($kind==='thumbnail')$q->whereNull('image_path');
      foreach($q->orderByRaw('CASE WHEN legacy_id IS NULL THEN 0 ELSE 1 END')->orderByRaw('CASE WHEN legacy_id IS NULL THEN id ELSE 0 END DESC')->oldest('id')->limit(20)->get() as $a){
       if(trim(ArticleText::plain($a->body??'',$a->body_format??'plain'))==='')continue;
