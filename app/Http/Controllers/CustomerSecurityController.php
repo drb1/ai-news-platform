@@ -15,8 +15,11 @@ final class CustomerSecurityController{
  public function register(Request $r,CustomerSecurity $security){
   $this->registration();$d=$r->validate(['name'=>'required|string|max:150','email'=>'required|email|max:254']+$this->passwordRules());$this->bytes($d['password']);$email=strtolower($d['email']);
   // Atomic unique email claim; never replace an existing password or account.
-  DB::table('customer_accounts')->insertOrIgnore(['name'=>$d['name'],'email'=>$email,'password'=>Hash::make($d['password']),'active'=>true,'verification_required'=>true,'session_version'=>0,'created_at'=>now(),'updated_at'=>now()]);
-  if($a=CustomerAccount::where('email',$email)->first())$security->issue($a,'verify');
+  $created=DB::table('customer_accounts')->insertOrIgnore(['name'=>$d['name'],'email'=>$email,'password'=>Hash::make($d['password']),'active'=>true,'verification_required'=>true,'session_version'=>0,'created_at'=>now(),'updated_at'=>now()]);
+  if($a=CustomerAccount::where('email',$email)->first()){
+   if($created===1)app(\App\Commercial\CustomerNotices::class)->signup($a);
+   $security->issue($a,'verify');
+  }
   return redirect()->route('platform.customer.security.form','verify')->with('notice','If eligible, an email verification code has been sent.');
  }
  public function form(string $purpose){$this->central();abort_unless(in_array($purpose,['verify','reset'],true),404);return view('customer.security-code',compact('purpose'));}
