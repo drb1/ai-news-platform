@@ -35,7 +35,7 @@ final class CustomerSecurity{
     \App\Hosting\HostingAutopay::invalidateCustomer($a->id);
    }else return false;
    DB::table('customer_security_tokens')->where('id',$token->id)->delete();
-   if($purpose==='verify')app(CustomerNotices::class)->queue($a->id,'welcome:verified','Welcome to your publishing account','Your email is verified. Sign in at '.route('platform.customer.login').' using the email and password you set. Browse packages, configure your publication and review checkout. Never share your password.');
+   if($purpose==='verify')app(CustomerNotices::class)->queue($a->id,'welcome:verified:'.$a->id,'Welcome to your publishing account','Your email is verified. Sign in at '.route('platform.customer.login').' using the email and password you set. Browse packages, configure your publication and review checkout. Never share your password.');
    return true;
   });
  }
