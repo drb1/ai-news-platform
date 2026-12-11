@@ -73,11 +73,12 @@ jobs:
           tools: composer:v2
           coverage: none
       - name: Install test dependencies
+        id: dependencies
         run: composer install --no-interaction --prefer-dist --no-progress
       - name: Validate PHP syntax
         run: find app config database routes tests -type f -name '*.php' -print0 | xargs -0 -n 1 php -l
       - name: Run commercial regression suite
         run: php artisan test --filter='IncludedAiAllowanceTest|GatewayCreditCheckoutTest|GatewayPaymentAdjustmentsTest|PublisherPackageQuoteTest|SelfServicePublisherTest|SubscriptionDocumentsTest|TelegramAlertsTest'
       - name: Run full feature suite
-        if: always() && steps.setup.outcome != 'failure'
+        if: always() && steps.dependencies.outcome == 'success'
         run: php artisan test
