@@ -115,13 +115,17 @@ class StripeCheckout {
   $this->settle($order,$s,($s['status']??null)==='expired'?'checkout.session.expired':'checkout.session.completed',true);
   return (string)$order->fresh()->status;
  }
+ private function notifyOperator(BillingOrder $order,string $subject,string $body):void{
+  $customer=DB::table('customer_organisations')->where('organisation_id',$order->organisation_id)->value('customer_account_id');
+  if($customer)app(\App\Commercial\CustomerNotices::class)->operator((int)$customer,'payment:'.$order->id.':'.$order->status,$subject,$body.' Organisation #'.$order->organisation_id.'; '.$order->currency.' '.number_format($order->amount_minor/100,2).'. Billing order #'.$order->id.'.');
+ }
  private function settle(BillingOrder $order,array $s,string $eventType,bool $live):void{
   DB::transaction(function()use($order,$s,$eventType,$live){
    Organisation::lockForUpdate()->findOrFail($order->organisation_id);
    $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
    abort_unless($o->test_mode===!$live&&($live?in_array($o->purpose,['gateway_credits','publisher_package'],true):in_array($o->purpose,['credits','software'],true))&&$o->stripe_session&&$o->stripe_session===($s['id']??null),409,'Checkout not reconciled yet.');
    if($o->status==='paid'||$o->status==='review')return;
-   if($eventType==='checkout.session.expired'){if($live)abort_unless(($s['status']??null)==='expired'&&($s['payment_status']??null)==='unpaid'&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$o->amount_minor&&($s['currency']??null)==='gbp',400);if($o->status==='pending')$o->update(['status'=>'expired']);return;}
+   if($eventType==='checkout.session.expired'){if($live)abort_unless(($s['status']??null)==='expired'&&($s['payment_status']??null)==='unpaid'&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$o->amount_minor&&($s['currency']??null)==='gbp',400);if($o->status==='pending'){$o->update(['status'=>'expired']);if($live)$this->notifyOperator($o,'Checkout expired','Payment was not completed.');}return;}
    if(($s['payment_status']??null)!=='paid')return;
    abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===$live&&($s['amount_total']??null)===$o->amount_minor&&strtoupper((string)($s['currency']??''))===$o->currency&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400,'Payment does not match order.');
    if($o->status!=='pending'){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
@@ -132,6 +136,7 @@ class StripeCheckout {
     // payment remains available at Stripe for explicit reconciliation.
     app(\App\Commercial\SelfServicePublisher::class)->activate($o);
     $o->update(['status'=>'paid']);
+    $this->notifyOperator($o,'New publishing subscription','First-term package payment verified; publisher activated.');
     return;
    }
    if($live){
@@ -140,6 +145,7 @@ class StripeCheckout {
     abort_if(BillingOrder::where('stripe_payment',$s['payment_intent'])->where('id','!=',$o->id)->exists(),409,'Payment already assigned to another order.');
     app(GatewayWallet::class)->creditPayment($o->organisation_id,$o->amount_minor,$s['payment_intent']);
     $o->update(['status'=>'paid','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);
+    $this->notifyOperator($o,'AI credit purchase','AI wallet top-up payment verified.');
     return;
    }
    $lic=Licence::where('organisation_id',$o->organisation_id)->with('plan')->lockForUpdate()->firstOrFail();
