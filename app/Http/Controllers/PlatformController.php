@@ -225,17 +225,20 @@ class PlatformController {
   return view('platform.plans',['plans'=>$plans,'prices'=>PlanPrice::whereIn('plan_id',$plans->pluck('id'))->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
  }
  public function createPlan(Request $r){
-  $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
+  $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']+\App\Billing\IncludedAiAllowance::rules());
+  $d=\App\Billing\IncludedAiAllowance::normalise($d);
   if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
   DB::transaction(function()use($d){$plan=Plan::create($d);$this->audit('plan.created',$plan,$d);});
   return back()->with('notice','Plan created. Existing licence terms were not changed.');
  }
  public function editPlan(Request $r,Plan $plan){
   abort_if(config('remote.mode')||str_starts_with($plan->code,'private-custom-'),403);
-  $d=$r->validate(['name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
+  $d=$r->validate(['name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']+\App\Billing\IncludedAiAllowance::rules());
+  $d=\App\Billing\IncludedAiAllowance::normalise($d);
   if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
   $revised=DB::transaction(function()use($plan,$d){
    $p=Plan::lockForUpdate()->findOrFail($plan->id);
+   if(!array_key_exists('included_ai_daily',$d))$d['included_ai_daily']=$p->included_ai_daily;
    if(!$p->licences()->exists()&&!$p->billingOrders()->exists()){
     $before=$p->only(array_keys($d));$p->update($d);
     $this->audit('plan.updated',$p,['before'=>$before,'after'=>$d]);
