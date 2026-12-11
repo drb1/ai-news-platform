@@ -11,7 +11,7 @@
     <h2>Create publisher</h2>
 @if($packageOrder)<p><strong>Approved order #{{ $packageOrder->id }} — {{ $packageQuote['package'] }}</strong>. The approved package is enforced on the server. Complete DNS, server and owner setup before launch.</p>@endif
     <p class="muted">Enter the publisher details, choose a software plan and decide whether we provide hosting.</p>
-    <form method="post" enctype="multipart/form-data" action="{{ route('platform.organisations.create') }}" data-publisher-setup>
+    <form method="post" enctype="multipart/form-data" action="{{ route('platform.organisations.create') }}" data-publisher-setup @if($packageOrder) data-approved-package @endif>
         @csrf
         @if($packageOrder)<input type="hidden" name="package_order_id" value="{{ $packageOrder->id }}"><label>Verified payment or agreed billing terms<textarea name="package_payment_note" maxlength="1000" required>{{ old('package_payment_note') }}</textarea></label><label><input type="checkbox" name="package_confirmed" value="1" required> Confirm payment or agreed billing terms were independently checked. No charge is collected here.</label>@endif
         <fieldset>
@@ -143,6 +143,6 @@
         <div class="workspace-actions"><button type="submit">Create publisher</button><small>Website starts inactive. Activate after DNS and HTTPS setup.</small></div>
     </form>
 </section>
-<script src="/js/publisher-setup.js?v=2" defer></script>
+<script src="/js/publisher-setup.js?v=3" defer></script>
 @endunless
 @endsection
