@@ -15,5 +15,17 @@
 @endif
 @endif
 @endif
+@if($o->status==='fulfilled'&&$o->package_quote&&($packagePayments[$o->id]??collect())->first())
+@php $renewal=$renewalOffers[$o->id]??null; $lastRenewal=($renewalPayments[$o->id]??collect())->first(); @endphp
+@if($lastRenewal)<p>Latest renewal: {{ $lastRenewal->status }} · £{{ number_format($lastRenewal->amount_minor/100,2) }} · Reference {{ $lastRenewal->reference }}</p>@endif
+@if($renewal)
+<p>Next term: {{ $renewal['start'] }} – {{ $renewal['end'] }} (UTC, end exclusive). Software £{{ number_format($renewal['software']/100,2) }} + hosting £{{ number_format($renewal['hosting']/100,2) }} = <strong>£{{ number_format($renewal['total']/100,2) }}</strong>.</p>
+<p>One-time renewal, not automatic card collection. Late renewal retains the original period dates.</p>
+<form method="post" action="{{ route('platform.customer.package.checkout',$o->id) }}">@csrf
+<input type="hidden" name="renewal_start" value="{{ $renewal['start'] }}"><input type="hidden" name="renewal_amount" value="{{ $renewal['total'] }}">
+<label><input type="checkbox" name="renewal_confirmed" value="1" required> I agree to pay the displayed amount for this period.</label>
+<button>{{ $lastRenewal?->status==='pending'?'Resume renewal / check payment':'Renew subscription' }}</button></form>
+@elseif($lastRenewal?->status==='pending'||$lastRenewal?->status==='review')<p>Contact support to reconcile the outstanding renewal before paying again.</p>@endif
+@endif
 @foreach($items[$o->id]??[] as $item)<p>{{ $item->name }} × {{ $item->quantity }} · £{{ number_format($item->unit_pence*$item->quantity/100,2) }} / {{ $item->interval }} · Discount £{{ number_format($item->discount_pence/100,2) }}</p>@endforeach @if($o->operator_note)<p>Operator: {{ $o->operator_note }}</p>@endif</article>@empty<p>No orders yet.</p>@endforelse {{ $orders->links() }}</section>
 @endsection
