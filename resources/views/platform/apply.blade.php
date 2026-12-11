@@ -1,7 +1,42 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Publisher enquiry | {{ config('lnn.platform_name') }}</title><link rel="stylesheet" href="/css/platform.css?v=3">
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publisher enquiry | {{ config('lnn.platform_name') }}</title>
+<meta name="description" content="Discuss your bilingual newsroom, migration, publishing licence and hosting requirements.">
+<meta name="robots" content="noindex,nofollow">
+<link rel="stylesheet" href="/css/platform-landing.css?v=5">
 @include('themes.captcha')
-</head><body><header><strong>{{ config('lnn.platform_name') }}</strong></header><main class="panel"><h1>Start your newsroom</h1><p>Request managed hosting or a self-hosted licence. Our team reviews the enquiry before provisioning; no automatic payment or deployment.</p>
-@if(session('notice'))<p role="status">{{ session('notice') }}</p>@endif
-@if($errors->any())<ul role="alert">@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul>@endif
-@if($prices->isNotEmpty())<h2>Published catalogue prices</h2><table><thead><tr><th>Plan</th><th>Period</th><th>Price</th></tr></thead><tbody>@foreach($prices as $price)<tr><td>{{ $price->plan->name }}</td><td>{{ $price->period }}</td><td>{{ $price->currency }} {{ number_format($price->amount_minor/100,2) }}</td></tr>@endforeach</tbody></table><p>Hosting, AI usage, taxes and support may be separate.</p>@endif
-<form method="post" action="{{ route('platform.apply.submit') }}">@csrf<label>Publisher name<input name="publisher" required maxlength="150"></label><label>Contact name<input name="contact" required maxlength="150"></label><label>Email<input type="email" name="email" required maxlength="254"></label><label>Existing or desired domain<input name="domain" maxlength="253"></label><label>Hosting<select name="hosting"><option value="managed">Managed by platform</option><option value="self-hosted">Our own server</option></select></label><label>Licence<select name="licence"><option value="undecided">Discuss options</option><option value="subscription">Subscription</option><option value="lifetime">Lifetime</option></select></label><label>Requirements<textarea name="message" maxlength="2000"></textarea></label><div hidden><input name="website_url" tabindex="-1" autocomplete="off"></div><label><input type="checkbox" name="consent" value="1" required> I agree to be contacted about this enquiry. The platform stores the submitted contact details for review.</label><button>Submit enquiry</button></form></main></body></html>
+</head>
+<body class="commercial-site">
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="site-header"><div class="shell nav-inner"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>{{ config('lnn.platform_name') }}<small>Publishing platform</small></span></a><nav aria-label="Main navigation"><a href="/#product">Product</a><a href="/#pricing">Pricing</a><a href="/#questions">FAQs</a></nav></div></header>
+<main class="shell apply-main" id="main">
+<a class="back-link" href="/">← Back to the platform</a>
+<div class="apply-grid">
+<section class="apply-intro"><p class="eyebrow">Publisher onboarding</p><h1>Let’s build your newsroom.</h1><p>Whether you are launching a publication or migrating an existing news archive, tell us what you need. We will review your requirements before you commit to a service.</p>
+<ol class="steps"><li><span>01</span><div><h3>Tell us about your publication</h3><p>Share your brand, domain and hosting preferences.</p></div></li><li><span>02</span><div><h3>Review the right setup</h3><p>Discuss licensing, AI usage, migration and service costs.</p></div></li><li><span>03</span><div><h3>Agree the launch</h3><p>Confirm the configuration before provisioning or payment.</p></div></li></ol>
+@if($prices->isNotEmpty())
+<div class="licence-prices"><h2>Published licence prices</h2><div class="table-scroll"><table><thead><tr><th>Plan</th><th>Period</th><th>Price</th></tr></thead><tbody>@foreach($prices as $price)<tr><td>{{ $price->plan->name }}</td><td>{{ $price->period }}</td><td>{{ $price->currency }} {{ number_format($price->amount_minor/100,2) }}</td></tr>@endforeach</tbody></table></div><p class="fine-print">Hosting, AI usage, taxes and support may be separate.</p></div>
+@endif
+</section>
+<section class="apply-form" aria-labelledby="enquiry-title">
+@if(session('notice'))<div class="notice" role="status">{{ session('notice') }}</div>@endif
+@if($errors->any())<div class="errors" role="alert"><strong>Please review the following:</strong><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+<h2 id="enquiry-title">Publisher enquiry</h2><p>Fields marked * are required.</p>
+<form method="post" action="{{ route('platform.apply.submit') }}">@csrf
+<div class="form-grid">
+<label class="field">Publisher name *<input name="publisher" required maxlength="150" autocomplete="organization" value="{{ old('publisher') }}" placeholder="Your publication"></label>
+<label class="field">Contact name *<input name="contact" required maxlength="150" autocomplete="name" value="{{ old('contact') }}" placeholder="Full name"></label>
+<label class="field full">Email address *<input type="email" name="email" required maxlength="254" autocomplete="email" value="{{ old('email') }}" placeholder="you@example.com"></label>
+<label class="field full">Existing or desired domain<input name="domain" maxlength="253" autocomplete="off" value="{{ old('domain') }}" placeholder="news.example.com"><small>Enter a hostname without https:// or a path. Leave blank if undecided.</small></label>
+<label class="field">Hosting preference *<select name="hosting" required><option value="managed" @selected(old('hosting','managed')==='managed')>Managed by platform</option><option value="self-hosted" @selected(old('hosting')==='self-hosted')>Our own server</option></select></label>
+<label class="field">Licence preference *<select name="licence" required><option value="undecided" @selected(old('licence','undecided')==='undecided')>Discuss options</option><option value="subscription" @selected(old('licence')==='subscription')>Subscription</option><option value="lifetime" @selected(old('licence')==='lifetime')>Lifetime</option></select></label>
+<label class="field full">Tell us about your requirements<textarea name="message" maxlength="2000" rows="5" placeholder="New website, WordPress migration, languages, archive size, hosting or anything else...">{{ old('message') }}</textarea><small>Up to 2,000 characters. Do not include passwords or API keys.</small></label>
+</div>
+<div hidden><input name="website_url" tabindex="-1" autocomplete="off"></div>
+<label class="consent"><input type="checkbox" name="consent" value="1" required @checked(old('consent'))><span>I agree to be contacted about this enquiry. The platform stores the submitted contact details for review.</span></label>
+<button class="button" type="submit">Submit enquiry <span aria-hidden="true">↗</span></button>
+<p class="fine-print">No automatic payment, licence grant or deployment is made by submitting this form.</p>
+</form></section></div>
+</main><footer class="site-footer"><div class="shell footer-bottom"><span>© {{ now()->year }} {{ config('lnn.platform_name') }}</span>@if(config('commercial.contact_email'))<a href="mailto:{{ config('commercial.contact_email') }}">{{ config('commercial.contact_email') }}</a>@endif</div></footer>
+</body></html>

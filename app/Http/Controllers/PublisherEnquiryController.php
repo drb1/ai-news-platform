@@ -10,7 +10,7 @@ final class PublisherEnquiryController{
  }
  public function submit(Request $r){
   $this->publicHost();$d=$r->validate(['publisher'=>'required|string|max:150','contact'=>'required|string|max:150','email'=>'required|email|max:254','domain'=>'nullable|string|max:253','hosting'=>'required|in:managed,self-hosted','licence'=>'required|in:subscription,lifetime,undecided','message'=>'nullable|string|max:2000','consent'=>'accepted','website_url'=>'nullable|size:0']);
-  if(!empty($d['domain'])&&!\App\Tenancy\PlatformDomains::validHost(strtolower($d['domain'])))return redirect()->route('platform.apply')->withErrors(['domain'=>'Enter a hostname without https:// or a path.']);
+  if(!empty($d['domain'])&&!\App\Tenancy\PlatformDomains::validHost(strtolower($d['domain'])))return redirect()->route('platform.apply')->withErrors(['domain'=>'Enter a hostname without https:// or a path.'])->withInput($r->only(['publisher','contact','email','domain','hosting','licence','message','consent']));
   DB::table('publisher_enquiries')->insert(array_intersect_key($d,array_flip(['publisher','contact','email','domain','hosting','licence','message']))+['status'=>'new','created_at'=>now(),'updated_at'=>now()]);
   return redirect()->route('platform.apply')->with('notice','Enquiry received. No licence, website or payment has been created.');
  }
