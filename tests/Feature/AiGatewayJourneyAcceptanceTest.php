@@ -70,8 +70,8 @@ final class AiGatewayJourneyAcceptanceTest extends TestCase{
   $this->assertSame(36,$wallet->balance($a->organisation_id));Http::assertSentCount(2);
   $this->assertDatabaseHas('global_ai_requests',['organisation_id'=>$a->organisation_id,'status'=>'failed','reserved_minor'=>7]);
   // The third request cannot exceed the monthly monetary cap.
-  $j3=$this->queue($a,$articlesA[2]);$this->runJob($a,$j3);
-  $this->assertDatabaseHas('ai_usages',['id'=>$j3->id,'status'=>'failed']);
+  try{$this->queue($a,$articlesA[2]);$this->fail('Budget-exhausted request was queued');}catch(\Illuminate\Validation\ValidationException $e){$this->assertStringContainsString('Monthly gateway spending limit reached',implode(' ', $e->errors()['ai']));}
+  $this->assertDatabaseMissing('ai_usages',['article_id'=>$articlesA[2]->id,'kind'=>'summary']);
   $this->assertSame(36,$wallet->balance($a->organisation_id));Http::assertSentCount(2);
   // Another publisher retains independent budget and output visibility.
   $j4=$this->queue($b,$articlesB[0]);$this->runJob($b,$j4);
