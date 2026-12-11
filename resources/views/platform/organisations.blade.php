@@ -17,9 +17,9 @@
         <fieldset>
             <legend>1. Publisher details</legend>
             <div class="fields">
-                <label>Publisher name<input name="name" value="{{ old('name') }}" required maxlength="255" placeholder="London Nepal News"></label>
+                <label>Publisher name<input name="name" value="{{ old('name',$packageDetails['name']??'') }}" required maxlength="255" placeholder="London Nepal News"></label>
                 <label>Website domain (optional for managed hosting)
-                    <input name="domain" value="{{ old('domain') }}" placeholder="news.example.com" data-publisher-domain>
+                    <input name="domain" value="{{ old('domain',$packageDetails['domain']??'') }}" placeholder="news.example.com" data-publisher-domain>
                     <small>{{ config('lnn.publisher_base_domain')?'Leave blank to use a temporary platform subdomain.':'Enter a custom domain.' }}</small>
                 </label>
             </div>
@@ -134,7 +134,7 @@
         </details>
         <details @if($errors->any()) open @endif>
             <summary>Branding and advanced settings (optional)</summary>
-            <label>Custom publisher slug<input name="slug" value="{{ old('slug') }}" placeholder="Generated automatically from the name"><small>Used for the temporary website address. Use a unique DNS-compatible name.</small></label>
+            <label>Custom publisher slug<input name="slug" value="{{ old('slug',$packageDetails['slug']??'') }}" placeholder="Generated automatically from the name"><small>Used for the temporary website address. Use a unique DNS-compatible name.</small></label>
             @include('platform.branding-fields',['brand'=>null])
             <label>Initial media storage<select name="media_storage_mode"><option value="default" @selected(old('media_storage_mode','default')==='default')>Deployment default</option><option value="local" @selected(old('media_storage_mode')==='local')>Local private storage</option></select></label>
             <label>AI service<select name="ai_service"><option value="disabled" @selected(old('ai_service',($packageQuote['included_ai_daily']??null)!==null?'gateway':'disabled')==='disabled')>Disabled until configured</option><option value="byok" @selected(old('ai_service')==='byok')>Publisher's own keys</option><option value="gateway" @selected(old('ai_service',($packageQuote['included_ai_daily']??null)!==null?'gateway':null)==='gateway')>Central AI service</option></select></label>
