@@ -9,7 +9,10 @@
 @endif
 </div>
 @if($licence->ai_mode==='gateway')
-<div class="card"><h2>Global AI allowance</h2>@if($gatewayBalance!==null)<p>Prepaid gateway balance: £{{ number_format($gatewayBalance/100,2) }}.</p>@else<p>Global AI budget and balance are managed by the central operator.</p>@endif<p>Contact the platform operator for top-ups or allowance changes.</p></div>
+<div class="card"><h2>Global AI allowance</h2>@if($gatewayBalance!==null)<p>Prepaid gateway balance: £{{ number_format($gatewayBalance/100,2) }}.</p>@else<p>Global AI budget and balance are managed by the central operator.</p>@endif@if(!empty($includedDaily))
+<h3>Today's included AI usage</h3><p>Resets daily (server billing timezone). Once included operations are used, additional requests use the prepaid balance, subject to usage and spending limits. Archive jobs are billed separately.</p>
+<div class="table-scroll"><table><thead><tr><th>Operation</th><th>Used</th><th>Included daily</th><th>Remaining</th></tr></thead><tbody>@foreach($includedDaily as $kind=>$limit)<tr><td>{{ ucfirst($kind) }}</td><td>{{ (int)($includedUsed[$kind]??0) }}</td><td>{{ $limit }}</td><td>{{ max(0,$limit-(int)($includedUsed[$kind]??0)) }}</td></tr>@endforeach</tbody></table></div>
+@endif<p>Contact the platform operator for top-ups or allowance changes.</p></div>
 @endif
 <div class="card"><h2>Sandbox AI credits: {{ $balance }}</h2><p>Test credits have no monetary value. Shared-key generation is blocked unless the local operator explicitly enables it. Credits are deducted per provider attempt; failed attempts require review.</p>
 @if($enabled)@foreach($bundles as $code=>$bundle)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="credits"><input type="hidden" name="selection" value="{{ $code }}"><button class="button">Test purchase {{ $bundle['credits'] }} credits — £{{ number_format($bundle['amount_minor']/100,2) }}</button></form>@endforeach @endif
