@@ -19,7 +19,10 @@ final class CustomerNotices{
   $lock=Cache::lock('commercial:notice-delivery',900);if(!$lock->get())return 0;
   try{
    $count=0;$telegramSent=false;$telegramUsed=DB::table('commercial_notifications')->where('event_key','like','operator:telegram:%')->where('updated_at','>=',now()->startOfDay())->whereIn('state',['sending','sent','review'])->count();
-   foreach(DB::table('commercial_notifications')->where('state','pending')->where('next_attempt_at','<=',now())->orderBy('id')->limit(25)->get() as $n){
+   $pending=DB::table('commercial_notifications')->where('state','pending')->where('next_attempt_at','<=',now())->orderBy('id');
+   $rows=CustomerSecurity::mailAvailable()?(clone $pending)->where('event_key','not like','operator:telegram:%')->limit(24)->get():collect();
+   if(app(TelegramAlerts::class)->enabled())$rows=$rows->concat((clone $pending)->where('event_key','like','operator:telegram:%')->limit(1)->get());
+   foreach($rows as $n){
     $operator=str_starts_with($n->event_key,'operator:');
     $telegram=str_starts_with($n->event_key,'operator:telegram:');
     $legacySms=str_starts_with($n->event_key,'operator:signup:sms:');
@@ -28,7 +31,7 @@ final class CustomerNotices{
     if(!$telegram&&!CustomerSecurity::mailAvailable())continue;
     if($telegram&&$telegramUsed>=max(0,min(500,(int)config('commercial.telegram_daily_limit')))){DB::table('commercial_notifications')->where('id',$n->id)->where('state','pending')->update(['next_attempt_at'=>now()->addDay()->startOfDay(),'updated_at'=>now()]);continue;}
     if($telegram&&$telegramSent)continue;
-    $a=CustomerAccount::find($n->customer_account_id);if(!$a||!$a->active||(!$operator&&(!CustomerSecurity::verified($a)||$a->setup_hash!==null))){DB::table('commercial_notifications')->where('id',$n->id)->update(['state'=>'skipped','updated_at'=>now()]);continue;}
+    $a=CustomerAccount::find($n->customer_account_id);if(!$a||(!$operator&&(!$a->active||!CustomerSecurity::verified($a)||$a->setup_hash!==null))){DB::table('commercial_notifications')->where('id',$n->id)->update(['state'=>'skipped','updated_at'=>now()]);continue;}
     // Reserve before external send. Unknown outcome remains in review rather than blind resend.
     if(DB::table('commercial_notifications')->where('id',$n->id)->where('state','pending')->update(['state'=>'sending','attempts'=>$n->attempts+1,'updated_at'=>now()])!==1)continue;
     try{if(str_starts_with($n->event_key,'owner-setup:')){
