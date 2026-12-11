@@ -19,3 +19,13 @@ This extends existing customer registration, commercial orders, licences, hostin
 ## Acceptance
 
 Run migrations and tests in an isolated environment. Verify a unique signup queues one email and one Telegram notification, repeat signup does not create duplicates, verification and welcome instructions work, a duplicate domain is rejected, cross-account setup/branding actions fail, an unpaid/abandoned checkout cannot activate a site, verified payment activates once, the first hosting period is not billed twice, the newsroom setup email works, and refund/dispute handling suspends access. Verify custom domain TXT and TLS separately. Never use production credentials in automated tests.
+
+## Combined package renewals
+
+- Keep `COMMERCIAL_PACKAGE_RENEWALS_ENABLED=false` and `COMMERCIAL_PACKAGE_EXPIRY_ENFORCED=false` until isolated acceptance. The default public website grace period is seven days (`COMMERCIAL_PACKAGE_GRACE_DAYS=7`). Licence expiry already restricts licensed functions; the public-site pause is a distinct opt-in.
+- `commercial:maintain-renewals` runs hourly, queues deduplicated due reminders, and optionally pauses overdue managed websites without deleting content. No payment collection is initiated by this scheduler.
+- Customers review the exact next term and originally agreed price, accept current terms and pay via the existing Stripe Checkout. Verified settlement extends the same licence, records the hosting portion paid and advances the hosting date. Late renewal covers the original outstanding term, not a new term from payment date. Overlapping statements, altered entitlements, disputed payments, manually suspended websites, independent servers and elapsed whole terms require review.
+- Combined packages never enter the ordinary separate hosting statement/mandate workflow. Keep that exclusion even if new sales are disabled.
+- Include `payment_intent.payment_failed` in the existing webhook events. Failed card attempts notify the customer and operator without marking a still-open session expired or retrying a charge. Reconcile uncertain sessions; only a verified expired session can be replaced.
+- Repeated payments/events must not extend a term twice. A manual website suspension must not be undone by renewal. Verify this and refund/dispute review in integration tests.
+- This phase does not create a recurring card mandate, automate upgrades/downgrades or introduce a second subscription engine. Those require explicit consent, agreed effective dates and dedicated integration testing.
