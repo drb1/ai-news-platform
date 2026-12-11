@@ -36,6 +36,7 @@ final class AdminImagePreview{
   }
   // Every conditional request passes the controller's existing authorization first.
   $response=response()->file($local->path($target),['Content-Type'=>'image/webp','Cache-Control'=>'private, no-cache, max-age=0, must-revalidate','X-Content-Type-Options'=>'nosniff','Vary'=>'Cookie']);
+  $response->setPrivate();
   $response->setEtag($key);$response->isNotModified(request());return $response;
  }
  private function generate(string $source,int $width,string $target):void{
