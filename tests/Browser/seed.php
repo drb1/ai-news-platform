@@ -18,4 +18,6 @@ app(\App\Tenancy\CurrentSite::class)->run($site,function()use($site,$user){
  ] as $language=>$headline) {
   \App\Models\Article::create(['title'=>$headline,'source_language'=>$language,'body'=>'Headline layout regression fixture.','body_format'=>'plain','status'=>'published','published_at'=>now()->subSeconds(10),'slug'=>'browser-long-headline-'.$language,'category_id'=>\App\Models\Category::firstOrFail()->id,'user_id'=>$user->id,'image_path'=>$path]);
  }
+ // Nepali homepage ticker needs at least two real, visible stories in its own edition.
+ \App\Models\Article::create(['title'=>'समुदायको नयाँ कार्यक्रमबारे स्थानीय समाचार र आगामी कार्यक्रमको जानकारी','source_language'=>'ne','body'=>'Ticker regression fixture.','body_format'=>'plain','status'=>'published','published_at'=>now()->subMinutes(2),'slug'=>'browser-ticker-ne','category_id'=>\App\Models\Category::firstOrFail()->id,'user_id'=>$user->id,'image_path'=>$path]);
 });
