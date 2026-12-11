@@ -8,7 +8,7 @@
 <div class="automation-list" style="display:grid;gap:0">
 @foreach($features as $kind=>$label)
 <label style="display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)">
-<span><strong>{{ $label }}</strong><small class="muted cms-block">{{ match($kind){'translation_en'=>'Generate the full English edition of Nepali articles.','translation_ne'=>'Generate the full Nepali edition of English articles.','summary'=>'One or two short sentences, at most 30 words.','categorise'=>'Generate a category suggestion for review.','moderation'=>'Screen pending reader comments.','thumbnail'=>'Only articles with no featured image.',default=>'Generate a saved-revision result without applying editorial changes.'} }}</small></span>
+<span><strong>{{ $label }}</strong><small class="muted cms-block">{{ match($kind){'translation_en'=>'Generate the full English edition only after the Nepali article is published.','translation_ne'=>'Generate the full Nepali edition only after the English article is published.','summary'=>'One or two short sentences, at most 30 words.','categorise'=>'Generate a category suggestion for review.','moderation'=>'Screen pending reader comments.','thumbnail'=>'Only articles with no featured image.',default=>'Generate a saved-revision result without applying editorial changes.'} }}</small></span>
 <span><input type="hidden" name="automation[{{ $kind }}]" value="0"><input type="checkbox" role="switch" aria-label="{{ $label }}" name="automation[{{ $kind }}]" value="1" @checked(old('automation.'.$kind,\App\Editorial\AiAutomation::enabled($site,$kind))) style="appearance:auto;width:24px;height:24px;accent-color:var(--red)"></span>
 </label>
 @endforeach
