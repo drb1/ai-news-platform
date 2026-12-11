@@ -7,6 +7,7 @@ return new class extends Migration{
  public function up():void{
   Schema::table('commercial_invoice_documents',function(Blueprint $t){
    $t->unsignedInteger('document_sequence')->default(0);
+   $t->string('original_invoice_number',40)->nullable();
    $t->string('refund_reference',128)->nullable()->unique('commercial_invoice_refund_unique');
   });
   // Retain uniqueness of original invoices while allowing immutable numbered
@@ -21,7 +22,7 @@ return new class extends Migration{
   if(DB::table('commercial_invoice_documents')->where('document_sequence','>',0)->exists())throw new RuntimeException('Preserve issued credit notes; rollback requires accounting review.');
   Schema::table('commercial_invoice_documents',function(Blueprint $t){
    $t->dropUnique('commercial_invoice_sequence_unique');$t->dropUnique('commercial_invoice_refund_unique');
-   $t->dropColumn(['document_sequence','refund_reference']);$t->unique(['kind','statement_id'],'commercial_invoice_kind_statement_unique');
+   $t->dropColumn(['document_sequence','refund_reference','original_invoice_number']);$t->unique(['kind','statement_id'],'commercial_invoice_kind_statement_unique');
   });
  }
 };
