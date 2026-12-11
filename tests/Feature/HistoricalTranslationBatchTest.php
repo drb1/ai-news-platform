@@ -10,7 +10,7 @@ final class HistoricalTranslationBatchTest extends TestCase{
  use RefreshDatabase;
  public function test_preview_submit_collect_and_stale_source_never_approve():void{
   $this->seed();config(['lnn.ai_batch_enabled'=>true,'lnn.deployment_role'=>'production','lnn.openai_key'=>'fake-key','lnn.openai_model'=>'gpt-5-mini','lnn.ai_daily_attempt_limit'=>10,'lnn.ai_daily_token_limit'=>250000]);
-  $site=Website::firstOrFail();$site->update(['active'=>true,'translation_daily_limit'=>10,'editorial_ai_limits'=>['historical_enabled'=>true,'historical_batch_size'=>10],'ai_automation'=>['translation_en'=>true,'translation_ne'=>true,'summary'=>false]]);
+  $site=Website::firstOrFail();$site->forceFill(['active'=>true,'translation_daily_limit'=>10,'editorial_ai_limits'=>['historical_enabled'=>true,'historical_batch_size'=>10],'ai_automation'=>['translation_en'=>true,'translation_ne'=>true,'summary'=>false]])->save();
   $owner=User::create(['name'=>'Batch owner','email'=>'batch-owner@example.test','password'=>'test-password-123456']);$site->members()->attach($owner->id,['role'=>'owner']);
   [$a,$b,$held]=app(CurrentSite::class)->run($site,function()use($owner){
    $articles=[];
