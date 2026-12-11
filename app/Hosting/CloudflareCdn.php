@@ -40,8 +40,8 @@ final class CloudflareCdn{
   $query='query($zone:String!,$filter:ZoneHttpRequestsAdaptiveGroupsFilter_InputObject!){viewer{zones(filter:{zoneTag:$zone}){httpRequestsAdaptiveGroups(limit:100,filter:$filter){count sum{edgeResponseBytes} dimensions{cacheStatus}}}}}';
   $r=$this->client($s)->post('https://api.cloudflare.com/client/v4/graphql',['query'=>$query,'variables'=>['zone'=>$s->zone_id,'filter'=>$filter]]);
   if(!$r->successful()||$r->json('errors')||!is_array($rows=$r->json('data.viewer.zones.0.httpRequestsAdaptiveGroups')))throw new \RuntimeException('Analytics unavailable for this token or plan.');
-  $requests=0;$hits=0;$bytes=0;$hitBytes=0;
-  foreach($rows as $row){$n=(int)($row['count']??0);$b=(int)($row['sum']['edgeResponseBytes']??0);$requests+=$n;$bytes+=$b;if(strtolower((string)($row['dimensions']['cacheStatus']??''))==='hit'){$hits+=$n;$hitBytes+=$b;}}
-  return ['requests'=>$requests,'hits'=>$hits,'bytes'=>$bytes,'hit_bytes'=>$hitBytes,'hit_ratio'=>$requests?round(100*$hits/$requests,2):null,'as_of'=>now()->toIso8601String()];
+  $requests=0;$hits=0;$bytes=0;$hitBytes=0;$statuses=[];
+  foreach($rows as $row){$n=(int)($row['count']??0);$b=(int)($row['sum']['edgeResponseBytes']??0);$requests+=$n;$bytes+=$b;$status=strtolower((string)($row['dimensions']['cacheStatus']??'unknown'));if($status==='')$status='unknown';$statuses[$status]??=['requests'=>0,'bytes'=>0];$statuses[$status]['requests']+=$n;$statuses[$status]['bytes']+=$b;if($status==='hit'){$hits+=$n;$hitBytes+=$b;}}
+  ksort($statuses);return ['statuses'=>$statuses,'requests'=>$requests,'hits'=>$hits,'bytes'=>$bytes,'hit_bytes'=>$hitBytes,'hit_ratio'=>$requests?round(100*$hits/$requests,2):null,'as_of'=>now()->toIso8601String()];
  }
 }
