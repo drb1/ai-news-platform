@@ -76,13 +76,12 @@ final class SelfServicePublisherTest extends TestCase{
   $mandate=DB::table('hosting_autopay_mandates')->insertGetId(['customer_account_id'=>$customer->id,'kind'=>'package','service_id'=>$id,'reference'=>$mandateReference,'test_mode'=>false,'amount_pence'=>5900,'interval'=>'monthly','first_period'=>$terms['start'],'state'=>'active','consented_at'=>now(),'stripe_customer'=>'cus_fixture','stripe_method'=>'pm_fixture','created_at'=>now(),'updated_at'=>now()]);
   $auto=\App\Models\BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$payment->organisation_id,'commercial_order_id'=>$id,'hosting_autopay_mandate_id'=>$mandate,'user_id'=>$payment->user_id,'plan_id'=>$plan->id,'purpose'=>'publisher_renewal','period'=>'monthly','currency'=>'GBP','amount_minor'=>5900,'renewal_terms'=>$terms,'status'=>'pending','test_mode'=>false]);
   $pi=['id'=>'pi_auto_fixture','livemode'=>true,'metadata'=>['order_reference'=>$auto->reference,'package_autopay'=>$mandateReference],'customer'=>'cus_fixture','payment_method'=>'pm_fixture','amount'=>5900,'currency'=>'gbp','status'=>'requires_action','amount_received'=>0];
-  \Illuminate\Support\Facades\Http::fake(['https://api.stripe.com/v1/payment_intents/pi_auto_fixture'=>\Illuminate\Support\Facades\Http::response($pi)]);
+  \Illuminate\Support\Facades\Http::fake(function($request)use(&$pi){return \Illuminate\Support\Facades\Http::response($request->url()==='https://api.stripe.com/v1/payment_intents/pi_auto_fixture'?$pi:[], $request->url()==='https://api.stripe.com/v1/payment_intents/pi_auto_fixture'?200:404);});
   $service=app(\App\Commercial\PackageAutopay::class);
   $this->assertSame('review',$service->reconcile($auto,'pi_auto_fixture'));
   $this->assertSame($terms['start'],$lic->fresh()->ends_at->utc()->toDateString());
   $this->assertSame(2,DB::table('hosting_invoices')->count());
   $pi['status']='succeeded';$pi['amount_received']=5900;
-  \Illuminate\Support\Facades\Http::fake(['https://api.stripe.com/v1/payment_intents/pi_auto_fixture'=>\Illuminate\Support\Facades\Http::response($pi)]);
   $this->assertSame('paid',$service->reconcile($auto,'pi_auto_fixture'));
   $this->assertSame('paid',$service->reconcile($auto,'pi_auto_fixture'));
   $this->assertSame($terms['end'],$lic->fresh()->ends_at->utc()->toDateString());
