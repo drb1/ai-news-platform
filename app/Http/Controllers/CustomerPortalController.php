@@ -39,6 +39,7 @@ final class CustomerPortalController{
  }
  public function packageCheckout(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
   $a=Auth::guard('customer')->user();abort_unless($stripe->packageLiveEnabled(),503);
+  if(DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','fulfilled')->exists())return $this->renewPackage($r,$order,$stripe);
   $commercial=DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','approved')->whereNotNull('provisioned_organisation_id')->first();abort_unless($commercial,404);
   $payment=\App\Models\BillingOrder::where('commercial_order_id',$order)->where('organisation_id',$commercial->provisioned_organisation_id)->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->firstOrFail();
   try{
@@ -65,6 +66,26 @@ final class CustomerPortalController{
    });
    return redirect()->away($stripe->session($new,route('platform.customer.orders')));
   }catch(\Throwable){return back()->withErrors(['payment'=>'Unable to resume checkout. The original order is preserved. Contact support if payment was already attempted.']);}
+ }
+ private function renewPackage(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
+  abort_unless($stripe->renewalLiveEnabled(),503);
+  $d=$r->validate(['renewal_start'=>'required|date_format:Y-m-d','renewal_amount'=>'required|integer|min:30|max:1000000','renewal_confirmed'=>'accepted']);
+  $id=$this->id();
+  try{
+   $payment=DB::transaction(function()use($r,$id,$order,$d){
+    $a=CustomerAccount::lockForUpdate()->findOrFail($id);
+    abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$a)&&\App\Commercial\CustomerSecurity::mfaValid($r,$a),403);
+    return app(\App\Commercial\PackageRenewal::class)->create($a,$order,$d['renewal_start'],(int)$d['renewal_amount']);
+   },3);
+   if($payment->stripe_session){
+    $url=$stripe->resumePackage($payment);
+    return $url?redirect()->away($url):back()->with('notice','Renewal payment status refreshed. Check your order before paying again.');
+   }
+   // Stripe's idempotency records may expire after 24 hours. An old uncertain
+   // session must be reconciled by support, never recreated blindly.
+   abort_unless($payment->created_at->gt(now()->subHours(23)),409,'Existing checkout requires operator reconciliation.');
+   return redirect()->away($stripe->session($payment,route('platform.customer.orders')));
+  }catch(\Throwable){return back()->withErrors(['payment'=>'Renewal could not be confirmed. Check the current order and agreement, or contact support. Do not pay again if a payment was already attempted.']);}
  }
  public function publisherDomainVerify(Request $r,int $website,\App\Editorial\DomainVerification $verification){
   $account=Auth::guard('customer')->user();
@@ -158,7 +179,9 @@ final class CustomerPortalController{
   $nonce=(string)Str::uuid();$r->session()->put(['customer_order_nonce'=>$nonce,'customer_order_quote'=>$this->quote($products,$cart),'customer_promotion_quote'=>$terms->snapshot($promotion),'customer_agreement_quote'=>$agreement?->id]);
 
   $packagePayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
-  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments'));
+  $renewalPayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose','publisher_renewal')->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
+  $renewalOffers=[];foreach($orders as $order)if($order->status==='fulfilled')$renewalOffers[$order->id]=app(\App\Commercial\PackageRenewal::class)->offer($order);
+  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments','renewalPayments','renewalOffers'));
  }
  private function quote(iterable $products,array $cart):array{
   $quote=[];foreach($products as $p)$quote[(int)$p->id]=['name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>(int)$p->amount_pence,'quantity'=>(int)$cart[$p->id]];
