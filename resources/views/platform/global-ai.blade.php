@@ -19,7 +19,7 @@
 <div class="ai-fields ai-rate-card">@foreach(\App\Services\GlobalAi::KINDS as $kind)
 <label>{{ ucfirst(str_replace('_',' ',$kind)) }} <small>{{ \App\Services\GlobalAi::weight($kind) }} usage units</small><input type="number" name="operation_prices_minor[{{ $kind }}]" min="0" max="100000" value="{{ $settings['operation_prices_minor'][$kind]??0 }}"></label>
 @endforeach
-</div><div class="ai-actions"><button>Save global settings</button></div></form></details>
+</div><h3>AI credit purchase amounts (GBP pence)</h3><p>100 credits = £1. These amounts are offered only when live gateway checkout is explicitly enabled.</p><div class="ai-fields">@foreach($settings['topup_amounts_minor'] as $amount)<label>Top-up amount<input type="number" name="topup_amounts_minor[]" min="500" max="100000" value="{{ $amount }}" required></label>@endforeach</div><div class="ai-actions"><button>Save global settings</button></div></form></details>
 <section id="ai-publishers"><h2>Publisher AI management</h2><p class="muted">Usage units are capacity limits, not money. Wallets are GBP prepaid balances. Failed or uncertain attempts can consume reserved units.</p>
 <form method="get" class="ai-search"><label>Find publisher<input name="q" value="{{ request('q') }}" placeholder="Search organisation or website domain" maxlength="100"></label><button>Search</button>@if(request('q'))<a href="{{ route('platform.globalAi.index') }}">Clear search</a>@endif</form>
 @if($organisations->isEmpty())<div class="panel">No matching organisations.</div>@endif
