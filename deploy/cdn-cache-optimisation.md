@@ -1,0 +1,7 @@
+# Controlled CDN rollout
+
+Existing publishers retain the environment-controlled 0–60 second baseline until explicitly changed. Longer TTL is limited to 300, 900 or 3600 seconds for validated revisioned news URLs, requires an existing Cloudflare configuration and no pending tenant purges, and must be acknowledged by the administrator. Ads, original media, cookies, authorization, invalid URLs and unpublished content retain their existing restrictions. A previously cached response cannot be revoked by changing an origin header; failed purges can leave stale content until expiry. Do not enable extended TTL until article unpublish, translation withdrawal, media replacement, site disable and API failure tests pass. Keep Cloudflare respecting origin Cache-Control and do not serve stale on error.
+
+Start with 300 seconds on a test publisher. Check both editions, responsive widths and inline media. Warm a public image, unpublish the temporary article, process the purge queue and verify the identical URL returns 404 no-store at edge and origin. Repeat for replacement/deletion. On failure return to baseline and purge the publisher. Monitor pending/retry counts. Bulk updates bypass Eloquent model hooks and must explicitly enqueue invalidation; transactional outbox coverage is not complete.
+
+Analytics status groups are provider estimates, not a billable origin-byte ledger. HIT and REVALIDATED are shown separately; other statuses do not equal origin traffic. No automated billing or cache warming is enabled.
