@@ -114,6 +114,46 @@ final class CategoryArchiveRunner{
    $this->update($id,['pending_group'=>null,'pending_reserve_microusd'=>0,'reserved_microusd'=>$total,'cursor'=>max(array_column($states,'id')),'processed'=>(int)$r->processed+count($states),'status'=>$status]);
   });
  }
+ /** Explicit recovery after a terminated worker. Keep all uncertain provider costs and history. */
+ public function recoverInterrupted(string $id,string $expectedGroup,bool $execute):array{
+  $s=$this->site();
+  if(!Str::isUuid($expectedGroup))throw new RuntimeException('Confirm the interrupted group UUID.');
+  $runLock=Cache::lock('category-archive-run:'.$s->id,1800);
+  if(!$runLock->get())throw new RuntimeException('Archive runner lock is active; wait for expiry and verify the worker has stopped.');
+  try{
+   $groupLock=Cache::lock('category-classification:'.$s->id,300);
+   if(!$groupLock->get())throw new RuntimeException('Classification lock is active.');
+   try{
+    return DB::transaction(function()use($s,$id,$expectedGroup,$execute){
+     Website::lockForUpdate()->findOrFail($s->id);
+     $r=$this->row($id,true);
+     if(!in_array($r->status,['ready','blocked','paused'],true)||$r->pending_group!==$expectedGroup)throw new RuntimeException('Pending group or run state changed.');
+     $g=DB::table('category_classification_groups')->where('website_id',$s->id)->where('id',$expectedGroup)->lockForUpdate()->first();
+     if($g&&(!in_array($g->status,['started','uncertain'],true)||$g->results!==null||$g->usage!==null))throw new RuntimeException('Group has results or is not interrupted; use normal reconciliation.');
+     $ledger=DB::table('global_ai_requests')->where('organisation_id',$s->organisation_id)->where('request_id',$expectedGroup)->lockForUpdate()->first();
+     if($ledger&&(!$g||$ledger->kind!=='categorise'||!in_array($ledger->status,['started','failed','generated'],true)))throw new RuntimeException('Unexpected gateway identity or state.');
+     if($ledger&&((int)$ledger->reserved_minor!==0||(bool)$ledger->prepaid_debit))throw new RuntimeException('Monetary debit requires separate billing review; recovery stopped.');
+     // Require old reservations, even if a process lock was lost during deployment.
+     if(\Illuminate\Support\Carbon::parse($r->updated_at)->gt(now()->subMinutes(5))||($g&&\Illuminate\Support\Carbon::parse($g->updated_at)->gt(now()->subMinutes(5)))||($ledger&&\Illuminate\Support\Carbon::parse($ledger->updated_at)->gt(now()->subMinutes(5))))throw new RuntimeException('Reservation is too recent for interrupted recovery.');
+     $policy=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
+     if(app(GlobalAi::class)->value('openai_model')!==$policy['model'])throw new RuntimeException('Archive model changed.');
+     $prepared=app(HistoricalCategoryClassification::class)->prepare($policy['allow'],$policy['limit'],(int)$r->cursor,$policy['source'],(int)$policy['last_id'],(bool)($policy['published_only']??false));
+     if($g){
+      $snapshot=json_decode($g->snapshot,true,512,JSON_THROW_ON_ERROR);
+      if(($prepared['states']??[])!==$snapshot['states']||($prepared['categories']??[])!==$snapshot['categories'])throw new RuntimeException('Article or taxonomy snapshot changed; manual review required.');
+     }
+     $retained=$ledger?(int)$r->pending_reserve_microusd:0;
+     $total=(int)$r->reserved_microusd-(int)$r->pending_reserve_microusd+$retained;
+     if($execute){
+      if($g)DB::table('category_classification_groups')->where('website_id',$s->id)->where('id',$expectedGroup)->update(['status'=>'retry_authorised','updated_at'=>now()]);
+      // Do not rewrite the gateway outcome, debit, tokens or request identity.
+      $this->update($id,['status'=>'paused','pending_group'=>null,'pending_reserve_microusd'=>0,'reserved_microusd'=>$total]);
+     }
+     return ['run'=>$id,'status'=>$execute?'paused':$r->status,'mode'=>$execute?'recovered':'preview','group'=>$expectedGroup,'gateway_status'=>$ledger->status??null,'processed'=>(int)$r->processed,'cursor'=>(int)$r->cursor,'retry_articles'=>$prepared['count']??0,'retained_uncertain_microusd'=>$retained,'reserved_microusd'=>$total,'provider_charge_uncertain'=>$ledger!==null,'pending_group'=>$execute?null:$expectedGroup];
+    });
+   }finally{$groupLock->release();}
+  }finally{$runLock->release();}
+ }
  public function reconcile(string $id):array{
   $r=$this->row($id);
   if(!$r->pending_group)throw new RuntimeException('No pending group.');

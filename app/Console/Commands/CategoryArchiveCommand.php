@@ -7,12 +7,12 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use RuntimeException;
 final class CategoryArchiveCommand extends Command{
- protected $signature='news:category-archive {action=status} {--domain=} {--owner=} {--confirm-domain=} {--run=} {--allow=*} {--source=*} {--limit=10} {--after=0} {--groups=1} {--budget-microusd=} {--input-rate=} {--output-rate=} {--published-only}';
+ protected $signature='news:category-archive {action=status} {--domain=} {--owner=} {--confirm-domain=} {--run=} {--allow=*} {--source=*} {--limit=10} {--after=0} {--groups=1} {--budget-microusd=} {--input-rate=} {--output-rate=} {--published-only} {--group=} {--accept-uncertain-cost}';
  protected $description='Create and advance bounded historical category classification runs with explicit provider cost reservations';
  public function handle():int{
   try{
    $action=(string)$this->argument('action');$domain=(string)$this->option('domain');
-   if(!in_array($action,['create','status','run','pause','resume','close','reconcile'],true))throw new RuntimeException('Unknown archive action.');
+   if(!in_array($action,['create','status','run','pause','resume','close','reconcile','recovery-preview','recover-interrupted'],true))throw new RuntimeException('Unknown archive action.');
    $site=Website::where('domain',$domain)->where('active',true)->whereNull('remote_server_id')->firstOrFail();
    $owner=User::where('email',$this->option('owner'))->firstOrFail();
    if(config('remote.mode')||!$site->members()->where('users.id',$owner->id)->wherePivot('role','owner')->exists())throw new RuntimeException('Exact publisher owner required.');
@@ -21,6 +21,7 @@ final class CategoryArchiveCommand extends Command{
    $sources=$this->option('source');foreach($sources as $source)if(!ctype_digit($source)||(int)$source<1)throw new RuntimeException('Positive category IDs required.');
    foreach(['limit','after','groups'] as $option)if(!ctype_digit((string)$this->option($option)))throw new RuntimeException('Invalid numeric option.');
    if($action==='create')foreach(['budget-microusd','input-rate','output-rate'] as $option)if(!ctype_digit((string)$this->option($option)))throw new RuntimeException('Explicit monetary values required.');
+   if($action==='recover-interrupted'&&!$this->option('accept-uncertain-cost'))throw new RuntimeException('Explicit --accept-uncertain-cost required; provider may have charged the interrupted attempt.');
    $result=app(CurrentSite::class)->run($site,function()use($action,$id,$sources){
     $runner=app(CategoryArchiveRunner::class);
     return match($action){
@@ -28,6 +29,7 @@ final class CategoryArchiveCommand extends Command{
      'status'=>$runner->status($id),
      'run'=>$runner->run($id,(int)$this->option('groups')),
      'reconcile'=>$runner->reconcile($id),
+     'recovery-preview','recover-interrupted'=>$runner->recoverInterrupted($id,(string)$this->option('group'),$action==='recover-interrupted'),
      default=>$runner->control($id,$action)
     };
    });
