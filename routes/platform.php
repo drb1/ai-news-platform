@@ -110,6 +110,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/remote-servers/{server}/status',[\App\Http\Controllers\RemoteServerController::class,'status'])->middleware('throttle:10,1,remote-status:')->name('remote.status');
   Route::get('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'index'])->name('globalAi.index');
   Route::post('/ai-services',[\App\Http\Controllers\GlobalAiController::class,'save'])->middleware('throttle:5,1,global-ai-settings:')->name('globalAi.save');
+  Route::post('/ai-services/sites/{website}/editorial-limits',[\App\Http\Controllers\GlobalAiController::class,'editorialLimits'])->whereNumber('website')->middleware('throttle:10,1,global-ai-editorial-limits:')->name('globalAi.editorialLimits');
   Route::post('/ai-services/{organisation}/credit',[\App\Http\Controllers\GlobalAiController::class,'credit'])->middleware('throttle:10,1,global-ai-credit:')->name('globalAi.credit');
   Route::post('/ai-services/{organisation}',[\App\Http\Controllers\GlobalAiController::class,'policy'])->name('globalAi.policy');
   Route::get('/cloud-storage',[\App\Http\Controllers\CloudStorageController::class,'index'])->middleware('throttle:10,1,platform-cloud-storage:')->name('cloudStorage.index');
