@@ -10,7 +10,7 @@ final class GlobalAi{
  public const KINDS=['editor','summary','translation','categorise','seo','factcheck','social','thumbnail','audio','audio_en','embedding','duplicate','moderation'];
  public static function feature(string $kind):string{return 'ai.'.match($kind){'thumbnail'=>'editor','audio_en'=>'audio',default=>$kind};}
  public function settings():array{
-  $defaults=['enabled'=>false,'operation_prices_minor'=>[],'openai_key'=>config('lnn.openai_key'),'speech_key'=>config('lnn.speech_key'),'speech_region'=>config('lnn.speech_region'),'openai_model'=>config('lnn.openai_model'),'image_model'=>config('lnn.image_model'),'speech_voice'=>config('lnn.speech_voice'),'speech_voice_en'=>config('lnn.speech_voice_en'),'max_output_tokens'=>config('lnn.ai_max_output_tokens',12000)];
+  $defaults=['enabled'=>false,'operation_prices_minor'=>[],'topup_amounts_minor'=>[500,1000,2500,5000],'openai_key'=>config('lnn.openai_key'),'speech_key'=>config('lnn.speech_key'),'speech_region'=>config('lnn.speech_region'),'openai_model'=>config('lnn.openai_model'),'image_model'=>config('lnn.image_model'),'speech_voice'=>config('lnn.speech_voice'),'speech_voice_en'=>config('lnn.speech_voice_en'),'max_output_tokens'=>config('lnn.ai_max_output_tokens',12000)];
   if(config('remote.mode'))return $defaults;
   return array_replace($defaults,GlobalAiSetting::find(1)?->settings??[]);
  }
