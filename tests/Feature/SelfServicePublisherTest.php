@@ -13,11 +13,11 @@ use Tests\TestCase;
 final class SelfServicePublisherTest extends TestCase{
  use RefreshDatabase;
  public function test_signup_alerts_are_unique_and_do_not_require_another_notification_table():void{
-  config(['commercial.signup_alert_email'=>'operator@example.com','commercial.signup_sms_enabled'=>true]);
+  config(['commercial.signup_alert_email'=>'operator@example.com','commercial.telegram_enabled'=>true,'remote.mode'=>false]);
   $a=CustomerAccount::create(['name'=>'New reader','email'=>'customer@example.com','password'=>'unique-long-password']);
   $service=app(CustomerNotices::class);
   $service->signup($a);$service->signup($a);
-  $this->assertSame(2,DB::table('commercial_notifications')->where('customer_account_id',$a->id)->where('event_key','like','operator:signup:%')->count());
+  $this->assertSame(2,DB::table('commercial_notifications')->where('customer_account_id',$a->id)->where('event_key','like','operator:%')->count());
  }
  public function test_package_is_inactive_until_verified_payment_and_first_hosting_term_is_not_billed_twice():void{
   config(['remote.mode'=>false,'commercial.self_service_enabled'=>true,'commercial.self_service_wildcard_ready'=>true,'lnn.publisher_base_domain'=>'publish.example.com','lnn.platform_host'=>'admin.example.com','lnn.public_host'=>'www.example.com','billing.webhook_secret'=>'whsec_fixture']);
