@@ -21,7 +21,7 @@ final class SelfServicePublisherTest extends TestCase{
  }
  public function test_package_is_inactive_until_verified_payment_and_first_hosting_term_is_not_billed_twice():void{
   config(['remote.mode'=>false,'commercial.self_service_enabled'=>true,'commercial.self_service_wildcard_ready'=>true,'lnn.publisher_base_domain'=>'publish.example.com','lnn.platform_host'=>'admin.example.com','lnn.public_host'=>'www.example.com','billing.webhook_secret'=>'whsec_fixture']);
-  $stripe=new class extends StripeCheckout{public function packageLiveEnabled():bool{return true;}};
+  $stripe=new class extends StripeCheckout{public function packageLiveEnabled():bool{return true;}public function gatewaySettlementEnabled():bool{return true;}};
   $this->app->instance(StripeCheckout::class,$stripe);
   $plan=Plan::create(['code'=>'self-service-fixture','name'=>'Software with AI','features'=>['cms','ai.translation'],'included_ai_daily'=>['translation'=>10],'website_limit'=>1,'editor_limit'=>5,'active'=>true]);
   $price=PlanPrice::create(['plan_id'=>$plan->id,'currency'=>'GBP','period'=>'monthly','amount_minor'=>3900]);
@@ -68,6 +68,27 @@ final class SelfServicePublisherTest extends TestCase{
   $this->assertSame(2,DB::table('hosting_invoices')->where('state','paid')->count());
   $this->assertSame(1,Licence::where('organisation_id',$payment->organisation_id)->count());
   $this->assertSame(1,Website::where('organisation_id',$payment->organisation_id)->count());
+  // Existing mandate table is used; a failed intent remains blocked for review.
+  $this->travelTo($lic->fresh()->ends_at->copy()->addHour());
+  $terms=app(\App\Commercial\PackageRenewal::class)->offer($commercial);
+  $this->assertNotNull($terms);
+  $mandateReference=(string)Str::uuid();
+  $mandate=DB::table('hosting_autopay_mandates')->insertGetId(['customer_account_id'=>$customer->id,'kind'=>'package','service_id'=>$id,'reference'=>$mandateReference,'test_mode'=>false,'amount_pence'=>5900,'interval'=>'monthly','first_period'=>$terms['start'],'state'=>'active','consented_at'=>now(),'stripe_customer'=>'cus_fixture','stripe_method'=>'pm_fixture','created_at'=>now(),'updated_at'=>now()]);
+  $auto=\App\Models\BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$payment->organisation_id,'commercial_order_id'=>$id,'hosting_autopay_mandate_id'=>$mandate,'user_id'=>$payment->user_id,'plan_id'=>$plan->id,'purpose'=>'publisher_renewal','period'=>'monthly','currency'=>'GBP','amount_minor'=>5900,'renewal_terms'=>$terms,'status'=>'pending','test_mode'=>false]);
+  $pi=['id'=>'pi_auto_fixture','livemode'=>true,'metadata'=>['order_reference'=>$auto->reference,'package_autopay'=>$mandateReference],'customer'=>'cus_fixture','payment_method'=>'pm_fixture','amount'=>5900,'currency'=>'gbp','status'=>'requires_action','amount_received'=>0];
+  \Illuminate\Support\Facades\Http::fake(['https://api.stripe.com/v1/payment_intents/pi_auto_fixture'=>\Illuminate\Support\Facades\Http::response($pi)]);
+  $service=app(\App\Commercial\PackageAutopay::class);
+  $this->assertSame('review',$service->reconcile($auto,'pi_auto_fixture'));
+  $this->assertSame($terms['start'],$lic->fresh()->ends_at->utc()->toDateString());
+  $this->assertSame(2,DB::table('hosting_invoices')->count());
+  $pi['status']='succeeded';$pi['amount_received']=5900;
+  \Illuminate\Support\Facades\Http::fake(['https://api.stripe.com/v1/payment_intents/pi_auto_fixture'=>\Illuminate\Support\Facades\Http::response($pi)]);
+  $this->assertSame('paid',$service->reconcile($auto,'pi_auto_fixture'));
+  $this->assertSame('paid',$service->reconcile($auto,'pi_auto_fixture'));
+  $this->assertSame($terms['end'],$lic->fresh()->ends_at->utc()->toDateString());
+  $this->assertSame(3,DB::table('hosting_invoices')->count());
+  \App\Hosting\HostingAutopay::invalidateCustomer($customer->id);
+  $this->assertSame('revoked',DB::table('hosting_autopay_mandates')->where('id',$mandate)->value('state'));
   $this->travelBack();
  }
 }
