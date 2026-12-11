@@ -13,7 +13,7 @@ final class AutomaticTranslation{
   $lock=Cache::lock('auto-translation:'.$site->id,30);if(!$lock->get())return 0;
   try{
    if(AiUsage::where('kind','translation')->whereIn('status',['queued','started'])->exists())return 0;
-   if(AiUsage::where('kind','translation')->where('created_at','>=',now()->startOfDay())->where(fn($q)=>$q->whereNull('error_code')->orWhereNotIn('error_code',['gateway_allowance_exhausted','automatic_translation_waits_for_publication']))->count()>=$site->translation_daily_limit)return 0;
+   if(AiLimits::attemptsToday()->where('kind','translation')->count()>=AiLimits::forSite($site)['translation_daily_limit'])return 0;
    // Only published source revisions are eligible for automatic translation.
    $eligible=Article::where('is_demo',false)->where('status','published')->where('published_at','<=',now())->whereDoesntHave('outputs',fn($q)=>$q->where('kind','translation')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->whereNotExists(fn($q)=>$q->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind','translation')->where(fn($b)=>$b->whereNull('ai_usages.error_code')->orWhereNotIn('ai_usages.error_code',['automatic_translation_waits_for_publication','gateway_allowance_exhausted'])));
    if(!$english)$eligible->where('source_language','en');
