@@ -19,33 +19,48 @@ final class PackageRenewal{
   return $period==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
  }
  /** Caller locks the organisation before changing billing state. */
- private function terms(object $order,bool $lock=false):array{
+ public function terms(object $order,bool $lock=false,bool $currentOnly=false):array{
   abort_unless($order->status==='fulfilled'&&$order->provisioned_organisation_id&&$order->package_quote,409);
   $org=(int)$order->provisioned_organisation_id;
   $details=json_decode($order->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
   abort_if(!empty($details['payment_review']),409,'Contact support about the previous payment.');
-  $first=BillingOrder::where('commercial_order_id',$order->id)->where('organisation_id',$org)->where('purpose','publisher_package')->where('test_mode',false)->where('status','paid')->sole();
-  $quote=json_decode($order->package_quote,true,512,JSON_THROW_ON_ERROR);
+  $original=json_decode($order->package_quote,true,512,JSON_THROW_ON_ERROR);
+  $quote=$details['current_quote']??$original;
+  $first=BillingOrder::where('commercial_order_id',$order->id)->where('organisation_id',$org)->where('purpose','publisher_package')->where('test_mode',false)->where('status','paid')->first();
+  if($original['hosting'])abort_unless($first&&$first->amount_minor===$original['software_amount_minor']+$original['hosting']['first_period_pence'],409);
   $h=$quote['hosting']??null;$period=$quote['software_period']??null;
-  abort_unless($h&&$quote['currency']==='GBP'&&in_array($period,['monthly','annual'],true)&&$h['interval']===$period,409);
+  abort_unless($quote['currency']==='GBP'&&in_array($period,['monthly','annual'],true)&&(!$h||$h['interval']===$period),409);
   $sites=Website::where('organisation_id',$org);$licences=Licence::where('organisation_id',$org);
   $site=($lock?$sites->lockForUpdate():$sites)->sole();
   $lic=($lock?$licences->lockForUpdate():$licences)->sole();
   $contracts=DB::table('hosting_contracts')->where('publisher_site_id',$site->id);
   $contract=($lock?$contracts->lockForUpdate():$contracts)->first();
-  abort_unless($site->active&&!$site->remote_server_id&&$site->domain_verified_at&&\App\Tenancy\PlatformDomains::managed($site->domain)
-   &&$lic->status==='active'&&$lic->kind==='subscription'&&$lic->ends_at&&(int)$lic->plan_id===(int)$quote['plan_id']
-   &&$contract&&$contract->next_bill_on&&(int)$contract->hosting_package_id===(int)$h['id']
-   &&(int)$contract->monthly_price_pence===(int)$h['monthly_pence']&&$contract->billing_interval===$period,409,'Service terms changed; contact support.');
-  $start=CarbonImmutable::parse($contract->next_bill_on,'UTC')->startOfDay();
-  abort_unless($lic->ends_at->equalTo($start),409,'Software and hosting terms are not aligned.');
+  $billingSuspended=($details['billing_suspended']??null)===$lic->ends_at?->utc()->toDateString()&&$lic->status==='suspended'&&!$site->active;
+  abort_unless(($site->active&&$lic->status==='active'||$billingSuspended)&&!$site->remote_server_id&&$site->domain_verified_at
+   &&$lic->kind==='subscription'&&$lic->ends_at&&(int)$lic->plan_id===(int)$quote['plan_id'],409,'Service terms changed; contact support.');
+  if(!$currentOnly)abort_if(!empty($details['cancel_at']),409,'Subscription is scheduled to end.');
+  $start=CarbonImmutable::instance($lic->ends_at)->utc();
+  if($h){
+   abort_unless(\App\Tenancy\PlatformDomains::managed($site->domain)&&$contract&&$contract->next_bill_on&&(int)$contract->hosting_package_id===(int)$h['id']&&(int)$contract->monthly_price_pence===(int)$h['monthly_pence']&&$contract->billing_interval===$period&&$start->equalTo(CarbonImmutable::parse($contract->next_bill_on,'UTC')),409,'Software and hosting terms are not aligned.');
+   abort_if(DB::table('hosting_invoices')->where('hosting_contract_id',$contract->id)->where(fn($q)=>$q->where('state','open')->orWhere('period_start','>=',$start->toDateString()))->exists(),409,'Existing hosting statements require review.');
+  }else abort_if($contract,409,'Separate hosting terms require operator review.');
+  $next=!$currentOnly?($details['next_quote']??null):null;
+  if($next){
+   // Recheck catalogue, customer-visible price and limits at checkout/settlement.
+   $price=\App\Models\PlanPrice::findOrFail($next['price_id']);
+   $plan=\App\Models\Plan::findOrFail($price->plan_id);
+   abort_unless($plan->active&&$price->currency==='GBP'&&$price->period===$period&&(int)$price->amount_minor===$next['software_amount_minor']&&(int)$plan->id===$next['plan_id']&&$plan->included_ai_daily==$next['included_ai_daily']&&$plan->features==$next['features']&&$site->members()->count()<=$next['editor_limit']&&$next['website_limit']>=1,409,'Requested plan terms changed.');
+  }
+  $selected=$next??$quote;
   $end=self::end($start,$period);
-  $hosting=(int)$h['first_period_pence'];$software=(int)$quote['software_amount_minor'];$total=$software+$hosting;
-  abort_unless($hosting>0&&$software>0&&$total>=30&&$total<=1000000&&$first->amount_minor===$total,409);
-  // Never compete with the separate hosting invoice or mandate path.
-  abort_if(DB::table('hosting_invoices')->where('hosting_contract_id',$contract->id)->where(fn($q)=>$q->where('state','open')->orWhere('period_start','>=',$start->toDateString()))->exists(),409,'Existing hosting statements require review.');
-  return ['site_id'=>(int)$site->id,'contract_id'=>(int)$contract->id,'licence_id'=>(int)$lic->id,'plan_id'=>(int)$lic->plan_id,
-   'period'=>$period,'start'=>$start->toDateString(),'end'=>$end->toDateString(),'software'=>$software,'hosting'=>$hosting,'total'=>$total,'user_id'=>(int)$first->user_id];
+  $hosting=(int)($h['first_period_pence']??0);$software=(int)$selected['software_amount_minor'];$total=$software+$hosting;
+  abort_unless($software>0&&$total>=30&&$total<=1000000,409);
+  $user=$first?->user_id??$site->members()->wherePivot('role','owner')->orderBy('users.id')->value('users.id');abort_unless($user,409);
+  $result=['site_id'=>(int)$site->id,'contract_id'=>$contract?(int)$contract->id:null,'licence_id'=>(int)$lic->id,'plan_id'=>(int)$selected['plan_id'],
+   'period'=>$period,'start'=>$start->toDateString(),'end'=>$end->toDateString(),'software'=>$software,'hosting'=>$hosting,'total'=>$total,'user_id'=>(int)$user];
+  if(!$h){$result['start_at']=$start->toIso8601String();$result['end_at']=$end->toIso8601String();}
+  if($next)$result['next_quote']=$next;
+  return $result;
  }
  private function window(array $terms):bool{
   $now=now('UTC');return $now->gte(CarbonImmutable::parse($terms['start'],'UTC')->subDays(14))&&$now->lt(CarbonImmutable::parse($terms['end'],'UTC'));
@@ -79,7 +94,7 @@ final class PackageRenewal{
   abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$customer->id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current customer agreement first.');
   $existing=BillingOrder::where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->whereIn('status',['pending','review'])->lockForUpdate()->first();
   if($mandateId){
-   abort_if($existing||BillingOrder::where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->where('renewal_terms->start',$start)->exists(),409,'Renewal already attempted.');
+   abort_if(isset($terms['next_quote'])||$existing||BillingOrder::where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->where('renewal_terms->start',$start)->exists(),409,'Renewal already attempted.');
   }
   if($existing){abort_unless(!$existing->hosting_autopay_mandate_id&&$existing->status==='pending'&&(int)$existing->commercial_order_id===$orderId&&$existing->renewal_terms==$terms,409,'An existing renewal requires review.');return $existing;}
   return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$order->provisioned_organisation_id,'commercial_order_id'=>$orderId,'user_id'=>$terms['user_id'],'plan_id'=>$terms['plan_id'],'purpose'=>'publisher_renewal','period'=>$terms['period'],'currency'=>'GBP','amount_minor'=>$terms['total'],'renewal_terms'=>$terms,'hosting_autopay_mandate_id'=>$mandateId,'status'=>'pending','test_mode'=>false]);
@@ -91,9 +106,30 @@ final class PackageRenewal{
   abort_unless($order&&(int)$order->provisioned_organisation_id===(int)$payment->organisation_id,409);
   $terms=$this->terms($order,true);
   abort_unless($payment->renewal_terms==$terms&&$payment->amount_minor===$terms['total']&&(int)$payment->plan_id===$terms['plan_id']&&$payment->period===$terms['period']&&now('UTC')->lt(CarbonImmutable::parse($terms['end'],'UTC')),409,'Paid renewal requires manual reconciliation.');
-  DB::table('hosting_invoices')->insert(['hosting_contract_id'=>$terms['contract_id'],'period_start'=>$terms['start'],'period_end'=>$terms['end'],'amount_pence'=>$terms['hosting'],'state'=>'paid','payment_reference'=>$payment->stripe_payment,'paid_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
-  DB::table('hosting_contracts')->where('id',$terms['contract_id'])->update(['next_bill_on'=>$terms['end'],'updated_at'=>now()]);
-  Licence::findOrFail($terms['licence_id'])->update(['ends_at'=>CarbonImmutable::parse($terms['end'],'UTC')]);
+  if($terms['contract_id'])DB::table('hosting_invoices')->insert(['hosting_contract_id'=>$terms['contract_id'],'period_start'=>$terms['start'],'period_end'=>$terms['end'],'amount_pence'=>$terms['hosting'],'state'=>'paid','payment_reference'=>$payment->stripe_payment,'paid_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
+  if($terms['contract_id'])DB::table('hosting_contracts')->where('id',$terms['contract_id'])->update(['next_bill_on'=>$terms['end'],'updated_at'=>now()]);
+  $lic=Licence::findOrFail($terms['licence_id']);
+  $details=json_decode($order->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
+  $changes=['ends_at'=>CarbonImmutable::parse($terms['end_at']??$terms['end'],'UTC'),'billing_grace_until'=>null];
+  if(isset($terms['next_quote'])){
+   $next=$terms['next_quote'];$changes['plan_id']=$next['plan_id'];
+   $managed=$next['included_ai_daily']!==null;
+   $changes['ai_mode']=$managed?'gateway':'disabled';
+   if($managed){
+    $daily=0;foreach($next['included_ai_daily'] as $kind=>$n)$daily+=(int)$n*\App\Services\GlobalAi::weight($kind);
+    $daily=max(100,$daily*2);abort_if($daily>100000||$daily*31>1000000,409);
+    $policy=DB::table('publisher_ai_policies')->where('organisation_id',$payment->organisation_id);
+    if(!$policy->exists())$policy->insert(['organisation_id'=>$payment->organisation_id,'daily_units'=>$daily,'monthly_units'=>$daily*31,'created_at'=>now(),'updated_at'=>now()]);
+    else $policy->update(['daily_units'=>$daily,'monthly_units'=>$daily*31,'updated_at'=>now()]);
+   }
+   $details['current_quote']=$next;unset($details['next_quote']);
+  }
+  if(isset($details['billing_suspended'])){
+   abort_unless($details['billing_suspended']===$lic->ends_at?->utc()->toDateString()&&$lic->status==='suspended',409);
+   $changes['status']='active';Website::findOrFail($terms['site_id'])->update(['active'=>true]);unset($details['billing_suspended']);
+  }
+  $lic->update($changes);
+  DB::table('commercial_orders')->where('id',$order->id)->update(['onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
   app(CustomerNotices::class)->queue((int)$order->customer_account_id,'renewal-paid:'.$payment->id,'Publishing subscription renewed','Your software and hosting renewal has been confirmed. Your next renewal date is '.$terms['end'].' (UTC).');
  }
 }
