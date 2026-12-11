@@ -4,7 +4,7 @@
 <title>Publisher enquiry | {{ config('lnn.platform_name') }}</title>
 <meta name="description" content="Discuss your bilingual newsroom, migration, publishing licence and hosting requirements.">
 <meta name="robots" content="noindex,nofollow">
-<link rel="stylesheet" href="/css/platform-landing.css?v=5">
+<link rel="stylesheet" href="/css/platform-landing.css?v=6">
 @include('themes.captcha')
 </head>
 <body class="commercial-site">
@@ -15,8 +15,16 @@
 <div class="apply-grid">
 <section class="apply-intro"><p class="eyebrow">Publisher onboarding</p><h1>Let’s build your newsroom.</h1><p>Whether you are launching a publication or migrating an existing news archive, tell us what you need. We will review your requirements before you commit to a service.</p>
 <ol class="steps"><li><span>01</span><div><h3>Tell us about your publication</h3><p>Share your brand, domain and hosting preferences.</p></div></li><li><span>02</span><div><h3>Review the right setup</h3><p>Discuss licensing, AI usage, migration and service costs.</p></div></li><li><span>03</span><div><h3>Agree the launch</h3><p>Confirm the configuration before provisioning or payment.</p></div></li></ol>
-@if($prices->isNotEmpty())
-<div class="licence-prices"><h2>Published licence prices</h2><div class="table-scroll"><table><thead><tr><th>Plan</th><th>Period</th><th>Price</th></tr></thead><tbody>@foreach($prices as $price)<tr><td>{{ $price->plan->name }}</td><td>{{ $price->period }}</td><td>{{ $price->currency }} {{ number_format($price->amount_minor/100,2) }}</td></tr>@endforeach</tbody></table></div><p class="fine-print">Hosting, AI usage, taxes and support may be separate.</p></div>
+@php($selectedPlan=($planGroups ?? collect())->first(fn($group)=>(string)$group['plan']->id === (string)request()->query('plan','')))
+@if(($planGroups ?? collect())->isNotEmpty())
+<div class="licence-prices"><h2>Published licence prices</h2>
+@foreach($planGroups as $group)
+<details class="apply-plan" @if($selectedPlan && $selectedPlan['plan']->id === $group['plan']->id) open @endif>
+<summary>{{ $group['plan']->name }}<span aria-hidden="true">+</span></summary>
+@include('platform.plan-price-matrix',['group'=>$group])
+</details>
+@endforeach
+<p class="fine-print">Hosting, AI usage, taxes and support may be separate.</p></div>
 @endif
 </section>
 <section class="apply-form" aria-labelledby="enquiry-title">
@@ -31,7 +39,7 @@
 <label class="field full">Existing or desired domain<input name="domain" maxlength="253" autocomplete="off" value="{{ old('domain') }}" placeholder="news.example.com"><small>Enter a hostname without https:// or a path. Leave blank if undecided.</small></label>
 <label class="field">Hosting preference *<select name="hosting" required><option value="managed" @selected(old('hosting','managed')==='managed')>Managed by platform</option><option value="self-hosted" @selected(old('hosting')==='self-hosted')>Our own server</option></select></label>
 <label class="field">Licence preference *<select name="licence" required><option value="undecided" @selected(old('licence','undecided')==='undecided')>Discuss options</option><option value="subscription" @selected(old('licence')==='subscription')>Subscription</option><option value="lifetime" @selected(old('licence')==='lifetime')>Lifetime</option></select></label>
-<label class="field full">Tell us about your requirements<textarea name="message" maxlength="2000" rows="5" placeholder="New website, WordPress migration, languages, archive size, hosting or anything else...">{{ old('message') }}</textarea><small>Up to 2,000 characters. Do not include passwords or API keys.</small></label>
+<label class="field full">Tell us about your requirements<textarea name="message" maxlength="2000" rows="5" placeholder="New website, WordPress migration, languages, archive size, hosting or anything else...">{{ old('message',$selectedPlan ? 'Interested in publishing plan: '.$selectedPlan['plan']->name : '') }}</textarea><small>Up to 2,000 characters. Do not include passwords or API keys.</small></label>
 </div>
 <div hidden><input name="website_url" tabindex="-1" autocomplete="off"></div>
 <label class="consent"><input type="checkbox" name="consent" value="1" required @checked(old('consent'))><span>I agree to be contacted about this enquiry. The platform stores the submitted contact details for review.</span></label>

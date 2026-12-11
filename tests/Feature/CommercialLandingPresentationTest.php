@@ -51,4 +51,37 @@ final class CommercialLandingPresentationTest extends TestCase
             ->assertSee('name="consent"',false)
             ->assertSee('No automatic payment');
     }
+
+    public function test_software_plans_group_prices_and_hide_private_agreements(): void
+    {
+        $this->seed();
+        config(['lnn.public_host'=>'platform.example.test','remote.mode'=>false,'reader.captcha_enabled'=>false]);
+        $plans=[];
+        foreach ([
+            ['grouped-public-test','Grouped publishing test',true],
+            ['private-custom-grouped-test','Private negotiated test',true],
+            ['retired-grouped-test','Retired publishing test',false],
+        ] as [$code,$name,$active]) {
+            $plan=\App\Models\Plan::create(['code'=>$code,'name'=>$name,'active'=>$active,'features'=>['cms','ai.translation'],'website_limit'=>2,'editor_limit'=>5]);
+            $plans[]=$plan;
+            foreach ([['GBP','monthly',1500],['GBP','annual',15000],['NPR','lifetime',2500000]] as [$currency,$period,$amount]) {
+                \App\Models\PlanPrice::create(['plan_id'=>$plan->id,'currency'=>$currency,'period'=>$period,'amount_minor'=>$amount]);
+            }
+        }
+        $public=$plans[0];
+        $groups=\App\Commercial\PublicPlanCatalogue::groups();
+        $group=$groups->first(fn($g)=>$g['plan']->id===$public->id);
+        $this->assertNotNull($group);
+        $this->assertCount(2,$group['currencies']);
+        $this->assertCount(2,$group['currencies']->get('GBP'));
+        $this->assertNull($groups->first(fn($g)=>$g['plan']->id===$plans[1]->id));
+        $this->assertNull($groups->first(fn($g)=>$g['plan']->id===$plans[2]->id));
+        $this->get('http://platform.example.test/')->assertOk()
+            ->assertSee('data-public-plan="'.$public->id.'"',false)
+            ->assertSee('GBP 15.00')->assertSee('GBP 150.00')->assertSee('NPR 25,000.00')
+            ->assertDontSee('Private negotiated test')->assertDontSee('Retired publishing test');
+        $this->get('http://platform.example.test/apply?plan='.$public->id)->assertOk()
+            ->assertSee('Interested in publishing plan: Grouped publishing test')
+            ->assertDontSee('Private negotiated test');
+    }
 }
