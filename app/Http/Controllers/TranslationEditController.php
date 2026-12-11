@@ -18,7 +18,7 @@ final class TranslationEditController{
    $a=Article::lockForUpdate()->findOrFail($article->id);$o=$a->outputs()->lockForUpdate()->findOrFail($output->id);$this->current($a,$o);abort_unless(hash_equals(self::version($o),$d['version']),409,'Translation changed; reopen the editor.');
    try{$html=(new TranslationLayout($a))->render($d['segments']);}catch(\Throwable){throw \Illuminate\Validation\ValidationException::withMessages(['segments'=>'Every source segment needs a translation.']);}
    $payload=['title'=>$d['title'],'body_html'=>$html,'body'=>ArticleText::plain($html,'html'),'language'=>$a->targetLanguage(),'layout_version'=>1,'summary_points'=>array_values(array_filter(array_map('trim',preg_split('/\R/u',$d['summary']??''))))];
-   if($o->approved_at)$o->update(['pending_payload'=>$payload]);else $o->update(['payload'=>$payload]);
+   if($o->approved_at)$o->update(['pending_payload'=>$payload,'auto_approval_pending'=>false]);else $o->update(['payload'=>$payload,'auto_approval_pending'=>false]);
   });return redirect()->route('admin.edit',$article)->with('notice','Translation saved for review. The previously approved version remains live.');
  }
 }
