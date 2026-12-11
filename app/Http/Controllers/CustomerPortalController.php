@@ -39,7 +39,10 @@ final class CustomerPortalController{
  }
  public function packageCheckout(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
   $a=Auth::guard('customer')->user();abort_unless($stripe->packageLiveEnabled(),503);
-  if(DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','fulfilled')->exists())return $this->renewPackage($r,$order,$stripe);
+  if(DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','fulfilled')->exists()){
+   if($r->filled('lifecycle_action'))return $this->subscriptionAction($r,$order);
+   return $this->renewPackage($r,$order,$stripe);
+  }
   $commercial=DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','approved')->whereNotNull('provisioned_organisation_id')->first();abort_unless($commercial,404);
   $payment=\App\Models\BillingOrder::where('commercial_order_id',$order)->where('organisation_id',$commercial->provisioned_organisation_id)->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->firstOrFail();
   try{
@@ -66,6 +69,22 @@ final class CustomerPortalController{
    });
    return redirect()->away($stripe->session($new,route('platform.customer.orders')));
   }catch(\Throwable){return back()->withErrors(['payment'=>'Unable to resume checkout. The original order is preserved. Contact support if payment was already attempted.']);}
+ }
+ private function subscriptionAction(Request $r,int $order){
+  $d=$r->validate(['lifecycle_action'=>'required|in:cancel,resume,change,clear_change,recover','confirmed'=>'accepted','price_choice'=>'nullable|regex:/^[0-9]+:[0-9]+$/D','billing_id'=>'nullable|integer|min:1']);
+  $id=$this->id();
+  try{
+   DB::transaction(function()use($r,$order,$d,$id){
+    $a=CustomerAccount::lockForUpdate()->findOrFail($id);
+    abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$a)&&\App\Commercial\CustomerSecurity::mfaValid($r,$a),403);
+    if($d['lifecycle_action']==='recover'){
+     app(\App\Commercial\PackageAutopay::class)->cancelFailed($id,$order,(int)($d['billing_id']??0));return;
+    }
+    $choice=explode(':',$d['price_choice']??'0:0');
+    app(\App\Commercial\SubscriptionLifecycle::class)->action($a,$order,$d['lifecycle_action'],(int)$choice[0],(int)$choice[1]);
+   },1);
+   return back()->with('notice','Subscription preference or payment state updated. Review the current terms before paying.');
+  }catch(\Throwable){return back()->withErrors(['subscription'=>'Unable to confirm this change. Review the current terms or contact support. No new payment was submitted.']);}
  }
  private function renewPackage(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
   abort_unless($stripe->renewalLiveEnabled(),503);
@@ -180,8 +199,8 @@ final class CustomerPortalController{
 
   $packagePayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
   $renewalPayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose','publisher_renewal')->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
-  $renewalOffers=[];foreach($orders as $order)if($order->status==='fulfilled')$renewalOffers[$order->id]=app(\App\Commercial\PackageRenewal::class)->offer($order);
-  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments','renewalPayments','renewalOffers'));
+  $renewalOffers=[];$lifecycleOptions=[];foreach($orders as $order)if($order->status==='fulfilled'){$renewalOffers[$order->id]=app(\App\Commercial\PackageRenewal::class)->offer($order);$lifecycleOptions[$order->id]=app(\App\Commercial\SubscriptionLifecycle::class)->options($order);}
+  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments','renewalPayments','renewalOffers','lifecycleOptions'));
  }
  private function quote(iterable $products,array $cart):array{
   $quote=[];foreach($products as $p)$quote[(int)$p->id]=['name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>(int)$p->amount_pence,'quantity'=>(int)$cart[$p->id]];
