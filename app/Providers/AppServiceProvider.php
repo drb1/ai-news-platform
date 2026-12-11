@@ -19,8 +19,8 @@ class AppServiceProvider extends ServiceProvider {
   };
   \App\Models\Article::updated(function($row)use($queue){if($row->wasChanged(['image_path','inline_media','retained_translation','status','published_at','source_language','revision']))$queue($row,(int)$row->id);});
   \App\Models\Article::deleted(fn($row)=>$queue($row,(int)$row->id));
-  \App\Models\AiOutput::saved(function($row)use($queue){if($row->kind==='translation'&&($row->wasChanged(['approved_at','payload','source_hash'])||$row->wasRecentlyCreated))$queue($row,(int)$row->article_id);});
-  \App\Models\AiOutput::deleted(function($row)use($queue){if($row->kind==='translation')$queue($row,(int)$row->article_id);});
+  \App\Models\AiOutput::saved(function($row)use($queue){if(in_array($row->kind,['translation','summary'],true)&&($row->wasChanged(['approved_at','payload','source_hash'])||$row->wasRecentlyCreated))$queue($row,(int)$row->article_id);});
+  \App\Models\AiOutput::deleted(function($row)use($queue){if(in_array($row->kind,['translation','summary'],true))$queue($row,(int)$row->article_id);});
   \App\Models\WebsiteDesign::updated(function($row)use($queue){if($row->wasChanged('published'))$queue($row);});
   \App\Models\WebsiteDesign::created(fn($row)=>$queue($row));
   \App\Models\MediaAsset::updated(function($row)use($queue){if($row->wasChanged('path'))$queue($row);});

@@ -86,8 +86,8 @@ Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section
 
 Artisan::command('news:auto-translate',function(){
  $count=0;
- foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run()+app(\App\Editorial\AiAutomation::class)->run());
- $this->info('Queued '.$count.' translations for editorial review.');
+ foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticAiApproval::class)->run()+app(\App\Editorial\AutomaticTranslation::class)->run()+app(\App\Editorial\AiAutomation::class)->run());
+ $this->info('Queued '.$count.' AI automation actions.');
 });
 \Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(60)->runInBackground();
 

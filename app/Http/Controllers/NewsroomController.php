@@ -196,7 +196,7 @@ class NewsroomController {
     $fresh->update(['retained_translation'=>null]);
     $targetKind=$fresh->targetLanguage()==='en'?'audio_en':'audio';$fresh->outputs()->where('kind',$targetKind)->where('source_hash',$fresh->sourceHash())->delete();
    }
-   $result->approved_at=$approve?now():null;$result->save();});}
+   $result->approved_at=$approve?now():null;$result->auto_approval_pending=false;$result->save();});}
  public function preview(Request $r,Article $article){
   $this->access()->article($article);
   $language=$r->validate(['language'=>'nullable|in:ne,en'])['language']??$article->sourceLanguage();
