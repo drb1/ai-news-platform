@@ -21,8 +21,9 @@ final class StatementPdf{
   ];
   return $this->document($lines);
  }
+ public static function invoicePrefix(object $d):string{return $d->kind==='ai'?'AI-':'HOST-';}
  public function invoice(object $d):string{
-  return $this->document(['INVOICE','Invoice number: HOST-'.str_pad((string)$d->id,8,'0',STR_PAD_LEFT),'Issued: '.$d->issued_on,'Supplier: '.$d->supplier_name,'Supplier address: '.$d->supplier_address,'Contact: '.$d->supplier_email,'Bill to: '.$d->customer_name,'Billing address: '.$d->customer_address,'Service: '.($d->kind==='shared'?'Publisher hosting':'Dedicated VPS hosting'),'Service period: '.$d->period_start.' to '.$d->period_end.' (exclusive)','Statement reference: '.$d->kind.'-'.$d->statement_id,'Total due: GBP '.number_format($d->amount_pence/100,2),'No VAT charged. This is not a VAT invoice.','Payment status and payment instructions are available in your customer portal.']);
+  return $this->document(['INVOICE','Invoice number: '.self::invoicePrefix($d).str_pad((string)$d->id,8,'0',STR_PAD_LEFT),'Issued: '.$d->issued_on,'Supplier: '.$d->supplier_name,'Supplier address: '.$d->supplier_address,'Contact: '.$d->supplier_email,'Bill to: '.$d->customer_name,'Billing address: '.$d->customer_address,'Service: '.(match($d->kind){'shared'=>'Publisher hosting','vps'=>'Dedicated VPS hosting','ai'=>'Prepaid AI usage credits',default=>'Service'}),($d->kind==='ai'?'Purchase date: '.$d->period_start:'Service period: '.$d->period_start.' to '.$d->period_end.' (exclusive)'),'Statement reference: '.$d->kind.'-'.$d->statement_id,($d->kind==='ai'?'Original purchase amount: GBP ':'Total due: GBP ').number_format($d->amount_pence/100,2),'No VAT charged. This is not a VAT invoice.',($d->kind==='ai'?'Original paid purchase; subsequent refunds and disputes are accounted for separately.':'Payment status and payment instructions are available in your customer portal.')]);
  }
  private function document(array $lines):string{
   $rows=[];foreach($lines as $line){$line=preg_replace('/[^\x20-\x7e]/',' ',Str::ascii($line));foreach(explode("\n",wordwrap(substr($line,0,1000),86,"\n",true)) as $row)$rows[]=$row;}
