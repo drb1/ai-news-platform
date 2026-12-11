@@ -50,8 +50,10 @@ class RevisionQueueTest extends TestCase{
    $j=AiUsage::create(['article_id'=>$article->id,'kind'=>'summary','source_hash'=>$article->sourceHash(),'status'=>'started','input_chars'=>12,'billing_mode'=>'platform']);
    AiUsage::whereKey($j->id)->update(['updated_at'=>now()->subMinutes(6)]);return $j;
   });
-  $response=$this->getJson($root.'/newsroom/articles/'.$article->id.'/ai-jobs?'.http_build_query(['source'=>$article->sourceHash(),'ids'=>[$stale->id]]))->assertOk()->assertJsonPath('jobs.0.status','failed');
-  $this->assertStringContainsString('Retry generation',$response->json('jobs.0.html'));
+  $response=$this->getJson($root.'/newsroom/articles/'.$article->id.'/ai-jobs?'.http_build_query(['source'=>$article->sourceHash(),'ids'=>[$stale->id]]))->assertOk();
+  $job=collect($response->json('jobs'))->firstWhere('id',$stale->id);
+  $this->assertNotNull($job);$this->assertSame('failed',$job['status']);
+  $this->assertStringContainsString('Retry generation',$job['html']);
   $this->artisan('news:recover-ai-jobs')->assertExitCode(0);
   $this->assertDatabaseHas('ai_usages',['id'=>$stale->id,'status'=>'failed','error_code'=>'stale_job']);
  }
