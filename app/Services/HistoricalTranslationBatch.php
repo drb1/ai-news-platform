@@ -45,9 +45,9 @@ final class HistoricalTranslationBatch{
     if(!$fresh->active||$fresh->remote_server_id)throw new RuntimeException('Publisher changed.');
     if(AiUsage::whereIn('status',self::ACTIVE)->exists())throw new RuntimeException('Resolve the existing historical batch first.');
     $daily=AiUsage::where('created_at','>=',now()->startOfDay());
-    $attempts=max(0,(int)config('lnn.ai_daily_attempt_limit',50)-(clone $daily)->count());
+    $attempts=max(0,\App\Editorial\AiLimits::forSite($fresh)['daily_attempts']-(clone $daily)->count());
     $translations=max(0,(int)$fresh->translation_daily_limit-(clone $daily)->where('kind','translation')->count());
-    $tokens=max(0,(int)config('lnn.ai_daily_token_limit',250000)-AiGeneration::dailyTokens());
+    $tokens=max(0,\App\Editorial\AiLimits::forSite($fresh)['daily_tokens']-AiGeneration::dailyTokens());
     $q=Article::where('id','>',$after)->whereNotNull('legacy_id')->where('is_demo',false)->whereIn('status',['draft','review','published'])
      ->whereDoesntHave('outputs',fn($b)=>$b->where('kind','translation')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))
      ->whereNotExists(fn($b)=>$b->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind','translation'));
