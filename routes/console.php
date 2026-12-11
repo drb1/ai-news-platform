@@ -401,9 +401,10 @@ Artisan::command('news:historical-translation-tick',function(){
    foreach($pending as $group){
     try{$service->collect($site,$owner,$group);}catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Historical batch collection deferred',['website_id'=>$site->id,'group'=>$group,'exception'=>get_class($e)]);}
    }
+   $limits=\App\Editorial\HistoricalBatchLimits::forSite($site->fresh());
    if(!$limits['enabled'])continue;
    $ready=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\HistoricalBatchLimits::attemptsToday()<$limits['daily_translations']&&\App\Editorial\HistoricalBatchLimits::tokensToday()<$limits['daily_tokens']&&!\App\Models\AiUsage::whereIn('status',['batch_reserved','batch_submitting'])->exists()&&\App\Models\AiUsage::where('status','batch_pending')->distinct()->count('batch_group')<10);
-   if($ready){$result=$service->submit($site,$owner,100,0,true);$this->line(json_encode(['website_id'=>$site->id,'selected'=>$result['selected'],'group'=>$result['group']],JSON_THROW_ON_ERROR));}
+   if($ready&&($limits['batch_size']===100||$pending->isEmpty())){$result=$service->submit($site,$owner,$limits['batch_size'],0,true);$this->line(json_encode(['website_id'=>$site->id,'selected'=>$result['selected'],'group'=>$result['group']],JSON_THROW_ON_ERROR));}
   }catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Historical translation tick deferred',['website_id'=>$site->id,'exception'=>get_class($e)]);}
  }
  return 0;
@@ -413,8 +414,8 @@ Artisan::command('news:historical-translation-tick',function(){
 Artisan::command('news:translation-batch {action=preview} {--domain=} {--owner=} {--limit=10} {--after=0} {--group=} {--provider-batch=} {--confirm-domain=}',function(){
  try{
   $domain=(string)$this->option('domain');$action=(string)$this->argument('action');
-  if(!in_array($action,['preview','submit','status','collect','abandon-reserved'],true))throw new RuntimeException('Unknown batch action.');
-  if(in_array($action,['submit','collect','abandon-reserved'],true)&&($domain===''||$domain!==$this->option('confirm-domain')))throw new RuntimeException('Confirm the exact publisher domain.');
+  if(!in_array($action,['preview','submit','status','collect','abandon-reserved','recovery-preview','recover-rejected'],true))throw new RuntimeException('Unknown batch action.');
+  if(in_array($action,['submit','collect','abandon-reserved','recover-rejected'],true)&&($domain===''||$domain!==$this->option('confirm-domain')))throw new RuntimeException('Confirm the exact publisher domain.');
   $site=Website::where('domain',$domain)->firstOrFail();$owner=\App\Models\User::where('email',$this->option('owner'))->firstOrFail();
   $service=app(\App\Services\HistoricalTranslationBatch::class);
   $group=$this->option('group');
@@ -422,6 +423,7 @@ Artisan::command('news:translation-batch {action=preview} {--domain=} {--owner=}
    'preview','submit'=>$service->submit($site,$owner,(int)$this->option('limit'),(int)$this->option('after'),$action==='submit'),
    'status'=>$service->status($site,$owner,$group),
    'collect'=>$service->collect($site,$owner,(string)$group,$this->option('provider-batch')),
+   'recovery-preview','recover-rejected'=>$service->recoverRejected($site,$owner,(string)$group,$action==='recover-rejected'),
    'abandon-reserved'=>$service->abandonReserved($site,$owner,(string)$group),
   };
   $this->line(json_encode($result,JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR));return 0;
