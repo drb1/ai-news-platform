@@ -35,17 +35,18 @@ final class PackageAutopay{
  /** Returns true only when a new submission has been durably reserved. */
  public function submit(object $mandate):bool{
   if(!$this->enabled()||$mandate->kind!=='package'||$mandate->test_mode)return false;
-  $payment=DB::transaction(function()use($mandate){
+  $reservation=DB::transaction(function()use($mandate){
    $customer=CustomerAccount::lockForUpdate()->find($mandate->customer_account_id);
    if(!$customer||!$customer->active||$customer->setup_hash!==null||!CustomerSecurity::verified($customer))return null;
    try{$service=$this->service((int)$customer->id,(int)$mandate->service_id,true);}catch(\Throwable){return null;}
    $m=DB::table('hosting_autopay_mandates')->where('id',$mandate->id)->lockForUpdate()->first();
    if(!$m||$m->state!=='active'||$m->test_mode||$m->kind!=='package'||(int)$m->customer_account_id!==(int)$customer->id||(int)$m->service_id!==(int)$service->id
     ||$m->interval!==$service->billing_interval||(int)$m->amount_pence!==$service->combined_amount||$service->next_bill_on!==now('UTC')->toDateString()||$service->next_bill_on<$m->first_period||!$this->valid($m->stripe_customer,'cus_')||!$this->valid($m->stripe_method,'pm_'))return null;
-   try{return app(PackageRenewal::class)->create($customer,(int)$m->service_id,$service->next_bill_on,(int)$m->amount_pence,(int)$m->id);}
+   try{$payment=app(PackageRenewal::class)->create($customer,(int)$m->service_id,$service->next_bill_on,(int)$m->amount_pence,(int)$m->id);return [$payment,$m];}
    catch(\Symfony\Component\HttpKernel\Exception\HttpException){return null;}
   },3);
-  if(!$payment)return false;
+  if(!$reservation)return false;
+  [$payment,$mandate]=$reservation;
   // Reservation is committed before any external call. A crash or timeout
   // leaves an outstanding order, never a new charge on the next scheduler tick.
   try{
