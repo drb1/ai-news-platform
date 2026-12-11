@@ -15,6 +15,9 @@ class StripeCheckout {
  public function packageLiveEnabled():bool{
   return !config('remote.mode')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&config('billing.package_live_enabled')&&!config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_live_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_');
  }
+ public function renewalLiveEnabled():bool{
+  return config('billing.package_renewal_enabled')&&$this->packageLiveEnabled();
+ }
  public function gatewaySettlementEnabled():bool{
   return $this->gatewayLiveEnabled()||$this->packageLiveEnabled()||(!config('remote.mode')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&config('billing.gateway_settlement_enabled')&&!config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_live_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_'));
  }
@@ -56,13 +59,13 @@ class StripeCheckout {
  }
  public function session(BillingOrder $order,string $returnUrl):string {
   $live=!$order->test_mode;
-  abort_unless($live?(($order->purpose==='gateway_credits'&&$this->gatewayLiveEnabled())||($order->purpose==='publisher_package'&&$this->packageLiveEnabled())):$this->enabled(),503);
+  abort_unless($live?(($order->purpose==='gateway_credits'&&$this->gatewayLiveEnabled())||($order->purpose==='publisher_package'&&$this->packageLiveEnabled())||($order->purpose==='publisher_renewal'&&$this->renewalLiveEnabled())):$this->enabled(),503);
   abort_unless($order->status==='pending'&&!$order->stripe_session,409);
   $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference])->asForm()->connectTimeout(10)->timeout(25)->withOptions(['allow_redirects'=>false])->post('https://api.stripe.com/v1/checkout/sessions',[
    'mode'=>'payment','payment_method_types'=>['card'],'adaptive_pricing'=>['enabled'=>'false'],
    'client_reference_id'=>$order->reference,'metadata'=>['order_reference'=>$order->reference],
    'payment_intent_data'=>['metadata'=>['order_reference'=>$order->reference]],
-   'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>strtolower($order->currency),'unit_amount'=>$order->amount_minor,'product_data'=>['name'=>$live?($order->purpose==='publisher_package'?'Publishing package first term':'AI gateway credit top-up'):($order->purpose==='credits'?'Sandbox AI credits':'Sandbox software licence '.$order->period)]]]],
+   'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>strtolower($order->currency),'unit_amount'=>$order->amount_minor,'product_data'=>['name'=>$live?($order->purpose==='publisher_package'?'Publishing package first term':($order->purpose==='publisher_renewal'?'Publishing package renewal':'AI gateway credit top-up')):($order->purpose==='credits'?'Sandbox AI credits':'Sandbox software licence '.$order->period)]]]],
    'success_url'=>$returnUrl.'?checkout=returned','cancel_url'=>$returnUrl.'?checkout=cancelled',
   ])->throw()->json();
   if(!is_array($session)||!str_starts_with((string)($session['id']??''),$live?'cs_live_':'cs_test_')||parse_url((string)($session['url']??''),PHP_URL_SCHEME)!=='https'||parse_url((string)$session['url'],PHP_URL_HOST)!=='checkout.stripe.com')throw new \RuntimeException('Unexpected checkout response.');
@@ -71,7 +74,7 @@ class StripeCheckout {
  }
  /** Resume an existing package checkout, never generate a second session blindly. */
  public function resumePackage(BillingOrder $order):?string{
-  abort_unless($this->packageLiveEnabled()&&$order->purpose==='publisher_package'&&!$order->test_mode&&$order->status==='pending',409);
+  abort_unless((($order->purpose==='publisher_package'&&$this->packageLiveEnabled())||($order->purpose==='publisher_renewal'&&$this->renewalLiveEnabled()))&&!$order->test_mode&&$order->status==='pending',409);
   $sid=$order->stripe_session;
   abort_unless(is_string($sid)&&strlen($sid)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sid),409,'Checkout session must be reconciled by support.');
   $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sid)->throw()->json();
@@ -103,7 +106,7 @@ class StripeCheckout {
  public function reconcile(string $reference,string $sessionId):string{
   abort_unless($this->gatewaySettlementEnabled(),503);
   abort_unless(Str::isUuid($reference)&&strlen($sessionId)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sessionId),422);
-  $order=BillingOrder::where('reference',$reference)->whereIn('purpose',['gateway_credits','publisher_package'])->where('test_mode',false)->firstOrFail();
+  $order=BillingOrder::where('reference',$reference)->whereIn('purpose',['gateway_credits','publisher_package','publisher_renewal'])->where('test_mode',false)->firstOrFail();
   $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sessionId)->throw()->json();
   abort_unless(is_array($s)&&($s['id']??null)===$sessionId&&($s['client_reference_id']??null)===$reference&&($s['metadata']['order_reference']??null)===$reference&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$order->amount_minor&&($s['currency']??null)==='gbp',409,'Session does not match recorded order.');
   DB::transaction(function()use($order,$sessionId){
@@ -123,20 +126,21 @@ class StripeCheckout {
   DB::transaction(function()use($order,$s,$eventType,$live){
    Organisation::lockForUpdate()->findOrFail($order->organisation_id);
    $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
-   abort_unless($o->test_mode===!$live&&($live?in_array($o->purpose,['gateway_credits','publisher_package'],true):in_array($o->purpose,['credits','software'],true))&&$o->stripe_session&&$o->stripe_session===($s['id']??null),409,'Checkout not reconciled yet.');
+   abort_unless($o->test_mode===!$live&&($live?in_array($o->purpose,['gateway_credits','publisher_package','publisher_renewal'],true):in_array($o->purpose,['credits','software'],true))&&$o->stripe_session&&$o->stripe_session===($s['id']??null),409,'Checkout not reconciled yet.');
    if($o->status==='paid'||$o->status==='review')return;
    if($eventType==='checkout.session.expired'){if($live)abort_unless(($s['status']??null)==='expired'&&($s['payment_status']??null)==='unpaid'&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$o->amount_minor&&($s['currency']??null)==='gbp',400);if($o->status==='pending'){$o->update(['status'=>'expired']);if($live)$this->notifyOperator($o,'Checkout expired','Payment was not completed.');}return;}
    if(($s['payment_status']??null)!=='paid')return;
    abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===$live&&($s['amount_total']??null)===$o->amount_minor&&strtoupper((string)($s['currency']??''))===$o->currency&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400,'Payment does not match order.');
    if($o->status!=='pending'){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
-   if($live&&$o->purpose==='publisher_package'){
+   if($live&&in_array($o->purpose,['publisher_package','publisher_renewal'],true)){
     abort_if(BillingOrder::where('stripe_payment',$s['payment_intent'])->where('id','!=',$o->id)->exists(),409);
     $o->update(['stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);
     // Roll back provisioning activation atomically on any failure. The verified
     // payment remains available at Stripe for explicit reconciliation.
-    app(\App\Commercial\SelfServicePublisher::class)->activate($o);
+    if($o->purpose==='publisher_renewal')app(\App\Commercial\PackageRenewal::class)->activate($o);
+    else app(\App\Commercial\SelfServicePublisher::class)->activate($o);
     $o->update(['status'=>'paid']);
-    $this->notifyOperator($o,'New publishing subscription','First-term package payment verified; publisher activated.');
+    $this->notifyOperator($o,$o->purpose==='publisher_renewal'?'Publishing subscription renewed':'New publishing subscription',$o->purpose==='publisher_renewal'?'Combined software and hosting renewal verified.':'First-term package payment verified; publisher activated.');
     return;
    }
    if($live){
