@@ -21,6 +21,7 @@ final class PackageAutopay{
  public function service(int $customer,int $id,bool $lock=false):object{
   abort_unless($this->enabled(),503);
   $terms=app(PackageRenewal::class)->mandateTerms($customer,$id,$lock);
+  abort_if(isset($terms['next_quote']),409,'Plan changes require a separately confirmed renewal.');
   return (object)['id'=>$id,'label'=>'Combined publishing package #'.$id,'billing_interval'=>$terms['period'],'next_bill_on'=>$terms['start'],'monthly_price_pence'=>$terms['total'],'combined_amount'=>$terms['total']];
  }
  public function services(int $customer):array{
@@ -95,6 +96,25 @@ final class PackageAutopay{
    }
    return $o->status;
   },3);
+ }
+ /** A customer may abandon a verified failed/action-required intent before
+  * opening a new manual checkout. Never cancel processing or successful funds. */
+ public function cancelFailed(int $customer,int $commercialId,int $billingId):void{
+  abort_unless(app(StripeCheckout::class)->gatewaySettlementEnabled(),503);
+  $payment=DB::transaction(function()use($customer,$commercialId,$billingId){
+   $order=app(SubscriptionLifecycle::class)->owned($customer,$commercialId);
+   $o=BillingOrder::where('id',$billingId)->where('commercial_order_id',$commercialId)->where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->where('status','review')->whereNotNull('hosting_autopay_mandate_id')->lockForUpdate()->first();
+   abort_unless($o&&$this->valid($o->stripe_payment,'pi_'),409);
+   $m=DB::table('hosting_autopay_mandates')->where('id',$o->hosting_autopay_mandate_id)->where('customer_account_id',$customer)->where('kind','package')->where('service_id',$commercialId)->first();abort_unless($m,403);
+   $pi=$this->api()->get('https://api.stripe.com/v1/payment_intents/'.$o->stripe_payment)->throw()->json();
+   abort_unless(($pi['id']??null)===$o->stripe_payment&&($pi['livemode']??null)===true&&($pi['metadata']['order_reference']??null)===$o->reference&&($pi['metadata']['package_autopay']??null)===$m->reference&&($pi['customer']??null)===$m->stripe_customer&&($pi['amount']??null)===$o->amount_minor&&($pi['currency']??null)==='gbp'&&($pi['amount_received']??null)===0,409);
+   if(($pi['status']??null)!=='canceled'){
+    abort_unless(in_array($pi['status']??null,['requires_action','requires_payment_method','requires_confirmation'],true),409,'Payment is not safely cancelable.');
+    $this->api()->withHeaders(['Idempotency-Key'=>'cancel-package-'.$o->reference])->post('https://api.stripe.com/v1/payment_intents/'.$o->stripe_payment.'/cancel',['cancellation_reason'=>'requested_by_customer'])->throw();
+   }
+   return $o;
+  },1);
+  abort_unless($this->reconcile($payment,$payment->stripe_payment)==='expired',409,'Payment still requires review.');
  }
  public function event(array $pi):void{
   $ref=$pi['metadata']['order_reference']??null;
