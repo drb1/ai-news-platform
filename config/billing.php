@@ -1,5 +1,6 @@
 <?php
 return [
+ 'package_renewal_enabled'=>env('BILLING_PACKAGE_RENEWAL_ENABLED',false),
  'gateway_settlement_enabled'=>env('BILLING_GATEWAY_SETTLEMENT_ENABLED',false),
  'package_live_enabled'=>env('BILLING_PACKAGE_LIVE_ENABLED',false),
  'gateway_live_enabled'=>env('BILLING_GATEWAY_LIVE_ENABLED',false),
