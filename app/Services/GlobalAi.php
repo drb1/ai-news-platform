@@ -15,6 +15,21 @@ final class GlobalAi{
  }
  public function value(string $key):mixed{return $this->settings()[$key]??null;}
  public static function weight(string $kind):int{return match($kind){'thumbnail'=>10,'audio','audio_en'=>5,'translation'=>3,default=>1};}
+ /** Read-only preflight. Authoritative reservation still occurs under the organisation lock in execute(). */
+ public function allowanceError(Website $site,string $kind):?string{
+  if(config('remote.mode')||$site->remote_server_id)return null;
+  $settings=$this->settings();
+  if(!$settings['enabled'])return 'Global AI is disabled.';
+  if(Narration::isAudio($kind)?empty($settings['speech_key']):empty($settings['openai_key']))return 'Global AI provider is not configured.';
+  $policy=DB::table('publisher_ai_policies')->where('organisation_id',$site->organisation_id)->first();
+  if(!$policy||$policy->daily_units<=0||$policy->monthly_units<=0)return 'No global AI allowance.';
+  $units=self::weight($kind);$price=(int)($settings['operation_prices_minor'][$kind]??0);
+  $q=DB::table('global_ai_requests')->where('organisation_id',$site->organisation_id);
+  if((clone $q)->where('created_at','>=',now()->startOfDay())->sum('units')+$units>$policy->daily_units||(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('units')+$units>$policy->monthly_units)return 'Global AI allowance exhausted.';
+  if(($policy->monthly_budget_minor!==null||$policy->prepaid_required)&&$price<1)return 'A nonzero operation price is required for monetary controls.';
+  if($policy->monthly_budget_minor!==null&&(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('reserved_minor')+$price>$policy->monthly_budget_minor)return 'Monthly gateway spending limit reached.';
+  return null;
+ }
  /** No provider keys, arbitrary URLs, tools, file uploads or model selection from clients. */
  public function execute(Website $site,string $kind,array $payload,string $id,int $articleCount=1):array{
   abort_unless($articleCount>=1&&$articleCount<=10&&($articleCount===1||($kind==='categorise'&&!config('remote.mode')&&!$site->remote_server_id)),422);
