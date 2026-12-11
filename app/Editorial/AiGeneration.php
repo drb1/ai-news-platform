@@ -14,7 +14,7 @@ final class AiGeneration{
   return $usage->status;
  }
  public static function dailyTokens():int{
-  return (int)AiUsage::where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(batch_reserved_tokens,COALESCE(input_tokens,0)+COALESCE(output_tokens,0))'));
+  return (int)AiUsage::where('historical_batch',false)->where('created_at','>=',now()->startOfDay())->sum(DB::raw('COALESCE(batch_reserved_tokens,COALESCE(input_tokens,0)+COALESCE(output_tokens,0))'));
  }
  public static function expire():int{
   return AiUsage::where(function($q){$q->where(fn($b)=>$b->where('status','started')->where('updated_at','<=',now()->subMinutes(5)))->orWhere(fn($b)=>$b->where('status','queued')->where('updated_at','<=',now()->subMinutes(30)));})->update(['status'=>'failed','error_code'=>'stale_job']);
