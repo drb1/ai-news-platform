@@ -9,7 +9,11 @@
 <p>{{ $package['package'] }} · {{ $package['plan_name'] }} — {{ $package['currency'] }} {{ number_format($package['software_amount_minor']/100,2) }} / {{ $package['software_period'] }}</p>@if($package['hosting'])<p>Hosting {{ $package['hosting']['name'] }} — £{{ number_format($package['hosting']['first_period_pence']/100,2) }} / {{ $package['hosting']['interval'] }}</p>@endif
 @if($o->provisioned_organisation_id)<p>Publisher linked. <a href="{{ route('platform.customer.index') }}">Open My services</a> for its status.</p>@endif
 @php $payment=($packagePayments[$o->id]??collect())->first(); @endphp
-@if($payment)<p>Checkout: {{ $payment->status }} · £{{ number_format($payment->amount_minor/100,2) }} · Reference {{ $payment->reference }}</p>@if($payment->status==='pending')<p>Payment confirmation is pending. Do not pay again until the recorded session is reconciled.</p>@elseif($payment->status==='expired')<p>Checkout expired. Contact support to reopen the existing setup; do not create a duplicate publisher.</p>@endif @endif
+@if($payment)<p>Checkout: {{ $payment->status }} · £{{ number_format($payment->amount_minor/100,2) }} · Reference {{ $payment->reference }}</p>@if($payment->status==='pending')<p>Payment confirmation is pending. Resume the same checkout or refresh its status.</p>@elseif($payment->status==='expired')<p>Checkout expired. Reopen the existing setup if the agreed terms are still available.</p>@endif
+@if($o->status==='approved'&&in_array($payment->status,['pending','expired'],true)&&app(\App\Billing\StripeCheckout::class)->packageLiveEnabled())
+<form method="post" action="{{ route('platform.customer.package.checkout',$o->id) }}">@csrf<button>{{ $payment->status==='expired'?'Restart expired checkout':'Resume checkout / check payment' }}</button></form>
+@endif
+@endif
 @endif
 @foreach($items[$o->id]??[] as $item)<p>{{ $item->name }} × {{ $item->quantity }} · £{{ number_format($item->unit_pence*$item->quantity/100,2) }} / {{ $item->interval }} · Discount £{{ number_format($item->discount_pence/100,2) }}</p>@endforeach @if($o->operator_note)<p>Operator: {{ $o->operator_note }}</p>@endif</article>@empty<p>No orders yet.</p>@endforelse {{ $orders->links() }}</section>
 @endsection
