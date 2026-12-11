@@ -388,6 +388,28 @@ Artisan::command('news:archive-release {--domain=} {--owner=} {--action=publish}
  }catch(\Throwable $e){$this->error('Archive release stopped: '.($e::class===RuntimeException::class?$e->getMessage():$e::class));return 1;}
 })->purpose('Preview or release unchanged clean archive drafts, or opt in bounded translation candidates');
 
+Artisan::command('news:historical-translation-tick',function(){
+ if(config('remote.mode')||\App\Editorial\StagingTranslationBudget::restricted())return 0;
+ $service=app(\App\Services\HistoricalTranslationBatch::class);
+ foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site){
+  try{
+   $limits=\App\Editorial\HistoricalBatchLimits::forSite($site);
+   $pending=app(CurrentSite::class)->run($site,fn()=>\App\Models\AiUsage::where('historical_batch',true)->where('status','batch_pending')->whereNotNull('provider_batch_id')->distinct()->limit(10)->pluck('batch_group'));
+   if(!$limits['enabled']&&$pending->isEmpty())continue;
+   $owner=$site->members()->wherePivot('role','owner')->orderBy('users.id')->first();
+   if(!$owner)continue;
+   foreach($pending as $group){
+    try{$service->collect($site,$owner,$group);}catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Historical batch collection deferred',['website_id'=>$site->id,'group'=>$group,'exception'=>get_class($e)]);}
+   }
+   if(!$limits['enabled'])continue;
+   $ready=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\HistoricalBatchLimits::attemptsToday()<$limits['daily_translations']&&\App\Editorial\HistoricalBatchLimits::tokensToday()<$limits['daily_tokens']&&!\App\Models\AiUsage::whereIn('status',['batch_reserved','batch_submitting'])->exists()&&\App\Models\AiUsage::where('status','batch_pending')->distinct()->count('batch_group')<10);
+   if($ready){$result=$service->submit($site,$owner,100,0,true);$this->line(json_encode(['website_id'=>$site->id,'selected'=>$result['selected'],'group'=>$result['group']],JSON_THROW_ON_ERROR));}
+  }catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Historical translation tick deferred',['website_id'=>$site->id,'exception'=>get_class($e)]);}
+ }
+ return 0;
+})->purpose('Submit and collect opted-in historical translation batches, newest published first');
+\Illuminate\Support\Facades\Schedule::command('news:historical-translation-tick')->everyFiveMinutes()->withoutOverlapping(60)->runInBackground();
+
 Artisan::command('news:translation-batch {action=preview} {--domain=} {--owner=} {--limit=10} {--after=0} {--group=} {--provider-batch=} {--confirm-domain=}',function(){
  try{
   $domain=(string)$this->option('domain');$action=(string)$this->argument('action');
