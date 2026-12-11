@@ -14,7 +14,7 @@ final class PublisherOwnerAccountTest extends TestCase {
   $operator=User::create(['name'=>'Operator','email'=>'operator@example.test','password'=>'operator-password-123','role'=>'platform_admin']);
   $this->actingAs($operator,'platform');
   $root='https://admin.example.test/platform-admin';
-  $this->post($root.'/organisations',['name'=>'Publisher','slug'=>'publisher','plan_id'=>Plan::firstOrFail()->id,'kind'=>'complimentary']+$owner)->assertRedirect()->assertSessionHasNoErrors();
+  $this->post($root.'/organisations',['name'=>'Publisher','slug'=>'publisher','plan_id'=>Plan::where('code','essential')->where('active',true)->sole()->id,'kind'=>'complimentary']+$owner)->assertRedirect()->assertSessionHasNoErrors();
   $org=Organisation::where('slug','publisher')->firstOrFail();
   $site=$org->websites()->firstOrFail();
   $this->post($root.'/organisations/'.$org->id.'/sites/'.$site->id.'/status',['active'=>1,'verified'=>1])->assertRedirect();
