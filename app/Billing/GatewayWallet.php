@@ -25,7 +25,7 @@ final class GatewayWallet{
   */
  public function adjustPayment(int $org,string $payment,int $original,int $target):void{
   abort_unless(preg_match('/^pi_[A-Za-z0-9_]{1,100}$/D',$payment)&&$original>=500&&$target>=0&&$target<=$original,422);
-  $prefix='stripe-adjust:'.hash('sha256',$payment).':';
+  $prefix='adj:'.hash('sha256',$payment).':';
   // Hash prefix has no SQL wildcard characters. Unique references preserve immutable history.
   $current=-(int)DB::table('gateway_credit_entries')->where('organisation_id',$org)->where('reference','like',$prefix.'%')->sum('amount_minor');
   abort_unless($current>=0&&$current<=$original,409);
