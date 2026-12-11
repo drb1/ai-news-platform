@@ -19,6 +19,7 @@ Route::middleware(['auth','editor'])->group(function(){Route::get('/newsroom/cha
 Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){
  Route::get('/',[NewsroomController::class,'index'])->name('index');Route::get('/articles/create',[NewsroomController::class,'create'])->name('create');Route::post('/articles',[NewsroomController::class,'store'])->name('store');
+ Route::get('/articles/{article}/preview',[NewsroomController::class,'preview'])->name('preview');
  Route::get('/articles/{article}/image',[NewsroomController::class,'previewImage'])->name('previewImage');
  Route::get('/articles/{article}/edit',[NewsroomController::class,'edit'])->name('edit');Route::put('/articles/{article}',[NewsroomController::class,'update'])->name('update');
  Route::post('/articles/{article}/ai/{kind}',[NewsroomController::class,'generate'])->whereIn('kind',['editor','summary','translation','audio','audio_en','categorise','seo','duplicate','factcheck','social','embedding','thumbnail'])->middleware('throttle:10,1')->name('generate');

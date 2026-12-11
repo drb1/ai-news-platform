@@ -2,6 +2,8 @@
  const panels=[...document.querySelectorAll('.ai-tool-result[data-ai-status-url]')],form=document.getElementById('news-article-form');
  if(!panels.length||!form)return;
  let timer,failures=0,started=Date.now(),busy=false,stopped=false;
+ const seen=new Map();
+ const discover=panels.some(p=>p.dataset.aiAutomatic==='1');
  const active=()=>panels.filter(p=>p.querySelector('[data-ai-pending]'));
  const field=name=>form.elements.namedItem(name);
  const status=document.createElement('p');status.className='muted';status.setAttribute('role','status');status.setAttribute('aria-live','polite');document.querySelector('.ai-panel').prepend(status);
@@ -29,13 +31,13 @@
  function badge(p,generated,approved){const title=p.closest('.ai-tool').querySelector('.tool-title');title.querySelector('.status')?.remove();if(generated){const el=document.createElement('span');el.className='status '+(approved?'published':'draft');el.textContent=approved?'Approved':'Generated';title.append(el)}}
  function render(p,html){p.innerHTML=html;const details=p.querySelector('details');if(details)details.open=true;}
  function notice(text){active().forEach(p=>p.querySelector('[data-ai-pending]').textContent=text);}
- function schedule(ms=8000){clearTimeout(timer);if(!stopped&&active().length)timer=setTimeout(poll,ms);}
+ function schedule(ms=8000){clearTimeout(timer);if(!stopped&&(active().length||discover))timer=setTimeout(poll,active().length?ms:Math.max(ms,15000));}
  async function poll(){
   if(busy){schedule(2000);return}
   if(Date.now()-started>31*60000){notice('Status checking stopped. Save your work or reopen the editor to check the latest result.');return}
   if(document.hidden){schedule(15000);return}
-  const pending=active();if(!pending.length)return;
-  const url=new URL(pending[0].dataset.aiStatusUrl,location.origin);url.searchParams.set('source',pending[0].dataset.aiSource);
+  const pending=active();if(!pending.length&&!discover)return;
+  const url=new URL(panels[0].dataset.aiStatusUrl,location.origin);url.searchParams.set('source',panels[0].dataset.aiSource);
   pending.forEach(p=>url.searchParams.append('ids[]',p.querySelector('[data-ai-pending]').dataset.aiPending));
   try{
    const r=await fetch(url,{headers:{Accept:'application/json'},cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)});
@@ -44,9 +46,12 @@
    if(!r.ok)throw Error('status unavailable');
    const data=await r.json();failures=0;
    for(const job of data.jobs||[]){
-    const p=pending.find(x=>x.querySelector('[data-ai-pending]')?.dataset.aiPending===String(job.id));if(!p)continue;
+    const p=panels.find(x=>x.dataset.aiKind===job.kind);if(!p)continue;
+    const state=job.id+':'+job.status+':'+job.approved;
+    if(seen.get(job.kind)===state)continue;
+    seen.set(job.kind,state);
     if(job.html!==null){render(p,job.html);badge(p,job.status==='generated',job.approved);}
-    else p.querySelector('[data-ai-pending]').textContent=job.status==='started'?'Generating…':'Queued — waiting for AI worker.';
+    else {const el=document.createElement('p');el.setAttribute('role','status');el.dataset.aiPending=String(job.id);el.textContent=job.status==='started'?'Generating…':'Queued — waiting for AI worker.';p.replaceChildren(el);}
    }
    schedule();
   }catch{failures++;notice('Unable to check AI status. Retrying…');schedule(Math.min(30000,8000*failures));}
@@ -71,11 +76,11 @@
     field('revision').value=String(d.revision);form.dataset.draftRevision=String(d.revision);form.dispatchEvent(new Event('draft:revision'));
     if(kind==='thumbnail'&&d.image_url){let img=document.getElementById('current-featured-image');if(!img){img=document.createElement('img');img.id='current-featured-image';img.className='editor-image';img.alt='Current featured image';field('image').closest('label').after(img)}img.src=d.image_url;}
    }
-   render(p,d.html);badge(p,d.generated,d.approved);say(d.notice);started=Date.now();failures=0;
+   seen.delete(kind);render(p,d.html);badge(p,d.generated,d.approved);say(d.notice);started=Date.now();failures=0;
    for(const related of d.related||[]){const target=panels.find(x=>x.dataset.aiKind===related.kind);if(target){render(target,related.html);badge(target,related.generated,related.approved)}}
   }catch(err){say(err.message||'Unable to complete AI action.');}
   finally{busy=false;buttons.forEach(b=>b.disabled=false);schedule(1000)}
  });
  schedule(2000);
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&active().length)schedule(1000)});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(active().length||discover))schedule(1000)});
 })();

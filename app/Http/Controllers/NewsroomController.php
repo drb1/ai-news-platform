@@ -146,9 +146,11 @@ class NewsroomController {
  }
  public function aiJobs(Request $r,Article $article){
   $this->access()->requirePublisher();
-  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'required|array|max:12','ids.*'=>'integer|min:1']);
+  $d=$r->validate(['source'=>'required|string|size:64','ids'=>'sometimes|array|max:12','ids.*'=>'integer|min:1']);
   if(!hash_equals($article->sourceHash(),$d['source']))return response()->json(['changed'=>true],409);
-  $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$d['source'])->whereIn('id',$d['ids'])->get();
+  $jobs=\App\Models\AiUsage::where('article_id',$article->id)->where('source_hash',$d['source']);
+  $latest=(clone $jobs)->selectRaw('MAX(id)')->groupBy('kind');
+  $jobs=$jobs->whereIn('id',$latest)->get();
   $outputs=$article->outputs()->where('source_hash',$d['source'])->get()->keyBy('kind');
   $result=[];
   foreach($jobs as $job){
@@ -195,6 +197,22 @@ class NewsroomController {
     $targetKind=$fresh->targetLanguage()==='en'?'audio_en':'audio';$fresh->outputs()->where('kind',$targetKind)->where('source_hash',$fresh->sourceHash())->delete();
    }
    $result->approved_at=$approve?now():null;$result->save();});}
+ public function preview(Request $r,Article $article){
+  $this->access()->article($article);
+  $language=$r->validate(['language'=>'nullable|in:ne,en'])['language']??$article->sourceLanguage();
+  $translated=$language!==$article->sourceLanguage();
+  $output=$translated?$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->first():null;
+  // Contributors may preview their own source article, but AI outputs remain editorial-only.
+  if($translated){$this->access()->requirePublisher();abort_unless($output,404,'Translation is not available yet.');}
+  $payload=$output?->pending_payload??$output?->payload??[];
+  $title=$translated?($payload['title']??''):$article->title;
+  $body=$translated?($payload['body_html']??$payload['body']??''):$article->body;
+  $format=$translated?(isset($payload['body_html'])?'html':'plain'):($article->body_format??'plain');
+  $summary=$translated?($payload['summary_points']??[]):($article->outputs()->where('kind','summary')->where('source_hash',$article->sourceHash())->first()?->payload['points']??[]);
+  if(!$this->access()->publisher())$summary=[];
+  $hasTranslation=$this->access()->publisher()&&$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->exists();
+  return response()->view('admin.article-preview',compact('article','language','title','body','format','summary','hasTranslation'))->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
+ }
  public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path,404);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($path,$width);return \App\Editorial\MediaObjects::response($path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function previewThumbnail(Article $article,AiOutput $output){
   $this->access()->requirePublisher();

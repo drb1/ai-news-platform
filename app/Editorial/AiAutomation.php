@@ -22,19 +22,20 @@ final class AiAutomation{
   if(!$lock->get())return 0;
   try{
    // At most one new article task per tick, rotating kinds to avoid starvation.
-   if(AiUsage::whereIn('status',['queued','started'])->where('created_at','>=',now()->subMinutes(30))->exists())return 0;
+   if(AiUsage::where('kind','!=','translation')->whereIn('status',['queued','started'])->where('created_at','>=',now()->subMinutes(30))->exists())return 0;
    $kinds=array_values(array_filter(array_keys(self::LABELS),fn($k)=>!in_array($k,['translation_en','translation_ne','moderation'],true)&&self::enabled($site,$k)));
    if(!$kinds)return 0;
    $offset=(int)Cache::get('news-auto-ai-offset:'.$site->id,0)%count($kinds);
    for($i=0;$i<count($kinds);$i++){
     $kind=$kinds[($offset+$i)%count($kinds)];
     try{
-     $q=Article::where('is_demo',false)->where('status','published')
+     $q=Article::where('is_demo',false)->where(fn($b)=>$b->where('status','published')->orWhere(fn($d)=>$d->whereNull('legacy_id')->whereIn('status',['draft','review','scheduled'])))
       ->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%'])
       ->whereDoesntHave('outputs',fn($b)=>$b->where('kind',$kind)->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))
       ->whereNotExists(fn($b)=>$b->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind',$kind));
      if($kind==='thumbnail')$q->whereNull('image_path');
-     foreach($q->oldest('id')->limit(20)->get() as $a){
+     foreach($q->orderByRaw('CASE WHEN legacy_id IS NULL THEN 0 ELSE 1 END')->orderByRaw('CASE WHEN legacy_id IS NULL THEN id ELSE 0 END DESC')->oldest('id')->limit(20)->get() as $a){
+      if(trim(ArticleText::plain($a->body??'',$a->body_format??'plain'))==='')continue;
       if(!empty($a->legacy_data['migration_issues'])&&empty($a->legacy_data['migration_reviewed_at']))continue;
       if(Narration::isAudio($kind)&&!Narration::available($a,Narration::english($kind)))continue;
       $result=app(AiGeneration::class)->enqueue($a,$kind,false,true);
