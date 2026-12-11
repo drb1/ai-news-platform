@@ -13,7 +13,7 @@ final class GatewayCreditCheckoutTest extends TestCase{
  use RefreshDatabase;
  private function order():BillingOrder{
   $org=Organisation::create(['name'=>'Credit buyer','slug'=>'credit-buyer']);
-  $user=User::factory()->create();
+  $user=User::create(['name'=>'Test publisher owner','email'=>'credit-test@example.com','password'=>'fixture-password-only','role'=>'editor']);
   return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$org->id,'user_id'=>$user->id,'purpose'=>'gateway_credits','currency'=>'GBP','amount_minor'=>1000,'credits'=>1000,'status'=>'pending','stripe_session'=>'cs_live_example','test_mode'=>false]);
  }
  private function requestFor(BillingOrder $order,array $changes=[]):Request{
