@@ -26,7 +26,7 @@ final class HistoricalCategoryClassification
     }
 
     private function state(Article $a):array {
-        return ['id'=>(int)$a->id,'source_hash'=>$a->sourceHash(),'revision'=>(int)$a->revision,'primary'=>(int)$a->category_id,'additional'=>array_values(array_map('intval',$a->additional_category_ids??[])),'status'=>$a->status];
+        return ['id'=>(int)$a->id,'source_hash'=>$a->sourceHash(),'revision'=>(int)$a->revision,'primary'=>$a->category_id===null?null:(int)$a->category_id,'additional'=>array_values(array_map('intval',$a->additional_category_ids??[])),'status'=>$a->status];
     }
 
     public function prepare(array $slugs,int $limit,int $after,array $sourceIds=[]):array {
@@ -62,7 +62,7 @@ final class HistoricalCategoryClassification
             $snapshot=['categories'=>$group['categories'],'states'=>$group['states']];
             DB::transaction(function()use($site,$id,$snapshot){
                 Website::lockForUpdate()->findOrFail($site->id);
-                $prior=DB::table('category_classification_groups')->where('website_id',$site->id)->whereIn('status',['started','uncertain','review','applied'])->get(['snapshot']);
+                $prior=DB::table('category_classification_groups')->where('website_id',$site->id)->whereIn('status',['started','uncertain','review','applied'])->cursor();
                 $ids=array_column($snapshot['states'],'id');
                 foreach($prior as $row){
                     $old=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
@@ -110,7 +110,7 @@ final class HistoricalCategoryClassification
                 $new=$old;$new['primary']=(int)$map[$r['primary']];$new['additional']=array_values(array_map(fn($s)=>(int)$map[$s],$r['additional']));
                 $expected=$rollback?$new:$old;$target=$rollback?$old:$new;
                 if($this->state($a)!==$expected)throw new RuntimeException('Article changed since classification: '.$a->id);
-                $all=array_unique(array_merge([$target['primary']],$target['additional']));
+                $all=array_unique(array_merge($target['primary']===null?[]:[$target['primary']],$target['additional']));
                 if(Category::whereIn('id',$all)->lockForUpdate()->get()->count()!==count($all))throw new RuntimeException('Target categories missing.');
                 if($expected!==$target){
                     $a->category_id=$target['primary'];$a->additional_category_ids=$target['additional'];$a->save();
