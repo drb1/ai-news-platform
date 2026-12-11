@@ -7,7 +7,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use RuntimeException;
 final class CategoryArchiveCommand extends Command{
- protected $signature='news:category-archive {action=status} {--domain=} {--owner=} {--confirm-domain=} {--run=} {--allow=*} {--source=*} {--limit=10} {--after=0} {--groups=1} {--budget-microusd=} {--input-rate=} {--output-rate=}';
+ protected $signature='news:category-archive {action=status} {--domain=} {--owner=} {--confirm-domain=} {--run=} {--allow=*} {--source=*} {--limit=10} {--after=0} {--groups=1} {--budget-microusd=} {--input-rate=} {--output-rate=} {--published-only}';
  protected $description='Create and advance bounded historical category classification runs with explicit provider cost reservations';
  public function handle():int{
   try{
@@ -24,7 +24,7 @@ final class CategoryArchiveCommand extends Command{
    $result=app(CurrentSite::class)->run($site,function()use($action,$id,$sources){
     $runner=app(CategoryArchiveRunner::class);
     return match($action){
-     'create'=>$runner->create($this->option('allow'),array_map('intval',$sources),(int)$this->option('limit'),(int)$this->option('budget-microusd'),(int)$this->option('input-rate'),(int)$this->option('output-rate'),(int)$this->option('after')),
+     'create'=>$runner->create($this->option('allow'),array_map('intval',$sources),(int)$this->option('limit'),(int)$this->option('budget-microusd'),(int)$this->option('input-rate'),(int)$this->option('output-rate'),(int)$this->option('after'),(bool)$this->option('published-only')),
      'status'=>$runner->status($id),
      'run'=>$runner->run($id,(int)$this->option('groups')),
      'reconcile'=>$runner->reconcile($id),
