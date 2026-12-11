@@ -23,6 +23,8 @@ case "${LARAVEL_PRODUCTION_CACHE:-false}" in
     (
       umask 077
       runuser -u www-data -- php artisan config:cache --no-interaction
+      # runuser/PAM may reset the inherited umask. Protect cached credentials explicitly.
+      chmod 0600 bootstrap/cache/config.php
       runuser -u www-data -- php artisan route:cache --no-interaction
       runuser -u www-data -- php artisan view:cache --no-interaction
     )
