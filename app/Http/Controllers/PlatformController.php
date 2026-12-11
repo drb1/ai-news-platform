@@ -97,6 +97,11 @@ class PlatformController {
      'hosting_package_id'=>$package?->id,'hosting_package_name'=>$package?->name,'hosting_monthly_pence'=>$package?(int)$package->price_pence:0,'hosting_interval'=>$package?$offer['hosting_billing_interval']:null,
      'hosting_first_period_pence'=>$package?(int)$package->price_pence*($offer['hosting_billing_interval']==='annual'?12:1):0,'hosting_start_on'=>$package?($offer['hosting_start_on']??null):null,'recorded_at'=>now()->toIso8601String()];
    }
+   if(\App\Billing\IncludedAiAllowance::managed($plan)){
+    if($d['kind']==='lifetime')throw ValidationException::withMessages(['kind'=>'Managed AI requires a time-limited or complimentary agreement; lifetime software is separate.']);
+    if(($d['ai_service']??'disabled')!=='gateway')throw ValidationException::withMessages(['ai_service'=>'Select central AI service for this managed AI plan.']);
+    if(empty($d['daily_units'])||empty($d['monthly_units']))throw ValidationException::withMessages(['daily_units'=>'Configure positive daily and monthly gateway safety limits.']);
+   }
    $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
    $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>$d['ai_service']??'disabled']);
    if(($d['ai_service']??'disabled')==='gateway')DB::table('publisher_ai_policies')->insert(['organisation_id'=>$org->id,'daily_units'=>$d['daily_units']??0,'monthly_units'=>$d['monthly_units']??0,'created_at'=>now(),'updated_at'=>now()]);
@@ -269,7 +274,8 @@ class PlatformController {
   }
   $d=$r->validate(['currency'=>['required',Rule::in(['GBP','NPR','USD','AUD','EUR'])],'period'=>'required|in:monthly,annual,lifetime','amount_minor'=>'required|integer|min:0|max:1000000000']);
   DB::transaction(function()use($plan,$d){
-   Plan::lockForUpdate()->findOrFail($plan->id);
+   $locked=Plan::lockForUpdate()->findOrFail($plan->id);
+   if($d['period']==='lifetime'&&\App\Billing\IncludedAiAllowance::managed($locked))throw ValidationException::withMessages(['period'=>'Managed AI cannot be sold as a lifetime entitlement.']);
    $key=['plan_id'=>$plan->id,'currency'=>$d['currency'],'period'=>$d['period']];
    $old=PlanPrice::where($key)->first()?->amount_minor;
    $price=PlanPrice::updateOrCreate($key,['amount_minor'=>$d['amount_minor']]);
