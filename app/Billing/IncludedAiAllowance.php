@@ -12,7 +12,7 @@ final class IncludedAiAllowance{
   return ['managed_ai_allowances'=>'sometimes|boolean','included_ai_daily'=>'sometimes|array:'.implode(',',self::KINDS),'included_ai_daily.*'=>'required|integer|min:0|max:1000'];
  }
  public static function normalise(array $data):array{
-  if(!array_key_exists('managed_ai_allowances',$data))return $data;
+  if(!array_key_exists('managed_ai_allowances',$data)){unset($data['included_ai_daily']);return $data;}
   $enabled=(bool)$data['managed_ai_allowances'];
   $limits=[];
   foreach(self::KINDS as $kind){
@@ -23,6 +23,9 @@ final class IncludedAiAllowance{
   unset($data['managed_ai_allowances']);
   $data['included_ai_daily']=$enabled?$limits:null;
   return $data;
+ }
+ public static function validateFeatures(?array $limits,array $features):void{
+  foreach($limits??[] as $kind=>$count)if((int)$count>0&&!in_array(GlobalAi::feature($kind),$features,true))throw ValidationException::withMessages(['included_ai_daily'=>'Included operations must be licensed: '.$kind]);
  }
  public static function managed(?Plan $plan):bool{return $plan!==null&&$plan->included_ai_daily!==null;}
  /** Called inside the existing organisation lock for authoritative reservation. */
