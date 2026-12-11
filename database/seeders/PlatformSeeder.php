@@ -26,6 +26,16 @@ final class PlatformSeeder extends Seeder {
     if(!$plan->active)continue;
     foreach($prices as $period=>$amount)PlanPrice::firstOrCreate(['plan_id'=>$plan->id,'currency'=>'GBP','period'=>$period],['amount_minor'=>$amount]);
    }
+   // Two reusable software tiers × existing hosting choice = four commercial offers.
+   // Drafts only: operator reviews price and provider cost before opening sales.
+   $aiFeatures=array_merge(['cms'],array_values(array_unique(array_map(fn($kind)=>\App\Services\GlobalAi::feature($kind),\App\Services\GlobalAi::KINDS))));
+   foreach([
+    ['software-core','Software',5,['cms'],null,['monthly'=>1900,'annual'=>19000,'lifetime'=>49900]],
+    ['software-managed-ai','Software + AI',10,$aiFeatures,['translation'=>10,'categorise'=>30,'summary'=>20,'seo'=>10,'editor'=>10,'social'=>5],['monthly'=>3900,'annual'=>39000]],
+   ] as [$code,$name,$editors,$features,$included,$prices]){
+    $plan=Plan::firstOrCreate(['code'=>$code],['name'=>$name,'features'=>$features,'included_ai_daily'=>$included,'website_limit'=>1,'editor_limit'=>$editors,'active'=>false]);
+    if($plan->wasRecentlyCreated)foreach($prices as $period=>$amount)PlanPrice::firstOrCreate(['plan_id'=>$plan->id,'currency'=>'GBP','period'=>$period],['amount_minor'=>$amount]);
+   }
    // Agreed hosting tiers. For new rows use local original-media allowances.
    // New cloud/hybrid variants remain retired until the operator sets/approves pricing.
    foreach([
