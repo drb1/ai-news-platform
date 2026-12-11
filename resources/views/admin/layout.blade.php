@@ -58,14 +58,17 @@
         $role = $access->role();
     @endphp
     @php
-        $groups=['Content'=>[['admin.index','Articles','admin.index','▤'],['admin.create','New article','admin.create','＋']]];
+        $groups=['Editorial'=>[['admin.create','New article','admin.create','＋'],['admin.index','All articles','admin.index','▤']]];
         if(in_array($role,['owner','editor'],true)){
-            $groups['Content'][]=['editorial.categories','Categories','editorial.categories*','▦'];
-            $groups['Content'][]=['editorial.media','Media library','editorial.media*','▧'];
-            $groups['Content'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
+            $groups['Editorial'][]=['editorial.categories','Categories','editorial.categories*','▦'];
+            $groups['Editorial'][]=['editorial.media','Media library','editorial.media*','▧'];
+            $groups['Editorial'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
             $groups['Community']=[['reader.moderate','Comments & moderation','reader.moderate','◫']];
         }
         if($role==='owner'){
+            $community=$groups['Community']??[];unset($groups['Community']);
+            $groups['AI workspace']=[['admin.automation','AI automation','admin.automation*','✦']];
+            $groups['Community']=$community;
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
             $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*|editorial.sponsorship.*','▣'],['editorial.notices','Website notices','editorial.notices*','◉'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
             $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
