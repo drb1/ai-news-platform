@@ -22,7 +22,11 @@ final class AutomaticTranslation{
    if(($allocated=StagingTranslationBudget::allocatedWhenFull())!==null)$eligible->whereIn('articles.id',$allocated);
    $a=null;
    if(!$explicit&&config('lnn.translate_imports',true))$a=(clone $eligible)->where('import_translation',true)->whereIn('status',['draft','review','scheduled','published'])->oldest('id')->first();
-   if(!$a&&($explicit||$site->auto_translation))$a=(clone $eligible)->whereIn('status',['review','scheduled','published'])->oldest('id')->limit(30)->get()->first(fn($a)=>empty($a->legacy_data['migration_issues'])||!empty($a->legacy_data['migration_reviewed_at']));
+   if(!$a&&($explicit||$site->auto_translation)){
+    $ready=fn($a)=>trim(ArticleText::plain($a->body??'',$a->body_format??'plain'))!==''&&(empty($a->legacy_data['migration_issues'])||!empty($a->legacy_data['migration_reviewed_at']));
+    $a=(clone $eligible)->whereNull('legacy_id')->whereIn('status',['draft','review','scheduled','published'])->latest('updated_at')->orderByDesc('id')->limit(30)->get()->first($ready);
+    if(!$a)$a=(clone $eligible)->whereIn('status',['review','scheduled','published'])->oldest('id')->limit(30)->get()->first($ready);
+   }
    if(!$a)return 0;$result=app(AiGeneration::class)->enqueue($a,'translation',false,true);return str_starts_with($result,'AI generation queued.')?1:0;
   }catch(\Throwable $e){Log::warning('Automatic translation not queued',['website_id'=>$site->id,'exception'=>get_class($e)]);return 0;}finally{$lock->release();}
  }
