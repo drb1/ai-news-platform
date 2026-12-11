@@ -15,6 +15,6 @@ final class AiLimits{
  }
  public static function current():array{return self::forSite(app(CurrentSite::class)->get());}
  public static function attemptsToday():\Illuminate\Database\Eloquent\Builder{
-  return AiUsage::where('created_at','>=',now()->startOfDay())->where(fn($q)=>$q->whereNull('error_code')->orWhereNotIn('error_code',['gateway_allowance_exhausted','automatic_translation_waits_for_publication']));
+  return AiUsage::where('historical_batch',false)->where('created_at','>=',now()->startOfDay())->where(fn($q)=>$q->whereNull('error_code')->orWhereNotIn('error_code',['gateway_allowance_exhausted','automatic_translation_waits_for_publication']));
  }
 }
