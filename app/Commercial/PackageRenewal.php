@@ -49,21 +49,21 @@ final class PackageRenewal{
    // Recheck catalogue, customer-visible price and limits at checkout/settlement.
    $price=\App\Models\PlanPrice::findOrFail($next['price_id']);
    $plan=\App\Models\Plan::findOrFail($price->plan_id);
-   abort_unless($plan->active&&$price->currency==='GBP'&&$price->period===$period&&(int)$price->amount_minor===$next['software_amount_minor']&&(int)$plan->id===$next['plan_id']&&$plan->included_ai_daily==$next['included_ai_daily']&&$plan->features==$next['features']&&$site->members()->count()<=$next['editor_limit']&&$next['website_limit']>=1,409,'Requested plan terms changed.');
+   abort_unless($plan->active&&$price->currency==='GBP'&&$price->period===$next['software_period']&&in_array($price->period,['monthly','annual'],true)&&(int)$price->amount_minor===$next['software_amount_minor']&&(int)$plan->id===$next['plan_id']&&$plan->included_ai_daily==$next['included_ai_daily']&&$plan->features==$next['features']&&$site->members()->count()<=$next['editor_limit']&&(int)$plan->editor_limit===$next['editor_limit']&&(int)$plan->website_limit===$next['website_limit']&&$next['website_limit']>=1,409,'Requested plan terms changed.');
   }
   $selected=$next??$quote;
-  $end=self::end($start,$period);
-  $hosting=(int)($h['first_period_pence']??0);$software=(int)$selected['software_amount_minor'];$total=$software+$hosting;
+  $selectedPeriod=$selected['software_period'];$end=self::end($start,$selectedPeriod);
+  $hosting=(int)($selected['hosting']['first_period_pence']??0);$software=(int)$selected['software_amount_minor'];$total=$software+$hosting;
   abort_unless($software>0&&$total>=30&&$total<=1000000,409);
   $user=$first?->user_id??$site->members()->wherePivot('role','owner')->orderBy('users.id')->value('users.id');abort_unless($user,409);
   $result=['site_id'=>(int)$site->id,'contract_id'=>$contract?(int)$contract->id:null,'licence_id'=>(int)$lic->id,'plan_id'=>(int)$selected['plan_id'],
-   'period'=>$period,'start'=>$start->toDateString(),'end'=>$end->toDateString(),'software'=>$software,'hosting'=>$hosting,'total'=>$total,'user_id'=>(int)$user];
+   'period'=>$selectedPeriod,'start'=>$start->toDateString(),'end'=>$end->toDateString(),'software'=>$software,'hosting'=>$hosting,'total'=>$total,'user_id'=>(int)$user];
   if(!$h){$result['start_at']=$start->toIso8601String();$result['end_at']=$end->toIso8601String();}
-  if($next)$result['next_quote']=$next;
+  if($next){$result['next_quote']=$next;$result['eligible_until']=self::end($start,$period)->toIso8601String();}
   return $result;
  }
  private function window(array $terms):bool{
-  $now=now('UTC');return $now->gte(CarbonImmutable::parse($terms['start'],'UTC')->subDays(14))&&$now->lt(CarbonImmutable::parse($terms['end'],'UTC'));
+  $now=now('UTC');return $now->gte(CarbonImmutable::parse($terms['start_at']??$terms['start'],'UTC')->subDays(14))&&$now->lt(CarbonImmutable::parse($terms['eligible_until']??$terms['end_at']??$terms['end'],'UTC'));
  }
  public function offer(object $order):?array{
   if(!app(StripeCheckout::class)->renewalLiveEnabled())return null;
@@ -80,7 +80,7 @@ final class PackageRenewal{
   abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$customer)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current agreement first.');
   return $this->terms($order,$lock);
  }
- public function create(CustomerAccount $customer,int $orderId,string $start,int $amount,?int $mandateId=null):BillingOrder{
+ public function create(CustomerAccount $customer,int $orderId,string $start,int $amount,?int $mandateId=null,?int $expectedPlan=null,?string $expectedPeriod=null):BillingOrder{
   abort_unless(app(StripeCheckout::class)->renewalLiveEnabled(),503);
   // Customer lock held by controller; organisation -> order -> service locks.
   $candidate=DB::table('commercial_orders')->where('id',$orderId)->where('customer_account_id',$customer->id)->first();
@@ -89,7 +89,7 @@ final class PackageRenewal{
   $order=DB::table('commercial_orders')->where('id',$orderId)->where('customer_account_id',$customer->id)->lockForUpdate()->first();
   abort_unless($order&&(int)$order->provisioned_organisation_id===(int)$candidate->provisioned_organisation_id&&DB::table('customer_organisations')->where('customer_account_id',$customer->id)->where('organisation_id',$order->provisioned_organisation_id)->exists(),403);
   $terms=$this->terms($order,true);
-  abort_unless($this->window($terms)&&$terms['start']===$start&&$terms['total']===$amount,409,'Renewal terms changed. Review the current offer.');
+  abort_unless($this->window($terms)&&$terms['start']===$start&&$terms['total']===$amount&&($expectedPlan===null||$expectedPlan===$terms['plan_id'])&&($expectedPeriod===null||$expectedPeriod===$terms['period']),409,'Renewal terms changed. Review the current offer.');
   $agreement=app(CommercialTerms::class)->latest();
   abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$customer->id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current customer agreement first.');
   $existing=BillingOrder::where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_renewal')->where('test_mode',false)->whereIn('status',['pending','review'])->lockForUpdate()->first();
@@ -105,9 +105,9 @@ final class PackageRenewal{
   $order=DB::table('commercial_orders')->where('id',$payment->commercial_order_id)->lockForUpdate()->first();
   abort_unless($order&&(int)$order->provisioned_organisation_id===(int)$payment->organisation_id,409);
   $terms=$this->terms($order,true);
-  abort_unless($payment->renewal_terms==$terms&&$payment->amount_minor===$terms['total']&&(int)$payment->plan_id===$terms['plan_id']&&$payment->period===$terms['period']&&now('UTC')->lt(CarbonImmutable::parse($terms['end'],'UTC')),409,'Paid renewal requires manual reconciliation.');
+  abort_unless($payment->renewal_terms==$terms&&$payment->amount_minor===$terms['total']&&(int)$payment->plan_id===$terms['plan_id']&&$payment->period===$terms['period']&&now('UTC')->lt(CarbonImmutable::parse($terms['eligible_until']??$terms['end_at']??$terms['end'],'UTC')),409,'Paid renewal requires manual reconciliation.');
   if($terms['contract_id'])DB::table('hosting_invoices')->insert(['hosting_contract_id'=>$terms['contract_id'],'period_start'=>$terms['start'],'period_end'=>$terms['end'],'amount_pence'=>$terms['hosting'],'state'=>'paid','payment_reference'=>$payment->stripe_payment,'paid_at'=>now(),'created_at'=>now(),'updated_at'=>now()]);
-  if($terms['contract_id'])DB::table('hosting_contracts')->where('id',$terms['contract_id'])->update(['next_bill_on'=>$terms['end'],'updated_at'=>now()]);
+  if($terms['contract_id'])DB::table('hosting_contracts')->where('id',$terms['contract_id'])->update(['next_bill_on'=>$terms['end'],'billing_interval'=>$terms['period'],'updated_at'=>now()]);
   $lic=Licence::findOrFail($terms['licence_id']);
   $details=json_decode($order->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
   $changes=['ends_at'=>CarbonImmutable::parse($terms['end_at']??$terms['end'],'UTC'),'billing_grace_until'=>null];
