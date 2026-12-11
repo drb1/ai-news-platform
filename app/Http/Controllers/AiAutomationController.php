@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 final class AiAutomationController{
  public function index(Access $access){
   $access->requireOwner();$site=app(CurrentSite::class)->get();
-  return view('admin.ai-automation',['site'=>$site,'features'=>AiAutomation::LABELS]);
+  return view('admin.ai-automation',['site'=>$site,'features'=>AiAutomation::LABELS,'limits'=>\App\Editorial\AiLimits::forSite($site),'usage'=>['daily_attempts'=>\App\Editorial\AiLimits::attemptsToday()->count(),'daily_tokens'=>\App\Editorial\AiGeneration::dailyTokens(),'translation_daily_limit'=>\App\Editorial\AiLimits::attemptsToday()->where('kind','translation')->count(),'daily_thumbnails'=>\App\Editorial\AiLimits::attemptsToday()->where('kind','thumbnail')->count()]]);
  }
  public function save(Request $r,Access $access){
   $access->requireOwner();
