@@ -30,7 +30,7 @@ final class TwoWayTranslationTest extends TestCase{
   $a=app(CurrentSite::class)->run($site,fn()=>Article::where('title','English original headline')->firstOrFail());
   $this->get($root.'/en/news/'.$a->slug)->assertOk()->assertSee('English original headline')->assertSeeInOrder(['First paragraph','English photo','Last paragraph']);
   $this->get($root.'/news/'.$a->slug)->assertNotFound();
-  config(['lnn.openai_key'=>'fake']);$payload=['title'=>'नेपाली शीर्षक','segments'=>['segment_3'=>'अन्तिम अनुच्छेद','segment_1'=>'उपशीर्षक','segment_2'=>'पहिलो अनुच्छेद'],'summary_points'=>['एक','दुई','तीन']];
+  config(['lnn.openai_key'=>'fake']);$payload=['title'=>'नेपाली शीर्षक','segments'=>['segment_3'=>'अन्तिम अनुच्छेद','segment_1'=>'उपशीर्षक','segment_2'=>'पहिलो अनुच्छेद'],'summary_points'=>['एक','दुई']];
   Http::fake(['https://api.openai.com/v1/responses'=>Http::response(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode($payload)]]]]])]);
   $this->post($root.'/newsroom/articles/'.$a->id.'/ai/translation')->assertRedirect();
   $job=app(CurrentSite::class)->run($site,fn()=>AiUsage::where('article_id',$a->id)->firstOrFail());
@@ -56,7 +56,7 @@ final class TwoWayTranslationTest extends TestCase{
   });
   $root='http://'.$site->domain;$url=$root.'/newsroom/articles/'.$article->id.'/ai/translation';config(['lnn.openai_key'=>'fake']);$this->actingAs($owner);
   $this->get($root.'/newsroom/articles/'.$article->id.'/edit')->assertOk()->assertSee('Regenerate with original formatting');
-  Http::fake(['https://api.openai.com/v1/responses'=>Http::sequence()->push(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New','segments'=>['Wrong count'],'summary_points'=>['One','Two','Three']])]]]]])->push(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New translation','segments'=>['Heading','News'],'summary_points'=>['One','Two','Three']])]]]]])]);
+  Http::fake(['https://api.openai.com/v1/responses'=>Http::sequence()->push(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New','segments'=>['Wrong count'],'summary_points'=>['One','Two']])]]]]])->push(['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode(['title'=>'New translation','segments'=>['Heading','News'],'summary_points'=>['One','Two']])]]]]])]);
   $this->post($url,['replace_legacy'=>1])->assertRedirect();
   $job=app(CurrentSite::class)->run($site,fn()=>AiUsage::where('article_id',$article->id)->latest('id')->firstOrFail());
   (new GenerateNewsAi($site->id,$job->id,true))->handle();
