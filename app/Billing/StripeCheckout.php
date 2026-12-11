@@ -91,6 +91,11 @@ class StripeCheckout {
   $expected=hash_hmac('sha256',$timestamp.'.'.$raw,config('billing.webhook_secret'));
   abort_unless(collect($signatures)->contains(fn($sig)=>hash_equals($expected,$sig)),400,'Invalid webhook signature.');
   $event=json_decode($raw,true);abort_unless(is_array($event)&&($event['livemode']??null)===$live,400);
+  if($live&&($event['type']??null)==='payment_intent.payment_failed'){
+   $pi=$event['data']['object']??null;
+   if(is_array($pi))$this->notifyFailedPayment($pi);
+   return;
+  }
   if($live&&in_array($event['type']??null,GatewayPaymentAdjustments::EVENTS,true)){
    $object=$event['data']['object']??null;abort_unless(is_array($object),400);app(GatewayPaymentAdjustments::class)->event($object);return;
   }
@@ -114,6 +119,23 @@ class StripeCheckout {
   });
   $this->settle($order,$s,($s['status']??null)==='expired'?'checkout.session.expired':'checkout.session.completed',true);
   return (string)$order->fresh()->status;
+ }
+ private function notifyFailedPayment(array $pi):void{
+  $ref=$pi['metadata']['order_reference']??null;
+  if(!is_string($ref)||!Str::isUuid($ref)||($pi['livemode']??null)!==true||!is_string($pi['id']??null)||!str_starts_with($pi['id'],'pi_'))return;
+  $candidate=BillingOrder::where('reference',$ref)->where('test_mode',false)->whereIn('purpose',['gateway_credits','publisher_package','publisher_renewal'])->first();
+  if(!$candidate)return;
+  DB::transaction(function()use($candidate,$pi){
+   Organisation::lockForUpdate()->findOrFail($candidate->organisation_id);
+   $o=BillingOrder::lockForUpdate()->findOrFail($candidate->id);
+   if($o->status!=='pending'||($pi['amount']??null)!==$o->amount_minor||($pi['currency']??null)!=='gbp')return;
+   $customer=DB::table('customer_organisations')->where('organisation_id',$o->organisation_id)->value('customer_account_id');
+   if(!$customer)return;
+   $notices=app(\App\Commercial\CustomerNotices::class);
+   $notices->queue((int)$customer,'payment-failed:'.$o->id,'Payment attempt unsuccessful','A payment attempt for billing order #'.$o->id.' did not succeed. Sign in to review the existing checkout. No service extension or credit was granted by this event.');
+   $notices->operator((int)$customer,'payment-failed:'.$o->id,'Payment attempt unsuccessful','Billing order #'.$o->id.' remains pending. Review the existing checkout.');
+   // A failed attempt is not a terminal Checkout session; never create another automatically.
+  });
  }
  private function notifyOperator(BillingOrder $order,string $subject,string $body):void{
   $customer=DB::table('customer_organisations')->where('organisation_id',$order->organisation_id)->value('customer_account_id');
