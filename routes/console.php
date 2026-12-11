@@ -86,7 +86,7 @@ Artisan::command('news:demo {--domain=} {--layout : Replace the homepage section
 
 Artisan::command('news:auto-translate',function(){
  $count=0;
- foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run());
+ foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,fn()=>app(\App\Editorial\AutomaticTranslation::class)->run()+app(\App\Editorial\AiAutomation::class)->run());
  $this->info('Queued '.$count.' translations for editorial review.');
 });
 \Illuminate\Support\Facades\Schedule::command('news:auto-translate')->everyMinute()->withoutOverlapping(60)->runInBackground();
@@ -99,6 +99,7 @@ Artisan::command('news:semantic-index {--domain=} {--limit=20}',function(){
 
 Artisan::command('news:screen-comments',function(){
  $count=0;foreach(Website::where('active',true)->whereNull('remote_server_id')->lazyById(50) as $site)$count+=app(CurrentSite::class)->run($site,function(){
+  if(!\App\Editorial\AiAutomation::enabled(app(CurrentSite::class)->get(),'moderation'))return 0;
   $n=0;
   foreach(\App\Models\ReaderComment::where('status','pending')->whereNull('legacy_id')->where(function($q){$q->where(fn($b)=>$b->whereNull('ai_screen')->where('screen_attempts','<',3)->where(fn($x)=>$x->whereNull('screen_attempted_at')->orWhere('screen_attempted_at','<=',now()->subMinutes(5))))->orWhereNull('review_notified_at');})->orderByRaw('CASE WHEN ai_screen IS NULL AND screen_attempts < 3 AND (screen_attempted_at IS NULL OR screen_attempted_at <= ?) THEN 0 ELSE 1 END',[now()->subMinutes(5)])->orderByRaw('CASE WHEN screen_attempted_at IS NULL THEN 0 ELSE 1 END')->oldest('screen_attempted_at')->orderBy('id')->limit(5)->get() as $c){if(app(\App\Editorial\CommentScreening::class)->screen($c))$n++;}
   return $n;
