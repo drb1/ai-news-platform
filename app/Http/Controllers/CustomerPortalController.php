@@ -37,6 +37,31 @@ final class CustomerPortalController{
   $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
   return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
  }
+ public function publisherSetup(Request $r,int $website,\App\Editorial\OwnerAccounts $owners){
+  $a=Auth::guard('customer')->user();$access=app(CustomerAccess::class);
+  abort_unless($access->sites($a->id)->where('id',$website)->where('active',true)->whereNull('remote_server_id')->exists(),404);
+  $site=\App\Models\Website::findOrFail($website);
+  abort_unless($site->organisation->licence?->isActive(),403);
+  $owner=$site->members()->wherePivot('role','owner')->where('users.email',$a->email)->where('password_setup_pending',true)->first();
+  abort_unless($owner,403,'Use your existing newsroom credentials or its password reset page.');
+  $sent=$owners->sendSetup($site,$owner);
+  return back()->with('notice',$sent?'Secure newsroom password setup email sent.':'Setup email could not be sent. Check email delivery or contact support.');
+ }
+ public function publisherBranding(Request $r,int $website,\App\Editorial\PublisherBranding $brand){
+  $d=$r->validate(\App\Editorial\PublisherBranding::rules());$a=Auth::guard('customer')->user();
+  $site=null;$written=null;
+  try{DB::transaction(function()use($a,$r,$website,$brand,$d,&$site,&$written){
+   $customer=CustomerAccount::lockForUpdate()->findOrFail($a->id);
+   abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$customer)&&\App\Commercial\CustomerSecurity::mfaValid($r,$customer),403);
+   $candidate=app(CustomerAccess::class)->sites($a->id)->where('id',$website)->whereNull('remote_server_id')->first();abort_unless($candidate,404);
+   \App\Models\Organisation::lockForUpdate()->findOrFail($candidate->organisation_id);
+   $site=\App\Models\Website::lockForUpdate()->findOrFail($website);
+   abort_unless($site->active&&$site->organisation->licence?->isActive(),403);
+   $owner=$site->members()->wherePivot('role','owner')->where('users.email',$customer->email)->whereNull('suspended_at')->firstOrFail();
+   $brand->apply($site,$d,$r->file('logo_upload'),$owner->id,$written);
+  });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
+  return back()->with('notice','Publisher branding saved.');
+ }
  public function statement(Request $r,string $kind,int $invoice,CustomerAccess $a){
   $i=$a->invoices($this->id(),$kind)->where('id',$invoice)->first();abort_unless($i,404);
   if($r->boolean('pdf'))return response(app(\App\Commercial\StatementPdf::class)->render($i,$kind,Auth::guard('customer')->user()->name),200,['Content-Type'=>'application/pdf','Content-Disposition'=>'attachment; filename="hosting-statement-'.$kind.'-'.$invoice.'.pdf"','Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
