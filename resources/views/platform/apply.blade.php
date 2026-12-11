@@ -4,7 +4,7 @@
 <title>Publisher enquiry | {{ config('lnn.platform_name') }}</title>
 <meta name="description" content="Discuss your bilingual newsroom, migration, publishing licence and hosting requirements.">
 <meta name="robots" content="noindex,nofollow">
-<link rel="stylesheet" href="/css/platform-landing.css?v=5">
+<link rel="stylesheet" href="/css/platform-landing.css?v=6">
 @include('themes.captcha')
 </head>
 <body class="commercial-site">
