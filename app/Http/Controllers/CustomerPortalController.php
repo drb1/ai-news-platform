@@ -33,7 +33,7 @@ final class CustomerPortalController{
  public function logout(Request $r){Auth::guard('customer')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('platform.customer.login');}
  public function index(CustomerAccess $a){
   $id=$this->id();
-  $sites=$a->sites($id)->select('id','name','domain','active','remote_server_id')->orderBy('name')->paginate(20,['*'],'sites');
+  $sites=$a->sites($id)->select('id','name','domain','active','remote_server_id','domain_token','domain_verified_at')->orderBy('name')->paginate(20,['*'],'sites');
   $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
   return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
  }
@@ -65,6 +65,19 @@ final class CustomerPortalController{
    });
    return redirect()->away($stripe->session($new,route('platform.customer.orders')));
   }catch(\Throwable){return back()->withErrors(['payment'=>'Unable to resume checkout. The original order is preserved. Contact support if payment was already attempted.']);}
+ }
+ public function publisherDomainVerify(Request $r,int $website,\App\Editorial\DomainVerification $verification){
+  $account=Auth::guard('customer')->user();
+  $site=DB::transaction(function()use($r,$account,$website,$verification){
+   $a=CustomerAccount::lockForUpdate()->findOrFail($account->id);
+   abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$a)&&\App\Commercial\CustomerSecurity::mfaValid($r,$a),403);
+   $candidate=app(CustomerAccess::class)->sites($a->id)->where('id',$website)->where('active',false)->whereNull('remote_server_id')->first();abort_unless($candidate,404);
+   \App\Models\Organisation::lockForUpdate()->findOrFail($candidate->organisation_id);
+   $site=\App\Models\Website::lockForUpdate()->findOrFail($website);
+   abort_unless(!$site->active&&!$site->remote_server_id&&!\App\Tenancy\PlatformDomains::managed($site->domain),409);
+   return $verification->verify($site);
+  });
+  return back()->with('notice',$site?'DNS ownership verified. Routing and TLS still need confirmation before activation.':'TXT record not found. Check DNS and try again.');
  }
  public function publisherSetup(Request $r,int $website,\App\Editorial\OwnerAccounts $owners){
   $a=Auth::guard('customer')->user();$access=app(CustomerAccess::class);
