@@ -84,7 +84,7 @@ final class HomepageFragmentCacheTest extends TestCase{
   $url='http://'.$site->domain.'/?page=1&private_probe=never-log-this';
   $log=\Illuminate\Support\Facades\Log::spy();
   $this->get($url)->assertOk()->assertHeaderMissing('X-Homepage-Cache');
-  $log->shouldNotHaveReceived('info')->with('Homepage microcache diagnostic',\Mockery::any());
+  $log->shouldNotHaveReceived('info',['Homepage microcache diagnostic',\Mockery::any()]);
   config(['lnn.homepage_microcache_diagnostics'=>true]);
   $this->get($url)->assertOk()->assertHeaderMissing('X-Homepage-Cache');
   $log->shouldHaveReceived('info')->with('Homepage microcache diagnostic',[
