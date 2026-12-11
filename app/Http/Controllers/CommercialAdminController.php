@@ -8,8 +8,10 @@ use Illuminate\Validation\ValidationException;
 final class CommercialAdminController{
  private function central():void{abort_if(config('remote.mode'),404);}
  private function audit(string $action,int $id,array $details=[]):void{PlatformAudit::create(['user_id'=>Auth::guard('platform')->id(),'action'=>$action,'subject_type'=>'Commercial','subject_id'=>$id,'details'=>$details]);}
- public function index(){
-  $this->central();return view('platform.commercial-customers',['accounts'=>CustomerAccount::orderBy('name')->paginate(25,['*'],'accounts'),'products'=>DB::table('commercial_products')->orderBy('name')->paginate(25,['*'],'products'),'orders'=>DB::table('commercial_orders')->join('customer_accounts','customer_accounts.id','=','commercial_orders.customer_account_id')->select('commercial_orders.*','customer_accounts.name')->latest('commercial_orders.id')->paginate(25,['*'],'orders'),'tickets'=>DB::table('customer_tickets')->join('customer_accounts','customer_accounts.id','=','customer_tickets.customer_account_id')->select('customer_tickets.*','customer_accounts.name')->latest('customer_tickets.id')->paginate(25,['*'],'tickets')]);
+ public function index(Request $r){
+  $this->central();$d=$r->validate(['report_month'=>'nullable|date_format:Y-m','direct_cost_pence'=>'nullable|integer|min:0|max:1000000000']);
+  $financial=app(\App\Commercial\CommercialFinancialReport::class)->monthly($d['report_month']??now('UTC')->format('Y-m'),isset($d['direct_cost_pence'])?(int)$d['direct_cost_pence']:null);
+  return view('platform.commercial-customers',['financial'=>$financial,'accounts'=>CustomerAccount::orderBy('name')->paginate(25,['*'],'accounts'),'products'=>DB::table('commercial_products')->orderBy('name')->paginate(25,['*'],'products'),'orders'=>DB::table('commercial_orders')->join('customer_accounts','customer_accounts.id','=','commercial_orders.customer_account_id')->select('commercial_orders.*','customer_accounts.name')->latest('commercial_orders.id')->paginate(25,['*'],'orders'),'tickets'=>DB::table('customer_tickets')->join('customer_accounts','customer_accounts.id','=','customer_tickets.customer_account_id')->select('customer_tickets.*','customer_accounts.name')->latest('customer_tickets.id')->paginate(25,['*'],'tickets')]);
  }
  public function account(Request $r){
   $this->central();$r->merge(['email'=>strtolower((string)$r->input('email'))]);$d=$r->validate(['name'=>'required|string|max:150','email'=>'required|email|max:254|unique:customer_accounts,email']);
