@@ -17,7 +17,7 @@ $central = !config('remote.mode');
 $portal = (config('lnn.force_https') || app()->environment('production') ? 'https://' : 'http://').config('lnn.platform_host').'/platform-admin/customer';
 $registration = $central && config('commercial.registration_enabled') && \App\Commercial\CustomerSecurity::mailAvailable();
 $catalogue = collect($products ?? [])->groupBy('kind');
-$groups = ['cms'=>'Publishing licences','managed'=>'Managed services','vps'=>'VPS hosting','ai'=>'AI services'];
+$groups = ['cms'=>'Additional publishing services','managed'=>'Managed services','vps'=>'VPS hosting','ai'=>'AI services'];
 @endphp
 <body class="commercial-site">
 <a class="skip-link" href="#main">Skip to content</a>
@@ -80,7 +80,23 @@ $groups = ['cms'=>'Publishing licences','managed'=>'Managed services','vps'=>'VP
 </div></section>
 <section class="shell section" id="pricing">
  <div class="section-head"><p class="eyebrow">Flexible service options</p><h2>Choose what fits your publication.</h2><p>Start with a reviewed publishing licence, hosting or a combined service. Subscription and lifetime licensing can be discussed during onboarding.</p></div>
+ @if(($planGroups ?? collect())->isNotEmpty())
+ <div class="catalogue-group"><h3 class="group-title">Publishing plans</h3><p class="group-description">Compare features and choose an available billing period in your currency. Software licences and hosting are priced separately unless your agreement states otherwise.</p>
+ <div class="pricing-grid plan-grid">
+ @foreach($planGroups as $group)
+ <article class="pricing-card plan-card" data-public-plan="{{ $group['plan']->id }}">
+ <p class="eyebrow">Publishing plan</p>
+ <h3>{{ $group['plan']->name }}</h3>
+ <p class="plan-limits">{{ $group['plan']->website_limit }} website(s) · {{ $group['plan']->editor_limit }} editor(s)</p>
+ @include('platform.plan-price-matrix',['group'=>$group])
+ @if($group['features']->isNotEmpty())<ul class="plan-features">@foreach($group['features'] as $feature)<li>{{ $feature }}</li>@endforeach</ul>@endif
+ @if($central)<a class="button" href="{{ route('platform.apply',[],false) }}?plan={{ $group['plan']->id }}">Enquire about this plan <span aria-hidden="true">↗</span></a>@endif
+ </article>
+ @endforeach
+ </div></div>
+ @endif
  @if($catalogue->isNotEmpty())
+ <h3 class="group-title service-heading">Additional services</h3>
  @foreach($groups as $kind=>$label)
  @if($catalogue->has($kind))
  <div class="catalogue-group"><h3 class="group-title">{{ $label }}</h3><div class="pricing-grid">
@@ -91,7 +107,7 @@ $groups = ['cms'=>'Publishing licences','managed'=>'Managed services','vps'=>'VP
  @endif
  @endforeach
  @else
- <div class="pricing-grid">@foreach([['Publishing licence','Bilingual CMS and eligible AI features. Discuss subscription or lifetime access.'],['Managed publishing','Publishing and hosted infrastructure with reviewed setup and service options.'],['Your own server','Independent hosting or dedicated VPS configuration, subject to technical review.']] as [$title,$description])<article class="pricing-card"><p class="eyebrow">Discuss your package</p><h3>{{ $title }}</h3><p class="price quote">Request a quote</p><p class="plan-description">{{ $description }}</p>@if($central)<a class="button secondary" href="{{ route('platform.apply',[],false) }}">Enquire <span aria-hidden="true">↗</span></a>@endif</article>@endforeach</div>
+ <div class="pricing-grid service-heading">@foreach([['Publishing licence','Bilingual CMS and eligible AI features. Discuss subscription or lifetime access.'],['Managed publishing','Publishing and hosted infrastructure with reviewed setup and service options.'],['Your own server','Independent hosting or dedicated VPS configuration, subject to technical review.']] as [$title,$description])<article class="pricing-card"><p class="eyebrow">Discuss your package</p><h3>{{ $title }}</h3><p class="price quote">Request a quote</p><p class="plan-description">{{ $description }}</p>@if($central)<a class="button secondary" href="{{ route('platform.apply',[],false) }}">Enquire <span aria-hidden="true">↗</span></a>@endif</article>@endforeach</div>
  @endif
  <p class="fine-print">Published prices are indicative until an order is reviewed. Hosting, AI usage, taxes, setup and support may be charged separately. A lifetime licence does not imply free ongoing hosting or AI usage.</p>
 </section>
