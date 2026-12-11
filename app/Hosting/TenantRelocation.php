@@ -12,14 +12,18 @@ use Illuminate\Support\Str;
  * Never copy a shared database, global accounts, central billing, credentials or sessions.
  */
 final class TenantRelocation{
- private const TENANT=['website_members','categories','articles','media_assets','advertisements','website_notices','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ private const TENANT=['website_members','categories','articles','media_assets','advertisements','advertisement_daily_metrics','website_notices','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
  private const ROOT=['organisations','plans','licences','users','websites'];
- private const ORDER=['organisations','plans','licences','users','websites','website_members','categories','articles','media_assets','advertisements','website_notices','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ private const ORDER=['organisations','plans','licences','users','websites','website_members','categories','articles','media_assets','advertisements','advertisement_daily_metrics','website_notices','editorial_events','article_revisions','website_designs','ai_outputs','ai_usages','reader_accounts','reader_comments','reader_comment_reactions','newsletter_subscribers','wordpress_imports','wordpress_transfers','wordpress_transfer_items','editor_recoveries'];
+ // CDN jobs are local control-plane state and must be recreated by the destination.
+ // Historical classification records contain UUID and embedded source identities.
+ // Do not drop or silently transfer them until their remapping is implemented.
+ private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
   // Unknown site-owned tables must be explicitly added; never silently omit data.
-  foreach(Schema::getTables() as $t){$name=$t['name'];if(!in_array($name,array_merge(self::ORDER,['news_vectors','publisher_storage_profiles','publisher_backup_records']),true)&&Schema::hasColumn($name,'website_id'))throw new \RuntimeException('Unreviewed tenant table: '.$name);}
+  foreach(Schema::getTables() as $t){$name=$t['name'];if(!in_array($name,array_merge(self::ORDER,array_merge(['news_vectors','publisher_storage_profiles','publisher_backup_records','cdn_dns_jobs'],self::REVIEW_REQUIRED)),true)&&Schema::hasColumn($name,'website_id'))throw new \RuntimeException('Unreviewed tenant table: '.$name);}
  }
  private function safe(string $root,string $relative):string{
   if(!preg_match('~^[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*$~D',$relative)||preg_match('~(?:^|/)\.{1,2}(?:/|$)~',$relative))throw new \RuntimeException('Unsafe snapshot path.');
@@ -60,6 +64,7 @@ final class TenantRelocation{
    return $q->orderBy('id')->cursor();
   }
   $q=DB::table($table)->where('website_id',$id);
+  if($table==='advertisement_daily_metrics')return $q->orderBy('advertisement_id')->orderBy('day')->cursor();
   return $q->orderBy($table==='website_members'?'user_id':'id')->cursor();
  }
  private function clean(string $table,array $row,array $members,int $id):array{
@@ -71,9 +76,12 @@ final class TenantRelocation{
   if($table==='wordpress_imports'){$row['payload']=null;$row['media_zip']=null;}
   return $row;
  }
+ private function assertReviewedHistory(int $id):void{
+  foreach(self::REVIEW_REQUIRED as $table)if(DB::table($table)->where('website_id',$id)->exists())throw new \RuntimeException('Preserve and reconcile '.$table.' before relocation; classification history remapping is not supported.');
+ }
  private function assertSource(Website $site):void{
   if($site->active||$site->remote_server_id||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Deactivate the local source; relocation requires exactly one website in this organisation.');
-  $id=$site->id;
+  $id=$site->id;$this->assertReviewedHistory($id);
   if(DB::table('wordpress_transfers')->where('website_id',$id)->whereIn('status',['created','preflight','awaiting_approval','importing'])->exists()||DB::table('wordpress_imports')->where('website_id',$id)->whereIn('status',['ready','running'])->exists()||DB::table('ai_usages')->where('website_id',$id)->whereIn('status',array_merge(['queued','started'],\App\Services\HistoricalTranslationBatch::ACTIVE))->exists())throw new \RuntimeException('Resolve active transfers and AI jobs before exporting.');
   if(DB::table('website_members')->join('users','users.id','=','website_members.user_id')->where('website_members.website_id',$id)->where('users.role','platform_admin')->exists())throw new \RuntimeException('Remove platform administrator membership before relocation.');
  }
@@ -163,6 +171,7 @@ final class TenantRelocation{
     if(DB::getDriverName()==='pgsql')foreach(array_merge(['organisations','licences','remote_servers','websites','staging_translation_budget'],$tables) as $table)DB::statement('LOCK TABLE "'.$table.'" IN ACCESS EXCLUSIVE MODE');
     $site=Website::lockForUpdate()->findOrFail($targetId);
     if($site->active||!$site->remote_server_id||$site->domain!==$domain||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Destination changed.');
+    $this->assertReviewedHistory($targetId);
     $existingMembers=DB::table('website_members')->where('website_id',$targetId)->pluck('role','user_id')->all();
     $centralDesign=DB::table('website_designs')->where('website_id',$targetId)->first();
     $centralBrand=[];$centralAssetIds=[];
@@ -345,6 +354,7 @@ final class TenantRelocation{
    if($batch)$collisions[$table]+=DB::table($table)->whereIn('id',$batch)->count();
    if($count!==$expected['count'])throw new \RuntimeException('Row count mismatch.');
   }
+  if(!$centralPreflight)foreach(self::REVIEW_REQUIRED as $table)if(DB::table($table)->exists())throw new \RuntimeException('Target has existing '.$table.'; preserve history before restore.');
   $mapping=[];
   foreach($m['files'] as $path=>$expected){
    if(!str_starts_with($path,'sites/'.$id.'/')||$this->record($root,'media/'.$path)!==$expected)throw new \RuntimeException('Media scope or checksum mismatch.');
