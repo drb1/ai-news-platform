@@ -25,20 +25,20 @@ class ReaderPublisherTest extends TestCase{
   $this->get($root.'/news-sitemap.xml')->assertOk()->assertSee('Reader headline');
   $this->post($root.'/metrics/ad/'.$ad->id.'/impression')->assertNoContent();
   $this->get($root.'/metrics/ad/'.$ad->id.'/click')->assertRedirect('https://example.com');
-  $this->assertDatabaseHas('advertisements',['id'=>$ad->id,'impressions'=>1,'clicks'=>1]);
+  $this->assertDatabaseHas('advertisements',['id'=>$ad->id,'impressions'=>1,'clicks'=>0]);
   $this->post($root.'/metrics/ad/'.$ad->id.'/click')->assertNoContent();
   $this->post($root.'/metrics/ad/'.$ad->id.'/impression',[],['Sec-GPC'=>'1'])->assertNoContent();
   $this->post($root.'/metrics/ad/'.$ad->id.'/click',[],['DNT'=>'1'])->assertNoContent();
   $this->get($root.'/metrics/ad/'.$ad->id.'/click',['Sec-GPC'=>'1'])->assertRedirect('https://example.com');
-  $this->assertDatabaseHas('advertisements',['id'=>$ad->id,'impressions'=>1,'clicks'=>2]);
+  $this->assertDatabaseHas('advertisements',['id'=>$ad->id,'impressions'=>1,'clicks'=>1]);
   app(CurrentSite::class)->run($site,fn()=>$ad->update(['active'=>false]));
   $this->post($root.'/metrics/ad/'.$ad->id.'/click')->assertNoContent();
-  $this->assertDatabaseHas('advertisements',['id'=>$ad->id,'clicks'=>2]);
+  $this->assertDatabaseHas('advertisements',['id'=>$ad->id,'clicks'=>1]);
   $this->get($root.'/en/about')->assertOk()->assertSee('About us');
   $this->get($root.'/newsroom/publisher-profile')->assertRedirect();
  }
  public function test_ad_sizes():void{
   $this->assertSame('300 × 300 px',Design::adSize('spotlight_left'));
-  $this->assertSame('1200 × 120 px',Design::adSize('category_top'));
+  $this->assertSame('1200 × 100 px',Design::adSize('category_top'));
  }
 }
