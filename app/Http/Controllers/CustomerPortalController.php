@@ -97,21 +97,29 @@ final class CustomerPortalController{
   ksort($quote);return $quote;
  }
  private function packageOrder(Request $r){
-  $d=$r->validate(['note'=>'nullable|string|max:1000','nonce'=>'required|uuid','confirmed'=>'accepted']);
+  $d=$r->validate(['note'=>'nullable|string|max:1000','nonce'=>'required|uuid','confirmed'=>'accepted']+\App\Commercial\SelfServicePublisher::rules());
   $id=$this->id();$quote=$r->session()->get('publisher_package_quote');$version=(int)$r->session()->get('customer_version',-1);
   abort_unless(is_array($quote)&&$r->session()->get('publisher_package_nonce')===$d['nonce'],409,'Review the package again.');
-  $agreementId=$r->session()->get('publisher_package_agreement');
-  DB::transaction(function()use($id,$quote,$version,$d,$agreementId){
+  $agreementId=$r->session()->get('publisher_package_agreement');$details=\App\Commercial\SelfServicePublisher::details($d);
+  $self=$r->boolean('self_service');$site=null;$written=null;
+  if(!$self&&$r->hasFile('logo_upload'))throw ValidationException::withMessages(['logo_upload'=>'Upload your logo after the reviewed publisher is linked, or use an eligible instant setup package.']);
+  try{$payment=DB::transaction(function()use($id,$quote,$version,$d,$agreementId,$details,$self,$r,&$site,&$written){
    $account=CustomerAccount::lockForUpdate()->findOrFail($id);
-   abort_unless($account->active&&\App\Commercial\CustomerSecurity::verified($account)&&$account->setup_hash===null&&$account->session_version===$version,403);
-   if(DB::table('commercial_orders')->where('reference',$d['nonce'])->where('customer_account_id',$id)->exists())return;
+   abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$account)&&\App\Commercial\CustomerSecurity::mfaValid($r,$account)&&$account->session_version===$version,403);
+   if(DB::table('commercial_orders')->where('reference',$d['nonce'])->where('customer_account_id',$id)->exists())return null;
    abort_unless(\App\Commercial\PublisherPackageQuote::refresh($quote,true)===$quote,409,'Package terms changed. Review the current price.');
    $agreement=app(\App\Commercial\CommercialTerms::class)->latest();
    abort_unless($agreement?->id===$agreementId,409,'Agreement changed. Review again.');
-   if(config('commercial.agreements_required')||$agreement)abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current agreement before ordering.');
-   DB::table('commercial_orders')->insert(['customer_account_id'=>$id,'commercial_agreement_id'=>$agreement?->id,'reference'=>$d['nonce'],'package_quote'=>json_encode($quote,JSON_THROW_ON_ERROR),'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
-  });
+   if(config('commercial.agreements_required')||$agreement||$self)abort_unless($agreement&&DB::table('commercial_agreement_acceptances')->where('customer_account_id',$id)->where('commercial_agreement_id',$agreement->id)->exists(),422,'Accept the current agreement before ordering.');
+   $order=DB::table('commercial_orders')->insertGetId(['customer_account_id'=>$id,'commercial_agreement_id'=>$agreement?->id,'reference'=>$d['nonce'],'package_quote'=>json_encode($quote,JSON_THROW_ON_ERROR),'onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'customer_note'=>$d['note']??null,'status'=>'requested','created_at'=>now(),'updated_at'=>now()]);
+   if($self)return app(\App\Commercial\SelfServicePublisher::class)->prepare($account,$order,$quote,$details,$r->file('logo_upload'),$site,$written);
+   return null;
+  });}catch(\Throwable $e){app(\App\Editorial\PublisherBranding::class)->cleanup($site,$written);throw $e;}
   $r->session()->forget(['publisher_package_quote','publisher_package_nonce','publisher_package_agreement']);
+  if($payment){
+   try{return redirect()->away(app(\App\Billing\StripeCheckout::class)->session($payment,route('platform.customer.orders')));}
+   catch(\Throwable){return redirect()->route('platform.customer.orders')->withErrors(['payment'=>'Checkout could not be confirmed. Your inactive setup is saved. Contact support to reconcile this payment attempt before starting another.']);}
+  }
   return redirect()->route('platform.customer.orders')->with('notice','Package request submitted for review. No payment or provisioning has occurred.');
  }
  public function order(Request $r){
