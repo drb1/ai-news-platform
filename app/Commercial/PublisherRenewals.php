@@ -23,7 +23,7 @@ final class PublisherRenewals{
   $q=json_decode($order->package_quote,true,512,JSON_THROW_ON_ERROR);
   $details=json_decode($order->onboarding_details,true,512,JSON_THROW_ON_ERROR);
   abort_unless(empty($details['payment_review'])&&empty($details['cancel_at_end'])&&$q['currency']==='GBP'&&!empty($q['hosting'])&&in_array($q['software_period'],['monthly','annual'],true)&&$q['software_period']===$q['hosting']['interval'],409,'Package terms or payment require operator review.');
-  $first=BillingOrder::where('commercial_order_id',$order->id)->where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_package')->where('test_mode',false)->where('status','paid')->firstOrFail();
+  $first=BillingOrder::where('commercial_order_id',$order->id)->where('organisation_id',$order->provisioned_organisation_id)->where('purpose','publisher_package')->where('test_mode',false)->where('status','paid')->sole();
   $licQuery=Licence::where('organisation_id',$first->organisation_id)->with('plan');
   $lic=($lock?$licQuery->lockForUpdate():$licQuery)->sole();
   $siteQuery=Website::where('organisation_id',$first->organisation_id);
@@ -31,9 +31,9 @@ final class PublisherRenewals{
   $contractQuery=DB::table('hosting_contracts')->where('publisher_site_id',$site->id);
   $contract=($lock?$contractQuery->lockForUpdate():$contractQuery)->first();
   abort_unless($lic->kind==='subscription'&&$lic->status==='active'&&$lic->ends_at&&(int)$lic->plan_id===(int)$q['plan_id']&&$lic->plan&&$lic->plan->included_ai_daily==$q['included_ai_daily']&&$lic->plan->features==$q['features']&&(int)$lic->plan->website_limit===(int)$q['website_limit']&&(int)$lic->plan->editor_limit===(int)$q['editor_limit']&&$lic->ai_mode===($q['included_ai_daily']!==null?'gateway':'disabled'),409,'Licence changed or suspended.');
-  abort_unless(!$site->remote_server_id&&$site->domain_verified_at&&PlatformDomains::managed($site->domain)&&($site->active||!empty($details['renewal_expired'])),409,'Website needs operator review.');
+  abort_unless(!$site->remote_server_id&&$site->domain_verified_at&&PlatformDomains::managed($site->domain)&&($site->active||(($details['renewal_expired']??null)===$lic->ends_at->copy()->utc()->toDateString()&&config('commercial.self_service_wildcard_ready'))),409,'Website needs operator review.');
   $start=CarbonImmutable::parse($lic->ends_at)->utc()->startOfDay();
-  abort_unless($lic->ends_at->utc()->format('H:i:s')==='00:00:00'&&$contract&&$contract->next_bill_on===$start->toDateString()&&(int)$contract->hosting_package_id===(int)$q['hosting']['id']&&(int)$contract->monthly_price_pence===(int)$q['hosting']['monthly_pence']&&$contract->billing_interval===$q['hosting']['interval']&&\App\Hosting\StoragePolicy::decode($contract->storage_policy)==$q['hosting']['storage_policy'],409,'Hosting terms changed; reconcile before renewal.');
+  abort_unless($lic->ends_at->copy()->utc()->format('H:i:s')==='00:00:00'&&$contract&&$contract->next_bill_on===$start->toDateString()&&(int)$contract->hosting_package_id===(int)$q['hosting']['id']&&(int)$contract->monthly_price_pence===(int)$q['hosting']['monthly_pence']&&$contract->billing_interval===$q['hosting']['interval']&&\App\Hosting\StoragePolicy::decode($contract->storage_policy)==$q['hosting']['storage_policy'],409,'Hosting terms changed; reconcile before renewal.');
   $end=$q['software_period']==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
   $hosting=(int)$q['hosting']['first_period_pence'];$total=(int)$q['software_amount_minor']+$hosting;
   abort_unless($total>=30&&$total<=1000000&&$hosting>0,409);
@@ -80,10 +80,10 @@ final class PublisherRenewals{
  /** Scheduled reminders and opt-in expiry enforcement. Never creates or charges a payment. */
  public function maintain(int $limit=100):int{
   if(!self::enabled())return 0;
-  $today=CarbonImmutable::today('UTC');$count=0;
-  $orders=DB::table('commercial_orders')->where('status','fulfilled')->whereIn('provisioned_organisation_id',self::combinedOrganisations())->whereIn('provisioned_organisation_id',Licence::where('kind','subscription')->where('ends_at','<=',$today->addDays(14))->select('organisation_id'))->orderBy('id')->lazyById(100);
+  $today=CarbonImmutable::today('UTC');$count=0;$cursor=(int)\Illuminate\Support\Facades\Cache::get('commercial:renewals:cursor',0);$last=$cursor;$scanned=0;
+  $orders=DB::table('commercial_orders')->where('status','fulfilled')->whereIn('provisioned_organisation_id',self::combinedOrganisations())->whereIn('provisioned_organisation_id',Licence::where('kind','subscription')->where('ends_at','<=',$today->addDays(14))->select('organisation_id'))->where('id','>',$cursor)->orderBy('id')->limit(max(1,min(500,$limit)))->get();
   foreach($orders as $candidate){
-   if($count>=max(1,min(500,$limit)))break;
+   $last=(int)$candidate->id;$scanned++;
    try{$changed=DB::transaction(function()use($candidate,$today){
     Organisation::lockForUpdate()->findOrFail($candidate->provisioned_organisation_id);
     $o=DB::table('commercial_orders')->where('id',$candidate->id)->lockForUpdate()->first();if(!$o)return false;
@@ -103,6 +103,7 @@ final class PublisherRenewals{
     return false;
    });if($changed)$count++;}catch(\Throwable $e){\Illuminate\Support\Facades\Log::warning('Package renewal requires review',['order_id'=>$candidate->id,'exception'=>get_class($e)]);}
   }
+  \Illuminate\Support\Facades\Cache::put('commercial:renewals:cursor',$scanned<max(1,min(500,$limit))?0:$last,86400);
   return $count;
  }
 }
