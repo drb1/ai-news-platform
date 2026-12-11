@@ -37,6 +37,17 @@ final class CustomerPortalController{
   $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
   return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
  }
+ public function packageRenew(Request $r,int $order,\App\Commercial\PublisherRenewals $renewals,\App\Billing\StripeCheckout $stripe){
+  $d=$r->validate(['amount'=>'required|integer|min:30|max:1000000','period_start'=>'required|date_format:Y-m-d','confirmed'=>'accepted']);
+  try{
+   $payment=$renewals->reserve($this->id(),(int)$r->session()->get('customer_version',-1),$order,(int)$d['amount'],$d['period_start']);
+   $url=$payment->stripe_session?$stripe->resumePackage($payment):$stripe->session($payment,route('platform.customer.orders'));
+   return $url?redirect()->away($url):back()->with('notice','Renewal payment state refreshed.');
+  }catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){
+   if(in_array($e->getStatusCode(),[403,404],true))throw $e;
+   return back()->withErrors(['renewal'=>'Renewal could not be confirmed. Review the agreement, terms and existing checkout or contact support.']);
+  }catch(\Throwable){return back()->withErrors(['renewal'=>'Payment outcome not confirmed. The recorded order is preserved. Do not create another payment until reconciled.']);}
+ }
  public function packageCheckout(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
   $a=Auth::guard('customer')->user();abort_unless($stripe->packageLiveEnabled(),503);
   $commercial=DB::table('commercial_orders')->where('id',$order)->where('customer_account_id',$a->id)->where('status','approved')->whereNotNull('provisioned_organisation_id')->first();abort_unless($commercial,404);
@@ -158,7 +169,17 @@ final class CustomerPortalController{
   $nonce=(string)Str::uuid();$r->session()->put(['customer_order_nonce'=>$nonce,'customer_order_quote'=>$this->quote($products,$cart),'customer_promotion_quote'=>$terms->snapshot($promotion),'customer_agreement_quote'=>$agreement?->id]);
 
   $packagePayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose','publisher_package')->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
-  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments'));
+  $renewalPayments=\App\Models\BillingOrder::whereIn('commercial_order_id',$orders->pluck('id'))->where('purpose',\App\Commercial\PublisherRenewals::PURPOSE)->where('test_mode',false)->latest('id')->get()->groupBy('commercial_order_id');
+  $renewalQuotes=[];
+  if(\App\Commercial\PublisherRenewals::enabled()&&app(\App\Billing\StripeCheckout::class)->packageLiveEnabled()){
+   foreach($orders as $o){
+    if($o->status!=='fulfilled'||!isset($packagePayments[$o->id]))continue;
+    try{$s=app(\App\Commercial\PublisherRenewals::class)->state($o);
+     if($s['start']->lte(now('UTC')->startOfDay()->addDays(30))&&$s['end']->gt(now('UTC')))$renewalQuotes[$o->id]=['amount'=>$s['total'],'start'=>$s['start']->toDateString(),'end'=>$s['end']->toDateString(),'hosting'=>$s['hosting']];
+    }catch(\Throwable){}
+   }
+  }
+  return view('customer.orders',compact('orders','items','cart','products','nonce','promotion','agreement','packagePayments','renewalPayments','renewalQuotes'));
  }
  private function quote(iterable $products,array $cart):array{
   $quote=[];foreach($products as $p)$quote[(int)$p->id]=['name'=>$p->name,'kind'=>$p->kind,'interval'=>$p->interval,'unit_pence'=>(int)$p->amount_pence,'quantity'=>(int)$cart[$p->id]];
