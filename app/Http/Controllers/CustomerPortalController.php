@@ -88,13 +88,13 @@ final class CustomerPortalController{
  }
  private function renewPackage(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
   abort_unless($stripe->renewalLiveEnabled(),503);
-  $d=$r->validate(['renewal_start'=>'required|date_format:Y-m-d','renewal_amount'=>'required|integer|min:30|max:1000000','renewal_confirmed'=>'accepted']);
+  $d=$r->validate(['renewal_start'=>'required|date_format:Y-m-d','renewal_amount'=>'required|integer|min:30|max:1000000','renewal_plan'=>'required|integer|min:1','renewal_period'=>'required|in:monthly,annual','renewal_confirmed'=>'accepted']);
   $id=$this->id();
   try{
    $payment=DB::transaction(function()use($r,$id,$order,$d){
     $a=CustomerAccount::lockForUpdate()->findOrFail($id);
     abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$a)&&\App\Commercial\CustomerSecurity::mfaValid($r,$a),403);
-    return app(\App\Commercial\PackageRenewal::class)->create($a,$order,$d['renewal_start'],(int)$d['renewal_amount']);
+    return app(\App\Commercial\PackageRenewal::class)->create($a,$order,$d['renewal_start'],(int)$d['renewal_amount'],null,(int)$d['renewal_plan'],$d['renewal_period']);
    },3);
    if($payment->stripe_session){
     $url=$stripe->resumePackage($payment);
