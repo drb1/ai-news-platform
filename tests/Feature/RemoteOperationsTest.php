@@ -48,7 +48,7 @@ final class RemoteOperationsTest extends TestCase{
   $article=app(CurrentSite::class)->run($site,function()use($owner,$image){$category=Category::create(['slug'=>'news','name_ne'=>'News','name_en'=>'News']);return Article::create(['category_id'=>$category->id,'user_id'=>$owner->id,'title'=>'Preserved','slug'=>'preserved','body'=>'Original','status'=>'published','published_at'=>now()->subDay(),'image_path'=>$image]);});
   $ad=app(CurrentSite::class)->run($site,function()use($owner,$image){
    $asset=\App\Models\MediaAsset::create(['name'=>'Campaign creative','path'=>$image,'user_id'=>$owner->id]);
-   return \App\Models\Advertisement::create(['media_asset_id'=>$asset->id,'name'=>'Relocated campaign','placement'=>'home_top','destination'=>'https://example.test','active'=>true]);
+   return \App\Models\Advertisement::create(['media_asset_id'=>$asset->id,'name'=>'Relocated campaign','placement'=>'home_top','destination'=>'https://example.test','starts_at'=>now()->subMinute(),'active'=>true]);
   });
   DB::table('advertisement_daily_metrics')->insert(['website_id'=>$site->id,'advertisement_id'=>$ad->id,'day'=>now('UTC')->toDateString(),'impressions'=>12,'clicks'=>3]);
   $root=sys_get_temp_dir().'/relocation-'.bin2hex(random_bytes(8));mkdir($root,0700);$snapshot=$root.'/snapshot';mkdir($snapshot,0700);$dest=$root.'/target';mkdir($dest,0700);
