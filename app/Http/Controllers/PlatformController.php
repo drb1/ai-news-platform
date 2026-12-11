@@ -151,7 +151,7 @@ class PlatformController {
    if($custom)$this->audit('plan.custom_assigned',$plan,['organisation_id'=>$org->id,'features'=>$plan->features,'website_limit'=>$plan->website_limit,'editor_limit'=>$plan->editor_limit]);
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
    if($linkedOrder){
-    DB::table('customer_organisations')->insert(['customer_account_id'=>$linkedOrder->customer_account_id,'organisation_id'=>$org->id,'created_at'=>now(),'updated_at'=>now()]);
+    DB::table('customer_organisations')->insert(['customer_account_id'=>$linkedOrder->customer_account_id,'organisation_id'=>$org->id]);
     DB::table('commercial_orders')->where('id',$linkedOrder->id)->update(['provisioned_organisation_id'=>$org->id,'updated_at'=>now()]);
     $this->audit('organisation.package_provisioned',$org,['order_id'=>$linkedOrder->id,'website_id'=>$site->id,'operator_confirmation'=>$orderInput['package_payment_note']]);
    }
