@@ -44,6 +44,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
    Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1,platform-cart:')->name('cart');
    Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');
+   Route::post('/orders/{order}/checkout',[\App\Http\Controllers\CustomerPortalController::class,'packageCheckout'])->whereNumber('order')->middleware('throttle:5,1,customer-package-checkout:')->name('package.checkout');
    Route::post('/orders',[\App\Http\Controllers\CustomerPortalController::class,'order'])->middleware('throttle:5,1,platform-order:')->name('order');
    Route::get('/statements/{kind}/{invoice}',[\App\Http\Controllers\CustomerPortalController::class,'statement'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->name('statement');
    Route::post('/statements/{kind}/{invoice}/checkout',[\App\Http\Controllers\CustomerPortalController::class,'checkout'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->middleware('throttle:5,1,platform-checkout:')->name('checkout');
