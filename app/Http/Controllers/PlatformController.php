@@ -214,6 +214,11 @@ class PlatformController {
    if($d['active']&&\App\Models\BillingOrder::where('organisation_id',$org->id)->where('purpose','publisher_package')->exists()&&!\App\Models\BillingOrder::where('organisation_id',$org->id)->where('purpose','publisher_package')->where('status','paid')->exists())throw ValidationException::withMessages(['active'=>'Reconcile the combined checkout before activation.']);
    if($d['active']&&!$org->licence()->firstOrFail()->isActive())throw ValidationException::withMessages(['active'=>'Activate a valid licence first.']);
    if($d['active']&&!$site->domain_verified_at)throw ValidationException::withMessages(['active'=>'Verify DNS ownership first.']);
+   // A manual website status decision supersedes an automatic expiry pause.
+   $orders=DB::table('commercial_orders')->where('provisioned_organisation_id',$org->id)->whereNotNull('onboarding_details')->lockForUpdate()->get();
+   foreach($orders as $order){$details=json_decode($order->onboarding_details,true,512,JSON_THROW_ON_ERROR);
+    if(array_key_exists('renewal_expired',$details)){unset($details['renewal_expired']);DB::table('commercial_orders')->where('id',$order->id)->update(['onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'updated_at'=>now()]);}
+   }
    $site->update(['active'=>(bool)$d['active']]);$this->audit('website.status',$site,['active'=>$site->active,'ownership_attested'=>(bool)$d['active']]);
   });
   $notice='Website status updated.';
@@ -226,6 +231,7 @@ class PlatformController {
   $rules['ends_at']=$lic->kind==='subscription'?'required|date':'prohibited';
   $d=$r->validate($rules);
   DB::transaction(function()use($organisation,$d){
+   Organisation::lockForUpdate()->findOrFail($organisation->id);
    $lic=$organisation->licence()->lockForUpdate()->firstOrFail();
    if($d['status']==='active'&&\App\Models\BillingOrder::where('organisation_id',$organisation->id)->where('purpose','publisher_package')->exists()&&!\App\Models\BillingOrder::where('organisation_id',$organisation->id)->where('purpose','publisher_package')->where('status','paid')->exists())throw ValidationException::withMessages(['status'=>'Reconcile combined checkout before activating the licence.']);
    $old=$lic->only(['status','ends_at','hosting_until','updates_until']);
