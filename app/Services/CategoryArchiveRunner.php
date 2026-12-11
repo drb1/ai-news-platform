@@ -98,7 +98,7 @@ final class CategoryArchiveRunner{
   $s=$this->site();$org=$s->organisation_id;
   $policy=DB::table('publisher_ai_policies')->where('organisation_id',$org)->first();
   if(!$policy)return 0;
-  $q=DB::table('global_ai_requests')->where('organisation_id',$org);
+  $q=DB::table('global_ai_requests')->where('organisation_id',$org)->where('historical_batch',false);
   return max(0,min((int)$policy->daily_units-(int)(clone $q)->where('created_at','>=',now()->startOfDay())->sum('units'),(int)$policy->monthly_units-(int)(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('units')));
  }
  private function settle(string $id,string $gid):void{

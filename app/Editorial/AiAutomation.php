@@ -33,8 +33,9 @@ final class AiAutomation{
       ->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%'])
       ->whereDoesntHave('outputs',fn($b)=>$b->where('kind',$kind)->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))
       ->whereNotExists(fn($b)=>$b->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind',$kind)->where(fn($b)=>$b->whereNull('ai_usages.error_code')->orWhere('ai_usages.error_code','!=','gateway_allowance_exhausted')));
+     if(array_key_exists('historical_enabled',$site->editorial_ai_limits??[]))$q->whereNull('legacy_id');
      if($kind==='thumbnail')$q->whereNull('image_path');
-     foreach($q->orderByRaw('CASE WHEN legacy_id IS NULL THEN 0 ELSE 1 END')->orderByRaw('CASE WHEN legacy_id IS NULL THEN id ELSE 0 END DESC')->oldest('id')->limit(20)->get() as $a){
+     foreach($q->orderByRaw('CASE WHEN legacy_id IS NULL THEN 0 ELSE 1 END')->orderByRaw('CASE WHEN legacy_id IS NULL THEN id ELSE 0 END DESC')->orderByRaw('CASE WHEN published_at IS NULL THEN 1 ELSE 0 END')->orderByDesc('published_at')->orderByDesc('id')->limit(20)->get() as $a){
       if(trim(ArticleText::plain($a->body??'',$a->body_format??'plain'))==='')continue;
       if(!empty($a->legacy_data['migration_issues'])&&empty($a->legacy_data['migration_reviewed_at']))continue;
       if(Narration::isAudio($kind)&&!Narration::available($a,Narration::english($kind)))continue;
