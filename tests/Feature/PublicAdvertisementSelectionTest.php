@@ -20,7 +20,7 @@ final class PublicAdvertisementSelectionTest extends TestCase{
   $this->travelTo($now);
   $create=function($site,$placement,$overrides=[])use($user,$now){
    return app(CurrentSite::class)->run($site,function()use($site,$placement,$overrides,$user,$now){
-    $media=MediaAsset::create(['user_id'=>$user->id,'name'=>'Creative','path'=>'sites/'.$site->id.'/library/ad.png']);
+    $media=MediaAsset::firstOrCreate(['path'=>'sites/'.$site->id.'/library/ad.png'],['user_id'=>$user->id,'name'=>'Creative']);
     return Advertisement::create(array_replace(['media_asset_id'=>$media->id,'name'=>'Campaign','placement'=>$placement,'destination'=>'https://example.test','active'=>true,'starts_at'=>$now->copy()->subHour(),'ends_at'=>null],$overrides));
    });
   };
