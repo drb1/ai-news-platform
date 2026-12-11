@@ -69,6 +69,20 @@ class StripeCheckout {
   abort_unless(BillingOrder::whereKey($order->id)->where('status','pending')->whereNull('stripe_session')->update(['stripe_session'=>$session['id']])===1,409);
   return $session['url'];
  }
+ /** Resume an existing package checkout, never generate a second session blindly. */
+ public function resumePackage(BillingOrder $order):?string{
+  abort_unless($this->packageLiveEnabled()&&$order->purpose==='publisher_package'&&!$order->test_mode&&$order->status==='pending',409);
+  $sid=$order->stripe_session;
+  abort_unless(is_string($sid)&&strlen($sid)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sid),409,'Checkout session must be reconciled by support.');
+  $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sid)->throw()->json();
+  abort_unless(is_array($s)&&($s['id']??null)===$sid&&($s['client_reference_id']??null)===$order->reference&&($s['metadata']['order_reference']??null)===$order->reference&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$order->amount_minor&&($s['currency']??null)==='gbp',409);
+  if(($s['status']??null)==='open'&&($s['payment_status']??null)==='unpaid'){
+   $url=$s['url']??null;abort_unless(is_string($url)&&parse_url($url,PHP_URL_SCHEME)==='https'&&parse_url($url,PHP_URL_HOST)==='checkout.stripe.com',409);
+   return $url;
+  }
+  $this->settle($order,$s,($s['status']??null)==='expired'?'checkout.session.expired':'checkout.session.completed',true);
+  return null;
+ }
  public function webhook(Request $r):void{
   $live=$this->gatewaySettlementEnabled();abort_unless($live||$this->enabled(),503);
   $raw=$r->getContent();abort_if(strlen($raw)>1048576,413);$header=(string)$r->header('Stripe-Signature');$timestamp=null;$signatures=[];
