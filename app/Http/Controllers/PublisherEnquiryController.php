@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\{Auth,DB};
 final class PublisherEnquiryController{
  private function publicHost():void{abort_if(config('remote.mode')||request()->getHost()!==\App\Tenancy\PlatformDomains::publicHost(),404);}
  public function form(){
-  $this->publicHost();return response()->view('platform.apply',['prices'=>PlanPrice::with('plan')->whereHas('plan',fn($q)=>$q->where('active',true))->where('amount_minor','>',0)->orderBy('currency')->orderBy('plan_id')->get()])->header('Cache-Control','private, no-store');
+  $this->publicHost();return response()->view('platform.apply',['planGroups'=>\App\Commercial\PublicPlanCatalogue::groups()])->header('Cache-Control','private, no-store');
  }
  public function submit(Request $r){
   $this->publicHost();$d=$r->validate(['publisher'=>'required|string|max:150','contact'=>'required|string|max:150','email'=>'required|email|max:254','domain'=>'nullable|string|max:253','hosting'=>'required|in:managed,self-hosted','licence'=>'required|in:subscription,lifetime,undecided','message'=>'nullable|string|max:2000','consent'=>'accepted','website_url'=>'nullable|size:0']);
