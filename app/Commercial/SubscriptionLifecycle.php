@@ -10,7 +10,8 @@ final class SubscriptionLifecycle{
  public function enabled():bool{return !config('remote.mode')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&config('billing.subscription_lifecycle_enabled')&&app(StripeCheckout::class)->renewalLiveEnabled();}
  public static function graceDays():int{return max(0,min(30,(int)config('billing.subscription_grace_days',7)));}
  public static function reminderDays():array{
-  $days=array_map('intval',explode(',',(string)config('billing.subscription_reminder_days','7,3,0')));
+  $raw=array_map('trim',explode(',',(string)config('billing.subscription_reminder_days','7,3,0')));
+  $days=array_map('intval',array_filter($raw,fn($n)=>preg_match('/^[0-9]{1,2}$/D',$n)===1));
   return array_values(array_unique(array_filter($days,fn($n)=>$n>=0&&$n<=14)));
  }
  public function save(object $order,array $details):void{DB::table('commercial_orders')->where('id',$order->id)->update(['onboarding_details'=>json_encode($details,JSON_THROW_ON_ERROR),'updated_at'=>now()]);}
@@ -29,11 +30,11 @@ final class SubscriptionLifecycle{
    $details=json_decode($o->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
    $quote=$details['current_quote']??json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR);
    $plans=PlanPrice::where('currency','GBP')->whereIn('period',['monthly','annual'])->where('amount_minor','>',0)->whereIn('plan_id',\App\Models\Plan::where('active',true)->where('code','not like','private-custom-%')->select('id'))->orderBy('amount_minor')->limit(50)->get();
-   $choices=[];
+   $choices=[];$members=Website::findOrFail($t['site_id'])->members()->count();
    foreach($plans as $price){
     if((int)$price->id===(int)$quote['price_id'])continue;
     $plan=\App\Models\Plan::find($price->plan_id);
-    if(!$plan||!in_array('cms',$plan->features??[],true))continue;
+    if(!$plan||!in_array('cms',$plan->features??[],true)||$members>$plan->editor_limit||$plan->website_limit<1)continue;
     $hosting=(int)($quote['hosting']['monthly_pence']??0)*($price->period==='annual'?12:1);
     $choices[]=['id'=>$price->id,'name'=>$plan->name,'period'=>$price->period,'total'=>(int)$price->amount_minor+$hosting];
    }
