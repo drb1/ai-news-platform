@@ -15,7 +15,7 @@ final class AutomaticTranslation{
    if(AiUsage::where('kind','translation')->whereIn('status',['queued','started'])->exists())return 0;
    if(AiUsage::where('kind','translation')->where('created_at','>=',now()->startOfDay())->count()>=$site->translation_daily_limit)return 0;
    // Only published source revisions are eligible for automatic translation.
-   $eligible=Article::where('is_demo',false)->where('status','published')->where('published_at','<=',now())->whereDoesntHave('outputs',fn($q)=>$q->where('kind','translation')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->whereNotExists(fn($q)=>$q->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind','translation'));
+   $eligible=Article::where('is_demo',false)->where('status','published')->where('published_at','<=',now())->whereDoesntHave('outputs',fn($q)=>$q->where('kind','translation')->whereColumn('ai_outputs.source_hash','articles.current_source_hash'))->whereNotExists(fn($q)=>$q->selectRaw('1')->from('ai_usages')->whereColumn('ai_usages.website_id','articles.website_id')->whereColumn('ai_usages.article_id','articles.id')->whereColumn('ai_usages.source_hash','articles.current_source_hash')->where('ai_usages.kind','translation')->where(fn($b)=>$b->whereNull('ai_usages.error_code')->orWhere('ai_usages.error_code','!=','automatic_translation_waits_for_publication')));
    if(!$english)$eligible->where('source_language','en');
    if(!$nepali)$eligible->where('source_language','ne');
    $eligible->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%']);
