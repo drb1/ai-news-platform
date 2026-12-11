@@ -25,16 +25,16 @@ final class CategoryArchiveRunner{
  private function update(string $id,array $data):void{
   DB::table('category_archive_runs')->where('website_id',$this->site()->id)->where('id',$id)->update($data+['updated_at'=>now()]);
  }
- public function create(array $slugs,array $sources,int $limit,int $budget,int $inputRate,int $outputRate,int $after):array{
+ public function create(array $slugs,array $sources,int $limit,int $budget,int $inputRate,int $outputRate,int $after,bool $publishedOnly=false):array{
   $s=$this->site();$lic=app(Entitlements::class)->requireAi('categorise');
   if($lic->ai_mode!=='gateway'||$budget<1||$budget>1000000000||$limit<1||$limit>10||$after<0)throw new RuntimeException('Invalid migration policy.');
   CategoryArchiveBudget::reserve(1,12000,$inputRate,$outputRate);
-  $service=app(HistoricalCategoryClassification::class);$service->prepare($slugs,1,$after,$sources);
+  $service=app(HistoricalCategoryClassification::class);$service->prepare($slugs,1,$after,$sources,null,$publishedOnly);
   $model=(string)app(GlobalAi::class)->value('openai_model');
   if($model==='')throw new RuntimeException('Model required.');
   $last=(int)Article::whereNotNull('legacy_id')->max('id');
   $id=(string)Str::uuid();
-  $policy=['allow'=>$slugs,'source'=>$sources,'limit'=>$limit,'budget_microusd'=>$budget,'input_rate'=>$inputRate,'output_rate'=>$outputRate,'model'=>$model,'last_id'=>$last];
+  $policy=['allow'=>$slugs,'source'=>$sources,'limit'=>$limit,'budget_microusd'=>$budget,'input_rate'=>$inputRate,'output_rate'=>$outputRate,'model'=>$model,'last_id'=>$last,'published_only'=>$publishedOnly];
   DB::transaction(function()use($s,$id,$policy,$after){
    Website::lockForUpdate()->findOrFail($s->id);
    if(DB::table('category_archive_runs')->where('website_id',$s->id)->whereIn('status',['ready','paused','blocked','budget'])->exists())throw new RuntimeException('An unfinished archive run already exists.');
@@ -67,7 +67,7 @@ final class CategoryArchiveRunner{
     $r=$this->row($id);if($r->status!=='ready'||$r->pending_group)break;
     $p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
     if(app(GlobalAi::class)->value('openai_model')!==$p['model'])throw new RuntimeException('Configured model changed.');
-    $g=$service->prepare($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],(int)$p['last_id']);
+    $g=$service->prepare($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],(int)$p['last_id'],(bool)($p['published_only']??false));
     if(!$g['count']){$this->update($id,['status'=>'complete']);break;}
     $remaining=$this->gatewayRemaining();
     if($remaining<$g['count'])break;
@@ -83,7 +83,7 @@ final class CategoryArchiveRunner{
     });
     if(!$ok)break;
     try{
-     $result=$service->classify($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],$g['input_bytes'],$gid,(int)$p['last_id'],$g['states']);
+     $result=$service->classify($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],$g['input_bytes'],$gid,(int)$p['last_id'],$g['states'],(bool)($p['published_only']??false));
      if(($result['group']??null)!==$gid||($result['count']??0)!==$g['count'])throw new RuntimeException('Unexpected group result.');
      $this->settle($id,$gid);
     }catch(\Throwable){
