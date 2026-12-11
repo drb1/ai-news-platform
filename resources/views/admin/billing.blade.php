@@ -2,7 +2,7 @@
 @section('title','Billing and AI')
 @section('content')
 <h1>Billing &amp; AI settings</h1><p><a href="{{ route('billing.hosting') }}">Hosting &amp; usage dashboard</a></p>
-<div class="card"><h2>{{ $licence->plan->name }} — {{ ucfirst($licence->kind) }}</h2><p>{{ $licence->isActive()?'Active':'Inactive' }} · {{ $licence->ends_at?->toDateString() ?? 'No fixed expiry' }}</p><p>Hosting and updates are separate from software access.</p><p>Sandbox checkout only. No real payment, VAT invoice or automatic renewal is supported.</p>
+<div class="card"><h2>{{ $licence->plan->name }} — {{ ucfirst($licence->kind) }}</h2><p>{{ $licence->isActive()?'Active':'Inactive' }} · {{ $licence->ends_at?->toDateString() ?? 'No fixed expiry' }}</p><p>Hosting and updates are separate from software access.</p><p>Software renewal checkout remains sandbox-only. Live AI top-ups, when enabled, are separate from software renewal.</p>
 @if(request('checkout'))<p>Checkout return is not proof of payment. Refresh after the signed webhook is processed.</p>@endif
 @if($enabled && $licence->kind==='subscription')
 @foreach($prices as $price)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="software"><input type="hidden" name="selection" value="{{ $price->id }}"><button class="button">Test {{ $price->period }} — £{{ number_format($price->amount_minor/100,2) }}</button></form>@endforeach
@@ -12,15 +12,20 @@
 <div class="card"><h2>Global AI allowance</h2>@if($gatewayBalance!==null)<p>Prepaid gateway balance: £{{ number_format($gatewayBalance/100,2) }}.</p>@else<p>Global AI budget and balance are managed by the central operator.</p>@endif@if(!empty($includedDaily))
 <h3>Today's included AI usage</h3><p>Resets daily (server billing timezone). Once included operations are used, additional requests use the prepaid balance, subject to usage and spending limits. Archive jobs are billed separately.</p>
 <div class="table-scroll"><table><thead><tr><th>Operation</th><th>Used</th><th>Included daily</th><th>Remaining</th></tr></thead><tbody>@foreach($includedDaily as $kind=>$limit)<tr><td>{{ ucfirst($kind) }}</td><td>{{ (int)($includedUsed[$kind]??0) }}</td><td>{{ $limit }}</td><td>{{ max(0,$limit-(int)($includedUsed[$kind]??0)) }}</td></tr>@endforeach</tbody></table></div>
-@endif<p>Contact the platform operator for top-ups or allowance changes.</p></div>
 @endif
+@if($gatewayTopupsEnabled)<h3>Buy AI credits</h3><p>100 credits = £1 of prepaid AI usage. Credits are applied only after payment verification.</p><div class="form-grid">@foreach($gatewayAmounts as $amount)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="gateway_credits"><input type="hidden" name="selection" value="{{ $amount }}"><button class="button">{{ number_format($amount) }} credits — £{{ number_format($amount/100,2) }}</button></form>@endforeach</div>@else<p>Contact the platform operator for top-ups or allowance changes.</p>@endif
+</div>
+@endif
+@if($gatewayEntries!==null && ($licence->ai_mode==='gateway'||$gatewayEntries->total()>0))<div class="card"><h2>AI wallet transactions</h2><div class="table-scroll"><table><thead><tr><th>Date</th><th>Description</th><th>GBP change</th></tr></thead><tbody>@forelse($gatewayEntries as $entry)<tr><td>{{ $entry->created_at }}</td><td>{{ $entry->reason }}</td><td>{{ $entry->amount_minor>0?'+':'−' }}£{{ number_format(abs($entry->amount_minor)/100,2) }}</td></tr>@empty<tr><td colspan="3">No wallet transactions yet.</td></tr>@endforelse</tbody></table></div>{{ $gatewayEntries->links() }}</div>@endif
+@if($enabled || app()->environment('local','testing'))
 <div class="card"><h2>Sandbox AI credits: {{ $balance }}</h2><p>Test credits have no monetary value. Shared-key generation is blocked unless the local operator explicitly enables it. Credits are deducted per provider attempt; failed attempts require review.</p>
 @if($enabled)@foreach($bundles as $code=>$bundle)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="credits"><input type="hidden" name="selection" value="{{ $code }}"><button class="button">Test purchase {{ $bundle['credits'] }} credits — £{{ number_format($bundle['amount_minor']/100,2) }}</button></form>@endforeach @endif
 </div>
+@endif
 <div class="card"><h2>Bring your own API keys</h2><p>Current mode: {{ $licence->ai_mode }}. Provider calls using your keys are charged by your provider. Blank fields keep existing keys. Choosing another mode disables shared complimentary access until an operator restores it.</p>
 <form method="post" action="{{ route('billing.credentials') }}" class="form-grid">@csrf<label>AI mode<select name="mode">@if($licence->ai_mode==='gateway')<option value="gateway" selected>Central global AI service</option>@endif
 @if($licence->ai_mode==='platform')<option value="platform" selected>Existing complimentary shared access</option>@endif
-<option value="disabled" @selected($licence->ai_mode==='disabled')>Disabled</option><option value="byok" @selected($licence->ai_mode==='byok')>Own API keys</option><option value="prepaid" @selected($licence->ai_mode==='prepaid')>Sandbox prepaid credits</option></select></label>
+<option value="disabled" @selected($licence->ai_mode==='disabled')>Disabled</option><option value="byok" @selected($licence->ai_mode==='byok')>Own API keys</option>@if($enabled||$licence->ai_mode==='prepaid')<option value="prepaid" @selected($licence->ai_mode==='prepaid')>Sandbox prepaid credits</option>@endif</select></label>
 <label>OpenAI key ({{ $openaiConfigured?'configured':'not configured' }})<input type="password" name="openai_key" autocomplete="new-password"></label>
 <h3>Azure Speech setup</h3><p>In <a href="https://portal.azure.com/" target="_blank" rel="noopener noreferrer">Azure Portal</a>, create a Speech resource, open Keys and Endpoint, and copy Key 1 or Key 2 and its resource region (for example uksouth). Save these fields, then test the connection. The key stays encrypted; never paste it into support messages.</p><label>Azure Speech key ({{ $speechConfigured?'configured':'not configured' }})<input type="password" name="speech_key" autocomplete="new-password"></label>
 <label>Azure region<input name="speech_region" value="{{ $speechRegion }}" placeholder="uksouth"></label>
