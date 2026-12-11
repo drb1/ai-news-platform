@@ -9,14 +9,29 @@ class StripeCheckout {
  public function enabled():bool{
   return app()->environment('local','testing')&&config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_test_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_');
  }
+ public function gatewayLiveEnabled():bool{
+  return !config('remote.mode')&&app()->environment('production')&&config('lnn.deployment_role')==='production'&&config('billing.gateway_live_enabled')&&!config('billing.test_enabled')&&str_starts_with((string)config('billing.stripe_secret'),'sk_live_')&&str_starts_with((string)config('billing.webhook_secret'),'whsec_');
+ }
+ public function topupAmounts():array{
+  $amounts=app(\App\Services\GlobalAi::class)->value('topup_amounts_minor');
+  if(!is_array($amounts))return [];
+  return array_values(array_unique(array_filter($amounts,fn($n)=>is_int($n)&&$n>=500&&$n<=100000)));
+ }
  public function order(int $org,int $user,string $purpose,string $selection):BillingOrder{
-  abort_unless($this->enabled(),503,'Stripe sandbox billing is not configured.');
-  return DB::transaction(function()use($org,$user,$purpose,$selection){
+  $live=$purpose==='gateway_credits';
+  abort_unless($live?$this->gatewayLiveEnabled():$this->enabled(),503,'Checkout is not configured.');
+  abort_unless(in_array($purpose,['software','credits','gateway_credits'],true),422);
+  return DB::transaction(function()use($org,$user,$purpose,$selection,$live){
    Organisation::lockForUpdate()->findOrFail($org);
    $lic=Licence::where('organisation_id',$org)->with('plan')->lockForUpdate()->firstOrFail();
    if($lic->status!=='active')throw ValidationException::withMessages(['purchase'=>'Contact support about your licence.']);
-   $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>true];
-   if($purpose==='credits'){
+   $data=['organisation_id'=>$org,'user_id'=>$user,'reference'=>(string)Str::uuid(),'purpose'=>$purpose,'test_mode'=>!$live];
+   if($live){
+    if(!$lic->isActive()||$lic->ai_mode!=='gateway')throw ValidationException::withMessages(['purchase'=>'An active managed AI licence is required.']);
+    if(!ctype_digit($selection)||!in_array((int)$selection,$this->topupAmounts(),true))throw ValidationException::withMessages(['purchase'=>'Choose a current AI top-up amount.']);
+    if(BillingOrder::where('organisation_id',$org)->where('purpose','gateway_credits')->where('test_mode',false)->whereIn('status',['pending','review'])->exists())throw ValidationException::withMessages(['purchase'=>'A top-up is outstanding. Reconcile it before starting another.']);
+    $data+=['currency'=>'GBP','amount_minor'=>(int)$selection,'credits'=>(int)$selection];
+   }elseif($purpose==='credits'){
     if(!in_array($selection,array_keys(config('billing.bundles')),true))throw ValidationException::withMessages(['purchase'=>'Unknown credit bundle.']);
     if(!$lic->isActive())throw ValidationException::withMessages(['purchase'=>'An active software licence is required.']);
     $bundle=config('billing.bundles.'.$selection);
@@ -34,38 +49,65 @@ class StripeCheckout {
   },3);
  }
  public function session(BillingOrder $order,string $returnUrl):string {
-  abort_unless($this->enabled(),503);
-  $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference])->asForm()->connectTimeout(10)->timeout(25)->post('https://api.stripe.com/v1/checkout/sessions',[
+  $live=!$order->test_mode;
+  abort_unless($live?($order->purpose==='gateway_credits'&&$this->gatewayLiveEnabled()):$this->enabled(),503);
+  abort_unless($order->status==='pending'&&!$order->stripe_session,409);
+  $session=Http::withToken(config('billing.stripe_secret'))->withHeaders(['Idempotency-Key'=>'news-'.$order->reference])->asForm()->connectTimeout(10)->timeout(25)->withOptions(['allow_redirects'=>false])->post('https://api.stripe.com/v1/checkout/sessions',[
    'mode'=>'payment','payment_method_types'=>['card'],'adaptive_pricing'=>['enabled'=>'false'],
    'client_reference_id'=>$order->reference,'metadata'=>['order_reference'=>$order->reference],
-   'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>strtolower($order->currency),'unit_amount'=>$order->amount_minor,'product_data'=>['name'=>$order->purpose==='credits'?'Sandbox AI credits':'Sandbox software licence '.$order->period]]]],
+   'line_items'=>[['quantity'=>1,'price_data'=>['currency'=>strtolower($order->currency),'unit_amount'=>$order->amount_minor,'product_data'=>['name'=>$live?'AI gateway credit top-up':($order->purpose==='credits'?'Sandbox AI credits':'Sandbox software licence '.$order->period)]]]],
    'success_url'=>$returnUrl.'?checkout=returned','cancel_url'=>$returnUrl.'?checkout=cancelled',
   ])->throw()->json();
-  if(!is_array($session)||!str_starts_with((string)($session['id']??''),'cs_test_')||parse_url((string)($session['url']??''),PHP_URL_SCHEME)!=='https'||parse_url((string)$session['url'],PHP_URL_HOST)!=='checkout.stripe.com')throw new \RuntimeException('Unexpected checkout response.');
-  $order->update(['stripe_session'=>$session['id']]);
+  if(!is_array($session)||!str_starts_with((string)($session['id']??''),$live?'cs_live_':'cs_test_')||parse_url((string)($session['url']??''),PHP_URL_SCHEME)!=='https'||parse_url((string)$session['url'],PHP_URL_HOST)!=='checkout.stripe.com')throw new \RuntimeException('Unexpected checkout response.');
+  abort_unless(BillingOrder::whereKey($order->id)->where('status','pending')->whereNull('stripe_session')->update(['stripe_session'=>$session['id']])===1,409);
   return $session['url'];
  }
  public function webhook(Request $r):void{
-  abort_unless($this->enabled(),503);
-  $raw=$r->getContent();$header=(string)$r->header('Stripe-Signature');$timestamp=null;$signatures=[];
+  $live=$this->gatewayLiveEnabled();abort_unless($live||$this->enabled(),503);
+  $raw=$r->getContent();abort_if(strlen($raw)>1048576,413);$header=(string)$r->header('Stripe-Signature');$timestamp=null;$signatures=[];
   foreach(explode(',',$header) as $part){[$k,$v]=array_pad(explode('=',trim($part),2),2,'');if($k==='t'&&ctype_digit($v))$timestamp=$v;if($k==='v1')$signatures[]=$v;}
   abort_unless($timestamp&&abs(time()-(int)$timestamp)<=300,400,'Invalid webhook timestamp.');
   $expected=hash_hmac('sha256',$timestamp.'.'.$raw,config('billing.webhook_secret'));
   abort_unless(collect($signatures)->contains(fn($sig)=>hash_equals($expected,$sig)),400,'Invalid webhook signature.');
-  $event=json_decode($raw,true);abort_unless(is_array($event)&&($event['livemode']??null)===false,400);
+  $event=json_decode($raw,true);abort_unless(is_array($event)&&($event['livemode']??null)===$live,400);
   if(!in_array($event['type']??null,['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired'],true))return;
   $s=$event['data']['object']??[];$ref=$s['client_reference_id']??null;
   if(!is_string($ref)||!Str::isUuid($ref)||($s['metadata']['order_reference']??null)!==$ref)return;
   $order=BillingOrder::where('reference',$ref)->first();if(!$order)return;
-  DB::transaction(function()use($order,$s,$event){
+  $this->settle($order,$s,(string)$event['type'],$live);
+ }
+ public function reconcile(string $reference,string $sessionId):string{
+  abort_unless($this->gatewayLiveEnabled(),503);
+  abort_unless(Str::isUuid($reference)&&strlen($sessionId)<=255&&preg_match('/^cs_live_[A-Za-z0-9_]+$/D',$sessionId),422);
+  $order=BillingOrder::where('reference',$reference)->where('purpose','gateway_credits')->where('test_mode',false)->firstOrFail();
+  $s=Http::withToken(config('billing.stripe_secret'))->connectTimeout(5)->timeout(20)->withOptions(['allow_redirects'=>false])->get('https://api.stripe.com/v1/checkout/sessions/'.$sessionId)->throw()->json();
+  abort_unless(is_array($s)&&($s['id']??null)===$sessionId&&($s['client_reference_id']??null)===$reference&&($s['metadata']['order_reference']??null)===$reference&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$order->amount_minor&&($s['currency']??null)==='gbp',409,'Session does not match recorded order.');
+  DB::transaction(function()use($order,$sessionId){
    Organisation::lockForUpdate()->findOrFail($order->organisation_id);
    $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
-   abort_unless($o->test_mode&&$o->stripe_session&&$o->stripe_session===($s['id']??null),409,'Checkout not reconciled yet.');
+   abort_if($o->stripe_session&&$o->stripe_session!==$sessionId,409);
+   if(!$o->stripe_session&&$o->status==='pending')$o->update(['stripe_session'=>$sessionId]);
+  });
+  $this->settle($order,$s,($s['status']??null)==='expired'?'checkout.session.expired':'checkout.session.completed',true);
+  return (string)$order->fresh()->status;
+ }
+ private function settle(BillingOrder $order,array $s,string $eventType,bool $live):void{
+  DB::transaction(function()use($order,$s,$eventType,$live){
+   Organisation::lockForUpdate()->findOrFail($order->organisation_id);
+   $o=BillingOrder::lockForUpdate()->findOrFail($order->id);
+   abort_unless($o->test_mode===!$live&&($live?$o->purpose==='gateway_credits':$o->purpose!=='gateway_credits')&&$o->stripe_session&&$o->stripe_session===($s['id']??null),409,'Checkout not reconciled yet.');
    if($o->status==='paid'||$o->status==='review')return;
-   if($event['type']==='checkout.session.expired'){if($o->status==='pending')$o->update(['status'=>'expired']);return;}
+   if($eventType==='checkout.session.expired'){if($live)abort_unless(($s['status']??null)==='expired'&&($s['payment_status']??null)==='unpaid'&&($s['livemode']??null)===true&&($s['mode']??null)==='payment'&&($s['amount_total']??null)===$o->amount_minor&&($s['currency']??null)==='gbp',400);if($o->status==='pending')$o->update(['status'=>'expired']);return;}
    if(($s['payment_status']??null)!=='paid')return;
-   abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===false&&($s['amount_total']??null)===$o->amount_minor&&strtoupper((string)($s['currency']??''))===$o->currency&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400,'Payment does not match order.');
+   abort_unless(($s['mode']??null)==='payment'&&($s['livemode']??null)===$live&&($s['amount_total']??null)===$o->amount_minor&&strtoupper((string)($s['currency']??''))===$o->currency&&is_string($s['payment_intent']??null)&&str_starts_with($s['payment_intent'],'pi_'),400,'Payment does not match order.');
    if($o->status!=='pending'){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
+   if($live){
+    abort_unless($o->currency==='GBP'&&$o->credits===$o->amount_minor,409);
+    // Payment was verified; credit remains owned by the organisation even if its licence expired meanwhile.
+    app(GatewayWallet::class)->creditPayment($o->organisation_id,$o->amount_minor,$s['payment_intent']);
+    $o->update(['status'=>'paid','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);
+    return;
+   }
    $lic=Licence::where('organisation_id',$o->organisation_id)->with('plan')->lockForUpdate()->firstOrFail();
    if($o->purpose==='software'){
     if($lic->status!=='active'||$lic->kind!=='subscription'||$lic->plan_id!==$o->plan_id){$o->update(['status'=>'review','stripe_payment'=>$s['payment_intent'],'paid_at'=>now()]);return;}
