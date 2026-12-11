@@ -25,7 +25,7 @@ final class GlobalAi{
   if(!$policy||$policy->daily_units<=0||$policy->monthly_units<=0)return 'No global AI allowance.';
   $units=self::weight($kind);$price=(int)($settings['operation_prices_minor'][$kind]??0);
   $q=DB::table('global_ai_requests')->where('organisation_id',$site->organisation_id);
-  if((clone $q)->where('created_at','>=',now()->startOfDay())->sum('units')+$units>$policy->daily_units||(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('units')+$units>$policy->monthly_units)return 'Global AI allowance exhausted.';
+  if((clone $q)->where('historical_batch',false)->where('created_at','>=',now()->startOfDay())->sum('units')+$units>$policy->daily_units||(clone $q)->where('historical_batch',false)->where('created_at','>=',now()->startOfMonth())->sum('units')+$units>$policy->monthly_units)return 'Global AI allowance exhausted.';
   if(($policy->monthly_budget_minor!==null||$policy->prepaid_required)&&$price<1)return 'A nonzero operation price is required for monetary controls.';
   if($policy->monthly_budget_minor!==null&&(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('reserved_minor')+$price>$policy->monthly_budget_minor)return 'Monthly gateway spending limit reached.';
   return null;
@@ -59,7 +59,7 @@ final class GlobalAi{
    abort_unless($policy&&$policy->daily_units>0&&$policy->monthly_units>0,403,'No global AI allowance.');
    $q=DB::table('global_ai_requests')->where('organisation_id',$org);
    abort_if((clone $q)->where('request_id',$id)->exists(),409,'Request already recorded; no automatic retry.');
-   abort_if((clone $q)->where('created_at','>=',now()->startOfDay())->sum('units')+$units>$policy->daily_units||(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('units')+$units>$policy->monthly_units,429,'Global AI allowance exhausted.');
+   abort_if((clone $q)->where('historical_batch',false)->where('created_at','>=',now()->startOfDay())->sum('units')+$units>$policy->daily_units||(clone $q)->where('historical_batch',false)->where('created_at','>=',now()->startOfMonth())->sum('units')+$units>$policy->monthly_units,429,'Global AI allowance exhausted.');
    $financial=$policy->monthly_budget_minor!==null||$policy->prepaid_required;
    abort_if($financial&&$price<1,403,'A nonzero operation price is required for monetary controls.');
    if($policy->monthly_budget_minor!==null)abort_if((clone $q)->where('created_at','>=',now()->startOfMonth())->sum('reserved_minor')+$price>$policy->monthly_budget_minor,429,'Monthly gateway spending limit reached.');
