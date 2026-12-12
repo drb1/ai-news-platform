@@ -29,26 +29,53 @@ final class HistoricalCategoryClassification
         return ['id'=>(int)$a->id,'source_hash'=>$a->sourceHash(),'revision'=>(int)$a->revision,'primary'=>$a->category_id===null?null:(int)$a->category_id,'additional'=>array_values(array_map('intval',$a->additional_category_ids??[])),'status'=>$a->status];
     }
 
-    public function prepare(array $slugs,int $limit,int $after,array $sourceIds=[],?int $lastId=null,bool $publishedOnly=false):array {
+    /** Freeze eligible IDs; prior applied results may be revisited only if explicitly flagged. */
+    public function secondaryCandidates(array $sources,int $lastId):array {
+        $site=$this->site();
+        if(!$sources||$lastId<1)throw new RuntimeException('Explicit source categories and archive bound required.');
+        $flagged=[];$excluded=[];
+        foreach(DB::table('category_classification_groups')->where('website_id',$site->id)->whereIn('status',['started','uncertain','review','applied'])->cursor() as $row){
+            $snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
+            $results=json_decode($row->results??'null',true,512,JSON_THROW_ON_ERROR)??[];
+            foreach($snapshot['states'] as $state){
+                $id=(int)$state['id'];
+                if($row->status==='applied'&&empty($snapshot['secondary'])&&($results[$id]['requires_review']??false)===true)$flagged[$id]=true;
+                else $excluded[$id]=true;
+            }
+        }
+        $q=Article::where('id','<=',$lastId)->where('is_demo',false)->whereNotNull('legacy_id')->whereIn('category_id',$sources)
+            ->whereIn('status',['published','draft','review','archived'])->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%']);
+        $ids=[];
+        foreach($q->orderBy('id')->get(['id','status']) as $a){
+            $id=(int)$a->id;
+            if(!isset($excluded[$id])&&($a->status!=='published'||isset($flagged[$id])))$ids[]=$id;
+        }
+        if(count($ids)>10000)throw new RuntimeException('Secondary selection exceeds 10000 articles.');
+        return $ids;
+    }
+
+    public function prepare(array $slugs,int $limit,int $after,array $sourceIds=[],?int $lastId=null,bool $publishedOnly=false,?array $secondaryIds=null):array {
         $this->site();
         if($limit<1||$limit>10||$after<0)throw new RuntimeException('Group limit must be 1–10.');
         $categories=$this->categories($slugs);
-        $q=Article::where('id','>',$after)->where('is_demo',false)->whereNotNull('legacy_id')->whereIn('status',$publishedOnly?['published']:['published','draft','review'])
+        $q=Article::where('id','>',$after)->where('is_demo',false)->whereNotNull('legacy_id')->whereIn('status',$secondaryIds!==null?['published','draft','review','archived']:($publishedOnly?['published']:['published','draft','review']))
             ->whereRaw("LOWER(COALESCE(body, '')) NOT LIKE ?",['%lorem ipsum%']);
+        if($secondaryIds!==null){if(!$sourceIds)throw new RuntimeException('Secondary source categories required.');$q->whereIntegerInRaw('id',$secondaryIds);}
         if($lastId!==null)$q->where('id','<=',$lastId);
         if($sourceIds)$q->whereIn('category_id',$sourceIds);
         $articles=[];$states=[];
         foreach($q->orderBy('id')->limit($limit)->get() as $a){
             $plain=ArticleText::plain($a->body,$a->body_format??'plain');
             $articles[]=['id'=>(int)$a->id,'title'=>$a->title,'body'=>mb_substr($plain,0,2500),'truncated'=>mb_strlen($plain)>2500];
+            if($secondaryIds!==null)$articles[count($articles)-1]['has_video']=(bool)$a->youtube_id;
             $states[]=$this->state($a);
         }
         if(!$articles)return ['count'=>0,'next_after'=>$after];
-        $request=CategoryClassificationCodec::request($articles,$categories);
+        $request=CategoryClassificationCodec::request($articles,$categories,$secondaryIds!==null);
         return ['count'=>count($articles),'next_after'=>end($states)['id'],'input_bytes'=>strlen($request['input']),'categories'=>$categories,'states'=>$states,'request'=>$request];
     }
 
-    public function classify(array $slugs,int $limit,int $after,array $sourceIds,int $maxInputBytes,?string $groupId=null,?int $lastId=null,?array $expectedStates=null,bool $publishedOnly=false):array {
+    public function classify(array $slugs,int $limit,int $after,array $sourceIds,int $maxInputBytes,?string $groupId=null,?int $lastId=null,?array $expectedStates=null,bool $publishedOnly=false,?array $secondaryIds=null):array {
         $site=$this->site();
         $lic=app(Entitlements::class)->requireAi('categorise');
         if($lic->ai_mode!=='gateway')throw new RuntimeException('Historical categorisation currently supports central gateway billing only.');
@@ -56,7 +83,7 @@ final class HistoricalCategoryClassification
         $lock=Cache::lock('category-classification:'.$site->id,300);
         if(!$lock->get())throw new RuntimeException('Classification already running.');
         try{
-            $group=$this->prepare($slugs,$limit,$after,$sourceIds,$lastId,$publishedOnly);
+            $group=$this->prepare($slugs,$limit,$after,$sourceIds,$lastId,$publishedOnly,$secondaryIds);
             if($expectedStates!==null&&($group['states']??[])!==$expectedStates)throw new RuntimeException('Article selection changed after reservation.');
             if(!$group['count'])return $group;
             if($group['input_bytes']>$maxInputBytes)throw new RuntimeException('Input exceeds explicit ceiling.');
@@ -64,13 +91,19 @@ final class HistoricalCategoryClassification
             if(!Str::isUuid($id))throw new RuntimeException('Invalid group identifier.');
             // Persist before provider call. A failed/uncertain group must not be automatically replayed.
             $snapshot=['categories'=>$group['categories'],'states'=>$group['states']];
+            if($secondaryIds!==null)$snapshot['secondary']=true;
             DB::transaction(function()use($site,$id,$snapshot){
                 Website::lockForUpdate()->findOrFail($site->id);
                 $prior=DB::table('category_classification_groups')->where('website_id',$site->id)->whereIn('status',['started','uncertain','review','applied'])->cursor();
                 $ids=array_column($snapshot['states'],'id');
                 foreach($prior as $row){
                     $old=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
-                    if(array_intersect($ids,array_column($old['states'],'id')))throw new RuntimeException('Group overlaps an existing classification. Inspect previous group before proceeding.');
+                    $overlap=array_intersect($ids,array_column($old['states'],'id'));
+                    if(!$overlap)continue;
+                    if(empty($snapshot['secondary'])||!empty($old['secondary'])||$row->status!=='applied')throw new RuntimeException('Group overlaps an existing classification. Inspect previous group before proceeding.');
+                    $previous=json_decode($row->results??'null',true,512,JSON_THROW_ON_ERROR)??[];
+                    foreach($overlap as $articleId)if(($previous[$articleId]['requires_review']??false)!==true)throw new RuntimeException('Secondary classification cannot repeat an accepted result.');
+
                 }
                 DB::table('category_classification_groups')->insert(['id'=>$id,'website_id'=>$site->id,'status'=>'started','snapshot'=>json_encode($snapshot,JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
             });
@@ -78,7 +111,7 @@ final class HistoricalCategoryClassification
                 $response=app(GlobalAi::class)->execute($site,'categorise',$group['request'],$id,$group['count']);
                 $results=CategoryClassificationCodec::decode($response,array_column($group['states'],'id'),$slugs);
                 $input=json_decode($group['request']['input'],true,512,JSON_THROW_ON_ERROR);
-                $results=CategoryClassificationCodec::guard($results,$input['articles'],$slugs);
+                $results=CategoryClassificationCodec::guard($results,$input['articles'],$slugs,$secondaryIds!==null);
                 $usage=['model'=>$response['model']??null,'input_tokens'=>$response['usage']['input_tokens']??null,'output_tokens'=>$response['usage']['output_tokens']??null];
                 DB::table('category_classification_groups')->where('id',$id)->where('website_id',$site->id)->update(['status'=>'review','results'=>json_encode($results,JSON_THROW_ON_ERROR),'usage'=>json_encode($usage,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
             }catch(\Throwable){
