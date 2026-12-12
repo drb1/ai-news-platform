@@ -14,7 +14,7 @@ here="$(cd -- "$(dirname -- "$0")" && pwd)"
 mkdir -p "$BACKUP_DIR"
 exec 8>"$BACKUP_DIR/.backup-and-verify.lock"; flock -n 8 || exit 1
 # Keep this run's local copy; deletion remains a separate evidence-gated retention operation.
-export RECORD_HOST_BACKUPS=true BACKUP_KEEP_LOCAL=true
+export RECORD_HOST_BACKUPS=true BACKUP_KEEP_LOCAL=true BACKUP_LATEST_ONLY=false
 marker=$(mktemp "$BACKUP_DIR/.capture-marker.XXXXXX")
 trap 'rm -f -- "$marker"' EXIT
 bash "$here/backup.sh"
