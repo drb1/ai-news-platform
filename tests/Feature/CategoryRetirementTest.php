@@ -106,6 +106,21 @@ final class CategoryRetirementTest extends TestCase
   });
  }
 
+ public function test_relocation_refuses_to_discard_retirement_ledger():void {
+  [$site,$owner]=$this->publisher();
+  app(CurrentSite::class)->run($site,function()use($owner){
+   $cat=$this->category('relocation-retired');
+   app(CategoryRetirement::class)->retire([$cat->id],[],$owner->id,true);
+  });
+  $site->update(['active'=>false]);
+  try {
+   app(\App\Hosting\TenantRelocation::class)->export($site->domain,sys_get_temp_dir());
+   $this->fail('Relocation accepted a publisher with retired category history.');
+  } catch(\RuntimeException $e) {
+   $this->assertStringContainsString('category_retirements',$e->getMessage());
+  }
+ }
+
  public function test_command_preview_requires_owner_and_execution_requires_maintenance():void {
   [$site,$owner]=$this->publisher();
   $cat=app(CurrentSite::class)->run($site,fn()=>$this->category('retirement-command'));
