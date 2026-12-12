@@ -4,7 +4,7 @@ namespace App\Console;
 use Illuminate\Support\Facades\{DB,Storage,Log};
 use RuntimeException;
 
-/** Explicit one-generation retention, scoped to recorded archives in the configured private bucket.
+/** Explicit single- or multi-generation retention, scoped to recorded archives in the configured private bucket.
  * The caller must have just verified the replacement's complete remote digest.
  */
 final class BackupRotation
@@ -34,7 +34,7 @@ final class BackupRotation
   if(!$disk->exists($key)||$disk->size($key)!==(int)$anchor->bytes)
    throw new RuntimeException('Replacement archive no longer matches remote metadata.');
  }
- public function pruneVerified(string $name,string $sha,int $size,bool $execute=false):array{
+ public function pruneVerified(string $name,string $sha,int $size,bool $execute=false,bool $generational=false):array{
   $anchor=$this->anchor($name,$sha,$size);
   // The first rotation is deliberately gated on an actual isolated restore rehearsal.
   if(!$this->ledger()->whereNotNull('restore_verified_at')->exists())return ['status'=>'restore_required','eligible'=>0,'removed'=>0];
@@ -49,11 +49,22 @@ final class BackupRotation
    if($disk->size($key)!==(int)$row->bytes)throw new RuntimeException('An older archive differs from its ledger; retention stopped.');
    $candidates[]=$row;
   }
+  if($generational){
+   // Only count available, verified copies in the currently configured bucket.
+   $available=array_merge([$anchor],array_reverse($candidates));
+   $protected=BackupGenerations::protected($available);
+   if($protected===null)return ['status'=>'restore_required','eligible'=>0,'removed'=>0];
+   $candidates=array_values(array_filter($candidates,fn($row)=>!isset($protected[$row->archive])));
+   // Recheck retained objects before pruning; never count absent copies.
+   foreach($available as $row)if(isset($protected[$row->archive]))$this->assertRemote($disk,$row);
+  }
   if(!$execute)return ['status'=>'preview','eligible'=>count($candidates),'removed'=>0];
   $removed=0;
   foreach($candidates as $row){
    // Recheck the verified replacement and its order before every destructive operation.
    $this->anchor($name,$sha,$size);$this->assertRemote($disk,$anchor);
+   if($generational)foreach($available as $retained)if(isset($protected[$retained->archive]))$this->assertRemote($disk,$retained);
+   $this->assertRemote($disk,$row);
    $key='backups/'.$row->archive;
    if(!$disk->delete($key)||$disk->exists($key))throw new RuntimeException('Previous backup deletion not confirmed.');
    $this->ledger()->where('id',$row->id)->where('sha256',$row->sha256)->update(['offsite_verified'=>false,'updated_at'=>now()]);

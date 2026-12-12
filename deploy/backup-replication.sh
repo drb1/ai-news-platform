@@ -6,6 +6,10 @@ validate_backup_policy(){
  case "${BACKUP_KEEP_LOCAL:-true}" in true|false) ;; *) echo 'Invalid BACKUP_KEEP_LOCAL' >&2; return 1;; esac
  case "${RECORD_HOST_BACKUPS:-false}" in true|false) ;; *) echo 'Invalid RECORD_HOST_BACKUPS' >&2; return 1;; esac
  case "${BACKUP_LATEST_ONLY:-false}" in true|false) ;; *) echo 'Invalid BACKUP_LATEST_ONLY' >&2; return 1;; esac
+ case "${BACKUP_GENERATIONAL:-false}" in true|false) ;; *) echo 'Invalid BACKUP_GENERATIONAL' >&2; return 1;; esac
+ if [[ "${BACKUP_GENERATIONAL:-false}" == true ]]; then
+  [[ "${BACKUP_LATEST_ONLY:-false}" == false && "${RECORD_HOST_BACKUPS:-false}" == true ]] || { echo 'Generational retention requires ledger recording and disables latest-only retention.' >&2; return 1; }
+ fi
  if [[ "${BACKUP_LATEST_ONLY:-false}" == true && "${RECORD_HOST_BACKUPS:-false}" != true ]]; then
   echo 'Latest-only retention requires RECORD_HOST_BACKUPS=true.' >&2; return 1
  fi
@@ -42,6 +46,7 @@ replicate_backup(){
  sha=$(sha256sum -- "$archive" | awk '{print $1}')
  if [[ "${RECORD_HOST_BACKUPS:-false}" == true ]]; then opts+=(--record); fi
  if [[ "${BACKUP_LATEST_ONLY:-false}" == true ]]; then opts+=(--latest-only); fi
+ if [[ "${BACKUP_GENERATIONAL:-false}" == true ]]; then opts+=(--generational); fi
  if ! result=$(docker exec -i -u www-data "$APP_CONTAINER" php artisan news:backup-upload --no-ansi --name="$name" --bytes="$bytes" --sha256="$sha" "${opts[@]}" <"$archive"); then
   printf '%s\n' "$result" >&2
   echo 'Upload or retention not confirmed; local archive retained.' >&2
