@@ -8,9 +8,9 @@ use Illuminate\Support\Facades\Log;
 
 final class CommercialMedia{
  public static function url(Advertisement $ad,?int $width=null):string{
-  $site=app(CurrentSite::class)->get();
-  if(CentralMedia::enabled($site)&&($site->publisher_profile['commercial_cdn_enabled']??false)===true&&!app(Design::class)->preview()&&(int)$ad->website_id===(int)$site->id)
-   return 'https://'.CentralMedia::host().'/media/'.$site->id.'/advertisements/'.$ad->id.'/image'.($width?'?w='.$width:'');
+  $site=app(CurrentSite::class)->get();$host=PublisherCdn::deliveryHost($site);
+  if($host&&($site->publisher_profile['commercial_cdn_enabled']??false)===true&&!app(Design::class)->preview()&&(int)$ad->website_id===(int)$site->id)
+   return 'https://'.$host.'/media/'.$site->id.'/advertisements/'.$ad->id.'/image'.($width?'?w='.$width:'');
   return route('advertisement.image',$width?['advertisement'=>$ad->id,'w'=>$width]:['advertisement'=>$ad->id]);
  }
  public static function response(Advertisement $ad,?string $width,bool $central=false){
