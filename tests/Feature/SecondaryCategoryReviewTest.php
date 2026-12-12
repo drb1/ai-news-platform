@@ -23,7 +23,7 @@ final class SecondaryCategoryReviewTest extends TestCase {
   DB::table('category_classification_groups')->insert(['id'=>$id,'website_id'=>$site->id,'status'=>$status,'snapshot'=>json_encode($snapshot,JSON_THROW_ON_ERROR),'results'=>json_encode($results,JSON_THROW_ON_ERROR),'created_at'=>now(),'updated_at'=>now()]);
   return $id;
  }
- private function result(Article $a,bool $review):array {
+ private function classificationFixture(Article $a,bool $review):array {
   return ['article_id'=>$a->id,'primary'=>'politics','additional'=>[],'requires_review'=>$review,'reason'=>$review?'Conflicting dates.':'Political subject clear; editorial warning: conflicting dates.'];
  }
  public function test_secondary_selection_and_apply_preserve_original_history_and_publication_state():void {
@@ -51,7 +51,7 @@ final class SecondaryCategoryReviewTest extends TestCase {
    $demo=$make('demo','draft',6);$demo->forceFill(['is_demo'=>true])->save();
    $service=app(HistoricalCategoryClassification::class);
    $first=$service->prepare(['politics'],2,0,[$old->id],$accepted->id,true);
-   $prior=$this->record($site,['categories'=>$first['categories'],'states'=>$first['states']],[$flagged->id=>$this->result($flagged,true),$accepted->id=>$this->result($accepted,false)]);
+   $prior=$this->record($site,['categories'=>$first['categories'],'states'=>$first['states']],[$flagged->id=>$this->classificationFixture($flagged,true),$accepted->id=>$this->classificationFixture($accepted,false)]);
    $ids=$service->secondaryCandidates([$old->id],$demo->id);
    $this->assertSame([$flagged->id,$draft->id,$archived->id],$ids);
    $this->assertNotContains($foreign->id,$ids);
@@ -68,7 +68,7 @@ final class SecondaryCategoryReviewTest extends TestCase {
    $prepared=$service->prepare(['politics'],10,0,[$old->id],$demo->id,false,$ids);
    $this->assertSame($ids,array_column($prepared['states'],'id'));
    $this->assertStringContainsString('SECONDARY REVIEW',$prepared['request']['instructions']);
-   $group=$this->record($site,['categories'=>$prepared['categories'],'states'=>$prepared['states'],'secondary'=>true],[$flagged->id=>$this->result($flagged,false),$draft->id=>$this->result($draft,false),$archived->id=>$this->result($archived,false)],'review');
+   $group=$this->record($site,['categories'=>$prepared['categories'],'states'=>$prepared['states'],'secondary'=>true],[$flagged->id=>$this->classificationFixture($flagged,false),$draft->id=>$this->classificationFixture($draft,false),$archived->id=>$this->classificationFixture($archived,false)],'review');
    $this->assertSame(3,$service->apply($group)['changed']);
    foreach([$flagged,$draft,$archived] as $a){
     $fresh=$a->fresh();
