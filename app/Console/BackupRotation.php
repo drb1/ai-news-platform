@@ -4,7 +4,7 @@ namespace App\Console;
 use Illuminate\Support\Facades\{DB,Storage,Log};
 use RuntimeException;
 
-/** Explicit one-generation retention, scoped to recorded archives in the configured private bucket.
+/** Explicit single- or multi-generation retention, scoped to recorded archives in the configured private bucket.
  * The caller must have just verified the replacement's complete remote digest.
  */
 final class BackupRotation
@@ -64,6 +64,7 @@ final class BackupRotation
    // Recheck the verified replacement and its order before every destructive operation.
    $this->anchor($name,$sha,$size);$this->assertRemote($disk,$anchor);
    if($generational)foreach($available as $retained)if(isset($protected[$retained->archive]))$this->assertRemote($disk,$retained);
+   $this->assertRemote($disk,$row);
    $key='backups/'.$row->archive;
    if(!$disk->delete($key)||$disk->exists($key))throw new RuntimeException('Previous backup deletion not confirmed.');
    $this->ledger()->where('id',$row->id)->where('sha256',$row->sha256)->update(['offsite_verified'=>false,'updated_at'=>now()]);
