@@ -9,7 +9,7 @@ final class BatchTranslationCodecTest extends TestCase{
   $codec=app(BatchTranslationCodec::class);$body=$codec->request($a,'gpt-5-mini');
   $keys=array_keys(json_decode($body['input'],true)['segments']);
   $this->assertCount(3,$keys);$this->assertFalse($body['store']);
-  $data=['title'=>'Translated','segments'=>array_combine($keys,['Hello ','<script>bad</script>','Third']),'summary_points'=>['One','Two','Three']];
+  $data=['title'=>'Translated','segments'=>array_combine($keys,['Hello ','<script>bad</script>','Third']),'summary_points'=>['One concise sentence.']];
   $response=['status'=>'completed','output'=>[['content'=>[['type'=>'output_text','text'=>json_encode($data)]]]]];
   $result=$codec->decode($a,$response);
   $this->assertSame('en',$result['language']);$this->assertStringContainsString('<strong>',$result['body_html']);$this->assertStringNotContainsString('<script>',$result['body_html']);

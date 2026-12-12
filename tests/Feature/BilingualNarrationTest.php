@@ -39,8 +39,8 @@ final class BilingualNarrationTest extends TestCase{
   }
   $this->get($public.'?edition=en')->assertOk()->assertHeader('Content-Type','audio/mpeg');
   $this->get($public.'?edition=ne')->assertOk()->assertHeader('Content-Type','audio/mpeg');
-  $this->get($base.'/en/news/'.$a->slug)->assertSee('AI AUDIO • ENGLISH')->assertSee('edition=en',false);
-  $this->get($base.'/news/'.$a->slug)->assertSee('एआई अडियो • नेपाली')->assertSee('edition=ne',false);
+  $this->get($base.'/en/news/'.$a->slug)->assertSee('ENGLISH AUDIO')->assertSee('Synthetic narration.')->assertSee('edition=en',false);
+  $this->get($base.'/news/'.$a->slug)->assertSee('नेपाली अडियो')->assertSee('कृत्रिम आवाजमा वाचन।')->assertSee('edition=ne',false);
   $this->post($root.'/outputs/'.$translation->id.'/revoke')->assertRedirect();
   $this->get($public.'?edition=en')->assertNotFound();
   $this->get($public.'?edition=ne')->assertOk();

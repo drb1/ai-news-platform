@@ -53,8 +53,10 @@ final class LargeArchiveAcceptanceTest extends TestCase{
   $this->assertDatabaseCount('articles',26005);
   $alpha='https://'.$a->domain;$beta='https://'.$b->domain;
   // Verify paginator totals and bounded result collections, independent of HTML layout.
-  $this->get($alpha.'/')->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===20001&&$p->count()===12)->assertDontSee('Beta private tenant marker')->assertDontSee('Hidden draft marker');
-  $this->get($alpha.'/en')->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===5000&&$p->count()===12);
+  $this->get($alpha.'/')->assertOk()->assertViewHas('articles',fn($p)=>$p instanceof \Illuminate\Pagination\Paginator&&$p->hasMorePages()&&$p->count()===12)->assertDontSee('Beta private tenant marker')->assertDontSee('Hidden draft marker');
+  $this->get($alpha.'/en')->assertOk()->assertViewHas('articles',fn($p)=>$p instanceof \Illuminate\Pagination\Paginator&&$p->hasMorePages()&&$p->count()===12);
+  $this->get($alpha.'/?page=2')->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===20001&&$p->count()===12);
+  $this->get($alpha.'/en?page=2')->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===5000&&$p->count()===12);
   $this->get($alpha.'/category/archive?page=834')->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===20001&&$p->count()===9);
   $this->get($alpha.'/en/category/archive?page=209')->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===5000&&$p->count()===8);
   $this->get($alpha.'/en/search?q='.urlencode('Archive English story 25000'))->assertOk()->assertViewHas('articles',fn($p)=>$p->total()===1&&$p->first()->slug==='archive-25000');

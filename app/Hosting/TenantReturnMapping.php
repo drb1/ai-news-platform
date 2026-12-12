@@ -3,7 +3,7 @@ namespace App\Hosting;
 
 /** Explicit remapping for reviewed relational and structured editorial references. */
 final class TenantReturnMapping{
- private const REFERENCES=['category_id'=>'categories','user_id'=>'users','article_id'=>'articles','video_featured_id'=>'articles','media_asset_id'=>'media_assets','asset_id'=>'media_assets','logo_id'=>'media_assets','recovery_placeholder_asset_id'=>'media_assets','reader_account_id'=>'reader_accounts','reader_comment_id'=>'reader_comments','parent_id'=>'reader_comments','wordpress_transfer_id'=>'wordpress_transfers','job_id'=>'wordpress_imports'];
+ private const REFERENCES=['category_id'=>'categories','user_id'=>'users','article_id'=>'articles','video_featured_id'=>'articles','advertisement_id'=>'advertisements','media_asset_id'=>'media_assets','asset_id'=>'media_assets','logo_id'=>'media_assets','recovery_placeholder_asset_id'=>'media_assets','reader_account_id'=>'reader_accounts','reader_comment_id'=>'reader_comments','parent_id'=>'reader_comments','wordpress_transfer_id'=>'wordpress_transfers','job_id'=>'wordpress_imports'];
  private const JSON_COLUMNS=['inline_media','retained_translation','snapshot','draft','published','payload','pending_payload','report','legacy_data','details','additional_placements','additional_category_ids'];
  public function __construct(private array $maps,private array $paths,private int $source,private int $target){}
  public function id(string $table,mixed $id):int{

@@ -32,10 +32,12 @@ final class AdminImagePreview{
    \Illuminate\Support\Facades\Log::warning('Admin preview generation failed',['website_id'=>$site,'exception'=>get_class($e),'reason'=>$e instanceof \RuntimeException&&in_array($e->getMessage(),['Preview storage unavailable.','Preview encoder busy.','Preview write failed.','Preview cache unreadable.','Insufficient preview memory.','Unsupported preview source.','Preview encoder unavailable.','Invalid image.','Preview resize failed.','Preview encoding failed.'],true)?$e->getMessage():'Check preview storage permissions and encoder availability.']);
    // This is an authenticated admin endpoint, not a public watermarked route.
    // Keep the image visible if derivative generation is temporarily unavailable.
-   return MediaObjects::response($source,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Vary'=>'Cookie','X-Admin-Preview'=>'original-fallback']);
+   $response=MediaObjects::response($source,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff','Vary'=>'Cookie','X-Admin-Preview'=>'original-fallback']);
+   $response->setPrivate();$response->headers->addCacheControlDirective('no-store');return $response;
   }
   // Every conditional request passes the controller's existing authorization first.
   $response=response()->file($local->path($target),['Content-Type'=>'image/webp','Cache-Control'=>'private, no-cache, max-age=0, must-revalidate','X-Content-Type-Options'=>'nosniff','Vary'=>'Cookie']);
+  $response->setPrivate();
   $response->setEtag($key);$response->isNotModified(request());return $response;
  }
  private function generate(string $source,int $width,string $target):void{

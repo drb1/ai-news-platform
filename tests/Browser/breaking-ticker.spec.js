@@ -17,5 +17,11 @@ test('ticker advances only when its full scroll completes and respects pause',as
  await pause.click();
  await expect(pause).toHaveAttribute('aria-pressed','true');
  await expect(ticker).toHaveClass(/ticker-still/);
- expect(await stories.nth(1).evaluate(el=>el.getAnimations().length)).toBe(0);
+ await expect.poll(()=>stories.nth(1).evaluate(el=>el.getAnimations().length)).toBe(0);
+ await expect(stories.nth(1)).toHaveCSS('transform','none');
+ await expect(stories.nth(1)).toBeVisible();
+ await pause.click();
+ await expect(pause).toHaveAttribute('aria-pressed','false');
+ await expect(ticker).toHaveClass(/ticker-running/);
+ await expect.poll(()=>stories.nth(1).evaluate(el=>el.getAnimations().some(a=>a.animationName==='lnn-ticker-scroll'))).toBe(true);
 });

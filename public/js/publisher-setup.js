@@ -32,6 +32,7 @@ document.querySelectorAll('[data-publisher-setup]').forEach(form=>{
   if(ready&&['monthly','annual'].includes(period.value))recurring.push(money(soft,currency.value)+softwareTerm+' software');
   if(ready&&managed)recurring.push(money(host,'GBP')+hostingTerm+' hosting');
   set('[data-price-recurring]',ready?(recurring.length?recurring.join(' + '):'None'):'—');
+  if(form.hasAttribute('data-approved-package')){[plan,period,currency,hosting,interval,one('select[name="ai_service"]'),...form.querySelectorAll('input[name="offer_type"]')].forEach(el=>{if(el)el.disabled=true});}
   set('[data-price-message]',plan.value&&soft===null?(custom?'Enter the agreed software price.':'Set a catalogue price in Plans & pricing, or choose a different billing period.'):'');
  }
  form.addEventListener('change',update);form.addEventListener('input',e=>{if(e.target===customPrice||e.target===customHostPrice)update()});update();

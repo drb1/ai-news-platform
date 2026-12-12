@@ -46,11 +46,17 @@ final class RemoteOperationsTest extends TestCase{
   $secret=User::create(['name'=>'Other operator','email'=>'other-private@example.test','password'=>'other-password-123456']);$other->members()->attach($secret->id,['role'=>'owner']);
   $image='sites/'.$site->id.'/articles/cover.jpg';$sourceDisk->put($image,'cover');$sourceDisk->put('sites/'.$other->id.'/articles/secret.jpg','private');
   $article=app(CurrentSite::class)->run($site,function()use($owner,$image){$category=Category::create(['slug'=>'news','name_ne'=>'News','name_en'=>'News']);return Article::create(['category_id'=>$category->id,'user_id'=>$owner->id,'title'=>'Preserved','slug'=>'preserved','body'=>'Original','status'=>'published','published_at'=>now()->subDay(),'image_path'=>$image]);});
+  $ad=app(CurrentSite::class)->run($site,function()use($owner,$image){
+   $asset=\App\Models\MediaAsset::create(['name'=>'Campaign creative','path'=>$image,'user_id'=>$owner->id]);
+   return \App\Models\Advertisement::create(['media_asset_id'=>$asset->id,'name'=>'Relocated campaign','placement'=>'home_top','destination'=>'https://example.test','starts_at'=>now()->subMinute(),'active'=>true]);
+  });
+  DB::table('advertisement_daily_metrics')->insert(['website_id'=>$site->id,'advertisement_id'=>$ad->id,'day'=>now('UTC')->toDateString(),'impressions'=>12,'clicks'=>3]);
   $root=sys_get_temp_dir().'/relocation-'.bin2hex(random_bytes(8));mkdir($root,0700);$snapshot=$root.'/snapshot';mkdir($snapshot,0700);$dest=$root.'/target';mkdir($dest,0700);
   $service=app(TenantRelocation::class);$source=DB::getDefaultConnection();
   try{
    $site->update(['active'=>true]);try{$service->export($site->domain,$snapshot);$this->fail('Active source accepted');}catch(\RuntimeException){}
    $site->update(['active'=>false]);$r=$service->export($site->domain,$snapshot);
+   $this->assertSame(1,substr_count(trim(file_get_contents($snapshot.'/rows/advertisement_daily_metrics.jsonl'))."\n","\n"));
    $this->assertSame(1,$r['files']);$this->assertStringNotContainsString('other-private@example.test',file_get_contents($snapshot.'/rows/users.jsonl'));
    $this->assertFileDoesNotExist($snapshot.'/media/sites/'.$other->id.'/articles/secret.jpg');
    $server=RemoteServer::create(['name'=>'Return test','installation_id'=>(string)\Illuminate\Support\Str::uuid(),'token_hash'=>hash('sha256','return-test')]);
@@ -68,6 +74,7 @@ final class RemoteOperationsTest extends TestCase{
    $this->assertSame('Preserved',DB::table('articles')->where('id',$article->id)->value('title'));
    $this->assertSame(1,DB::table('websites')->count());$this->assertFalse((bool)DB::table('websites')->value('active'));
    $this->assertTrue((bool)DB::table('users')->where('id',$owner->id)->value('password_setup_pending'));
+   $this->assertDatabaseHas('advertisement_daily_metrics',['website_id'=>$site->id,'advertisement_id'=>$ad->id,'impressions'=>12,'clicks'=>3]);
    $this->assertSame('cover',Storage::disk('local')->get($image));
   }finally{DB::setDefaultConnection($source);DB::purge('relocation_target');Storage::set('local',$sourceDisk);File::deleteDirectory($root);}
   $this->assertSame(2,Website::count());$sourceDisk->assertExists($image);

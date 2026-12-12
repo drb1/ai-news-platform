@@ -1,5 +1,13 @@
 <?php
 return [
+ 'subscription_lifecycle_enabled'=>env('BILLING_SUBSCRIPTION_LIFECYCLE_ENABLED',false),
+ 'subscription_grace_days'=>env('BILLING_SUBSCRIPTION_GRACE_DAYS',7),
+ 'subscription_reminder_days'=>env('BILLING_SUBSCRIPTION_REMINDER_DAYS','7,3,0'),
+ 'package_autopay_enabled'=>env('BILLING_PACKAGE_AUTOPAY_ENABLED',false),
+ 'package_renewal_enabled'=>env('BILLING_PACKAGE_RENEWAL_ENABLED',false),
+ 'gateway_settlement_enabled'=>env('BILLING_GATEWAY_SETTLEMENT_ENABLED',false),
+ 'package_live_enabled'=>env('BILLING_PACKAGE_LIVE_ENABLED',false),
+ 'gateway_live_enabled'=>env('BILLING_GATEWAY_LIVE_ENABLED',false),
  'test_enabled'=>env('BILLING_TEST_ENABLED',false),
  'stripe_secret'=>env('STRIPE_SECRET'),
  'webhook_secret'=>env('STRIPE_WEBHOOK_SECRET'),

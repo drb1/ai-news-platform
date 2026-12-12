@@ -11,7 +11,7 @@ if(getenv('CONCURRENT_ACCEPTANCE_DISPOSABLE')!=='true'||DB::connection()->getDri
 $mode=$argv[1]??'';
 if($mode==='seed'){
  if(Website::count()!==0||DB::table('articles')->count()!==0)throw new RuntimeException('Expected empty publisher database.');
- $plan=Plan::where('code','standard')->firstOrFail();
+ $plan=Plan::where('code','essential')->where('active',true)->sole();
  foreach(['alpha','beta'] as $key){
   $org=Organisation::create(['name'=>ucfirst($key).' concurrency news','slug'=>'concurrency-'.$key]);
   $provider=$key==='alpha'?'google':'facebook';
@@ -28,6 +28,7 @@ if($mode==='seed'){
    Article::create($common+['slug'=>$key.'-only','title'=>ucfirst($key).' private tenant marker','source_language'=>'en','published_at'=>now()->subDays(2)]);
   });
  }
+ if(Website::count()!==2||DB::table('articles')->count()!==134)throw new RuntimeException('Incomplete concurrent reader fixtures.');
  echo "Seeded 134 published articles across two disposable publishers.\n";
 }elseif($mode==='verify'){
  foreach(['alpha','beta'] as $key){

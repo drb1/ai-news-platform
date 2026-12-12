@@ -50,6 +50,12 @@
                             </div>
                             <small>News CMS is required.</small>
                         </fieldset>
+                        @php $planForAllowance=$plan; @endphp
+<fieldset><legend>Managed AI: daily included operations</legend>
+<label>Billing policy<select name="managed_ai_allowances"><option value="0">Legacy / no included allowance policy</option><option value="1" @selected(isset($planForAllowance) && $planForAllowance->included_ai_daily!==null)>Included allowance then prepaid wallet</option></select></label>
+<div class="fields">@foreach(\App\Billing\IncludedAiAllowance::KINDS as $kind)
+<label>{{ ucfirst($kind) }} per day<input name="included_ai_daily[{{ $kind }}]" type="number" min="0" max="1000" value="{{ $planForAllowance?->included_ai_daily[$kind]??0 }}" required></label>
+@endforeach</div><small>Organisation-wide, resets daily; historical archive work is paid separately. Positive allowances require the corresponding AI feature. Existing customer plans retain their original policy when versioned.</small></fieldset>
                         <button>{{ $inUse?'Save new version':'Save changes' }}</button>
                     </form>
                 </details>
@@ -122,6 +128,12 @@
                 @endforeach
             </div>
         </fieldset>
+        @php $planForAllowance=null; @endphp
+<fieldset><legend>Managed AI: daily included operations</legend>
+<label>Billing policy<select name="managed_ai_allowances"><option value="0">Legacy / no included allowance policy</option><option value="1" @selected(isset($planForAllowance) && $planForAllowance->included_ai_daily!==null)>Included allowance then prepaid wallet</option></select></label>
+<div class="fields">@foreach(\App\Billing\IncludedAiAllowance::KINDS as $kind)
+<label>{{ ucfirst($kind) }} per day<input name="included_ai_daily[{{ $kind }}]" type="number" min="0" max="1000" value="{{ $planForAllowance?->included_ai_daily[$kind]??0 }}" required></label>
+@endforeach</div><small>Organisation-wide, resets daily; historical archive work is paid separately. Positive allowances require the corresponding AI feature. Existing customer plans retain their original policy when versioned.</small></fieldset>
         <button>Create plan</button>
     </form>
 </section>

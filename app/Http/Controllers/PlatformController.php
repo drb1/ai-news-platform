@@ -24,22 +24,35 @@ class PlatformController {
   ]);
  }
  public function organisations(Request $r){
-  $filters=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($filters['q']??'');
-  return view('platform.organisations',['organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->orderBy('id')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
+  $filters=$r->validate(['q'=>'nullable|string|max:100','package_order'=>'nullable|integer|min:1']);$q=trim($filters['q']??'');
+  $packageOrder=null;$packageQuote=null;$packageDetails=[];
+  if(isset($filters['package_order'])){
+   abort_if(config('remote.mode'),404);
+   $packageOrder=DB::table('commercial_orders')->where('id',$filters['package_order'])->where('status','approved')->whereNotNull('package_quote')->whereNull('provisioned_organisation_id')->first();abort_unless($packageOrder,404);
+   $packageQuote=json_decode($packageOrder->package_quote,true,512,JSON_THROW_ON_ERROR);
+   $packageDetails=json_decode($packageOrder->onboarding_details??'{}',true,512,JSON_THROW_ON_ERROR);
+  }
+  return view('platform.organisations',['packageOrder'=>$packageOrder,'packageQuote'=>$packageQuote,'packageDetails'=>$packageDetails,'organisations'=>Organisation::with('licence.plan')->withCount('websites')->when($q!=='',fn($b)=>$b->where(fn($b)=>$b->where('name','like','%'.$q.'%')->orWhere('slug','like','%'.$q.'%')))->orderBy('name')->orderBy('id')->paginate(25)->withQueryString(),'plans'=>Plan::where('active',true)->orderBy('name')->get(),'customFeatures'=>self::FEATURES,'offerPrices'=>PlanPrice::whereIn('plan_id',Plan::where('active',true)->select('id'))->orderBy('currency')->get(),'hostingPackages'=>config('remote.mode')?collect():DB::table('hosting_packages')->where('active',true)->orderBy('price_pence')->get(),'remoteServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'q'=>$q]);
  }
  private function domainRules(?Website $site=null):array{
   return ['required','string','max:253','regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',Rule::unique('websites','domain')->ignore($site?->id),Rule::notIn(PlatformDomains::reservedHosts())];
  }
- private function newSite(Organisation $org,string $name,string $domain):Website {
-  $site=Website::create(['organisation_id'=>$org->id,'name'=>$name,'domain'=>$domain,'active'=>false,'domain_token'=>bin2hex(random_bytes(24)),'domain_verified_at'=>PlatformDomains::managed($domain)?now():null]);
-  app(CurrentSite::class)->run($site,fn()=>Category::create(['slug'=>'news','name_ne'=>'समाचार','name_en'=>'News']));
-  return $site;
+ private function newSite(Organisation $org,string $name,string $domain):Website{
+  return app(\App\Commercial\PublisherProvisioning::class)->newSite($org,$name,$domain);
  }
  public function createOrganisation(Request $r){
   if(config('remote.mode'))throw ValidationException::withMessages(['name'=>'This dedicated installation already has a centrally assigned publisher.']);
   // The guided form composes a software licence and optional managed hosting.
   // Legacy API clients retain the previous manual-grant workflow.
   $offer=null;$custom=null;$customHosting=null;
+  $orderInput=$r->validate(['package_order_id'=>'nullable|integer|min:1','package_confirmed'=>[Rule::excludeIf(!$r->filled('package_order_id')),'required','accepted'],'package_payment_note'=>'required_with:package_order_id|nullable|string|max:1000']);
+  $orderId=$orderInput['package_order_id']??null;
+  if($orderId){
+   $order=DB::table('commercial_orders')->where('id',$orderId)->where('status','approved')->whereNotNull('package_quote')->whereNull('provisioned_organisation_id')->first();abort_unless($order,409,'Order is not available for provisioning.');
+   $approved=json_decode($order->package_quote,true,512,JSON_THROW_ON_ERROR);
+   // Authoritative selection comes from the approved order, not from submitted hidden fields.
+   $r->merge(['plan_id'=>$approved['plan_id'],'offer_type'=>$approved['hosting']?'managed_hosting':'software_only','software_period'=>$approved['software_period'],'software_currency'=>$approved['currency'],'hosting_package_id'=>$approved['hosting']['id']??null,'hosting_billing_interval'=>$approved['hosting']['interval']??null,'ai_service'=>$approved['included_ai_daily']!==null?'gateway':'disabled']);
+  }
   if($r->exists('offer_type')){
    $offer=$r->validate([
     'name'=>'required|string|max:255','offer_type'=>'required|in:software_only,managed_hosting',
@@ -77,7 +90,17 @@ class PlatformController {
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
   $d=$r->validate(['name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>$custom?['required',Rule::in(['custom'])]:['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
   $brand=app(PublisherBranding::class);$site=null;$written=null;
-  try{$org=DB::transaction(function()use($d,$r,$brand,$offer,$custom,$customHosting,&$site,&$written){
+  try{$org=DB::transaction(function()use($d,$r,$brand,$offer,$custom,$customHosting,$orderId,$orderInput,&$site,&$written){
+   $linkedOrder=null;
+   if($orderId){
+    $candidate=DB::table('commercial_orders')->where('id',$orderId)->first();abort_unless($candidate,404);
+    $customer=\App\Models\CustomerAccount::lockForUpdate()->findOrFail($candidate->customer_account_id);abort_unless($customer->active&&\App\Commercial\CustomerSecurity::verified($customer),409);
+    $linkedOrder=DB::table('commercial_orders')->where('id',$orderId)->lockForUpdate()->first();
+    abort_unless($linkedOrder&&$linkedOrder->status==='approved'&&$linkedOrder->package_quote&&!$linkedOrder->provisioned_organisation_id,409,'Order already provisioned or not approved.');
+    $snapshot=json_decode($linkedOrder->package_quote,true,512,JSON_THROW_ON_ERROR);
+    $fresh=\App\Commercial\PublisherPackageQuote::refresh($snapshot,true);
+    abort_unless($fresh==$snapshot&&(int)$d['plan_id']===$fresh['plan_id']&&$offer['software_period']===$fresh['software_period']&&$offer['software_currency']===$fresh['currency']&&($offer['hosting_package_id']??null)==($fresh['hosting']['id']??null)&&($offer['hosting_billing_interval']??null)===($fresh['hosting']['interval']??null),409,'Approved package changed. Request a new quote.');
+   }
    $remote=null;if(!empty($d['remote_server_id'])){
     $remote=\App\Models\RemoteServer::lockForUpdate()->findOrFail($d['remote_server_id']);
     if(!$remote->enabled||$remote->website()->exists())throw ValidationException::withMessages(['remote_server_id'=>'Choose an enabled, unassigned server.']);
@@ -97,23 +120,13 @@ class PlatformController {
      'hosting_package_id'=>$package?->id,'hosting_package_name'=>$package?->name,'hosting_monthly_pence'=>$package?(int)$package->price_pence:0,'hosting_interval'=>$package?$offer['hosting_billing_interval']:null,
      'hosting_first_period_pence'=>$package?(int)$package->price_pence*($offer['hosting_billing_interval']==='annual'?12:1):0,'hosting_start_on'=>$package?($offer['hosting_start_on']??null):null,'recorded_at'=>now()->toIso8601String()];
    }
-   $org=Organisation::create(['name'=>$d['name'],'slug'=>$d['slug']]);
-   $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>$d['ai_service']??'disabled']);
-   if(($d['ai_service']??'disabled')==='gateway')DB::table('publisher_ai_policies')->insert(['organisation_id'=>$org->id,'daily_units'=>$d['daily_units']??0,'monthly_units'=>$d['monthly_units']??0,'created_at'=>now(),'updated_at'=>now()]);
-   $site=$this->newSite($org,$d['name'],$d['domain']);
-   if($remote)$site->update(['remote_server_id'=>$remote->id]);
-   else if(!empty($d['media_storage_mode']))$site->update(['publisher_profile'=>array_replace($site->publisher_profile??[],['media_storage_mode'=>$d['media_storage_mode']])]);
-   if($quote){
-    $profile=$site->publisher_profile??[];$profile['onboarding_offer']=$quote;
-    if($package){
-     DB::table('hosting_contracts')->insert(['publisher_site_id'=>$site->id,'hosting_package_id'=>$package->id,'monthly_price_pence'=>$package->price_pence,'storage_warning_gib'=>$package->storage_warning_gib,'storage_policy'=>$package->storage_policy,'billing_interval'=>$offer['hosting_billing_interval'],'next_bill_on'=>$offer['hosting_start_on']??null,'created_at'=>now(),'updated_at'=>now()]);
-     if($package->storage_warning_gib!==null)$profile['storage_warning_gib']=(int)$package->storage_warning_gib;
-     $profile=\App\Hosting\StoragePolicy::apply($profile,$package->storage_policy);
-     if(($profile['hosting_storage_policy']['type']??null)==='cloud'&&$r->hasFile('logo_upload'))throw ValidationException::withMessages(['logo_upload'=>'Connect the cloud media bucket after creating the publisher, then upload the logo.']);
-    }
-    $site->update(['publisher_profile'=>$profile]);
-    $this->audit('organisation.offer_assigned',$org,$quote+['website_id'=>$site->id]);
+   if(\App\Billing\IncludedAiAllowance::managed($plan)){
+    if($d['kind']==='lifetime')throw ValidationException::withMessages(['kind'=>'Managed AI requires a time-limited or complimentary agreement; lifetime software is separate.']);
+    if(($d['ai_service']??'disabled')!=='gateway')throw ValidationException::withMessages(['ai_service'=>'Select central AI service for this managed AI plan.']);
+    if(empty($d['daily_units'])||empty($d['monthly_units']))throw ValidationException::withMessages(['daily_units'=>'Configure positive daily and monthly gateway safety limits.']);
    }
+   [$org,$lic,$site]=app(\App\Commercial\PublisherProvisioning::class)->create($d,$plan,$remote,$quote,$package,$offer,$r->hasFile('logo_upload'));
+   if($quote)$this->audit('organisation.offer_assigned',$org,$quote+['website_id'=>$site->id]);
    $brand->apply($site,$d,$r->file('logo_upload'),Auth::guard('platform')->id(),$written);
    if($remote){$desired=array_filter(array_intersect_key($d,array_flip(['owner_name','owner_email','primary_color','secondary_color'])),fn($v)=>$v!==null&&$v!=='');
     if($written)$desired['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
@@ -121,6 +134,11 @@ class PlatformController {
    }elseif(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
    if($custom)$this->audit('plan.custom_assigned',$plan,['organisation_id'=>$org->id,'features'=>$plan->features,'website_limit'=>$plan->website_limit,'editor_limit'=>$plan->editor_limit]);
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
+   if($linkedOrder){
+    DB::table('customer_organisations')->insert(['customer_account_id'=>$linkedOrder->customer_account_id,'organisation_id'=>$org->id]);
+    DB::table('commercial_orders')->where('id',$linkedOrder->id)->update(['provisioned_organisation_id'=>$org->id,'updated_at'=>now()]);
+    $this->audit('organisation.package_provisioned',$org,['order_id'=>$linkedOrder->id,'website_id'=>$site->id,'operator_confirmation'=>$orderInput['package_payment_note']]);
+   }
    return $org;
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
   return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':($offer?'Publisher created with the selected software and hosting terms. No payment was collected. Follow the setup checklist before launch.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.'));
@@ -193,6 +211,7 @@ class PlatformController {
   DB::transaction(function()use($organisation,$website,$d){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);$site=$org->websites()->lockForUpdate()->findOrFail($website);
    if($site->remote_server_id)throw ValidationException::withMessages(['active'=>'Activate this website on its assigned remote installation.']);
+   if($d['active']&&\App\Models\BillingOrder::where('organisation_id',$org->id)->where('purpose','publisher_package')->exists()&&!\App\Models\BillingOrder::where('organisation_id',$org->id)->where('purpose','publisher_package')->where('status','paid')->exists())throw ValidationException::withMessages(['active'=>'Reconcile the combined checkout before activation.']);
    if($d['active']&&!$org->licence()->firstOrFail()->isActive())throw ValidationException::withMessages(['active'=>'Activate a valid licence first.']);
    if($d['active']&&!$site->domain_verified_at)throw ValidationException::withMessages(['active'=>'Verify DNS ownership first.']);
    $site->update(['active'=>(bool)$d['active']]);$this->audit('website.status',$site,['active'=>$site->active,'ownership_attested'=>(bool)$d['active']]);
@@ -208,6 +227,7 @@ class PlatformController {
   $d=$r->validate($rules);
   DB::transaction(function()use($organisation,$d){
    $lic=$organisation->licence()->lockForUpdate()->firstOrFail();
+   if($d['status']==='active'&&\App\Models\BillingOrder::where('organisation_id',$organisation->id)->where('purpose','publisher_package')->exists()&&!\App\Models\BillingOrder::where('organisation_id',$organisation->id)->where('purpose','publisher_package')->where('status','paid')->exists())throw ValidationException::withMessages(['status'=>'Reconcile combined checkout before activating the licence.']);
    $old=$lic->only(['status','ends_at','hosting_until','updates_until']);
    $changes=['status'=>$d['status'],'hosting_until'=>$d['hosting_until']??null,'updates_until'=>$d['updates_until']??null];
    if($lic->kind==='subscription')$changes['ends_at']=$d['ends_at'];
@@ -225,26 +245,31 @@ class PlatformController {
   return view('platform.plans',['plans'=>$plans,'prices'=>PlanPrice::whereIn('plan_id',$plans->pluck('id'))->orderBy('plan_id')->orderBy('currency')->get(),'features'=>self::FEATURES]);
  }
  public function createPlan(Request $r){
-  $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
+  $d=$r->validate(['code'=>'required|alpha_dash:ascii|max:80|unique:plans,code','name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']+\App\Billing\IncludedAiAllowance::rules());
+  $d=\App\Billing\IncludedAiAllowance::normalise($d);
   if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
   DB::transaction(function()use($d){$plan=Plan::create($d);$this->audit('plan.created',$plan,$d);});
   return back()->with('notice','Plan created. Existing licence terms were not changed.');
  }
  public function editPlan(Request $r,Plan $plan){
   abort_if(config('remote.mode')||str_starts_with($plan->code,'private-custom-'),403);
-  $d=$r->validate(['name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']);
+  $d=$r->validate(['name'=>'required|string|max:255','features'=>'required|array|min:1','features.*'=>['distinct',Rule::in(self::FEATURES)],'website_limit'=>'required|integer|min:1|max:1000','editor_limit'=>'required|integer|min:1|max:10000']+\App\Billing\IncludedAiAllowance::rules());
+  $d=\App\Billing\IncludedAiAllowance::normalise($d);
   if(!in_array('cms',$d['features'],true))throw ValidationException::withMessages(['features'=>'CMS access is required.']);
   $revised=DB::transaction(function()use($plan,$d){
    $p=Plan::lockForUpdate()->findOrFail($plan->id);
+   if(!array_key_exists('included_ai_daily',$d))$d['included_ai_daily']=$p->included_ai_daily;
+   \App\Billing\IncludedAiAllowance::validateFeatures($d['included_ai_daily'],$d['features']);
    if(!$p->licences()->exists()&&!$p->billingOrders()->exists()){
     $before=$p->only(array_keys($d));$p->update($d);
+    if(\App\Billing\IncludedAiAllowance::managed($p))PlanPrice::where('plan_id',$p->id)->where('period','lifetime')->delete();
     $this->audit('plan.updated',$p,['before'=>$before,'after'=>$d]);
     return false;
    }
    // Existing licences and order records reference immutable plan entitlements.
    $code=substr($p->code,0,59).'-'.Str::lower(Str::random(12));
    $next=Plan::create($d+['code'=>$code,'active'=>$p->active]);
-   foreach(PlanPrice::where('plan_id',$p->id)->get() as $price)PlanPrice::create(['plan_id'=>$next->id,'currency'=>$price->currency,'period'=>$price->period,'amount_minor'=>$price->amount_minor]);
+   foreach(PlanPrice::where('plan_id',$p->id)->when(\App\Billing\IncludedAiAllowance::managed($next),fn($q)=>$q->where('period','!=','lifetime'))->get() as $price)PlanPrice::create(['plan_id'=>$next->id,'currency'=>$price->currency,'period'=>$price->period,'amount_minor'=>$price->amount_minor]);
    $p->update(['active'=>false]);
    $this->audit('plan.revised',$next,['previous_plan_id'=>$p->id,'previous_code'=>$p->code,'previous_plan_retired'=>true,'features'=>$next->features,'website_limit'=>$next->website_limit,'editor_limit'=>$next->editor_limit]);
    return true;
@@ -266,7 +291,8 @@ class PlatformController {
   }
   $d=$r->validate(['currency'=>['required',Rule::in(['GBP','NPR','USD','AUD','EUR'])],'period'=>'required|in:monthly,annual,lifetime','amount_minor'=>'required|integer|min:0|max:1000000000']);
   DB::transaction(function()use($plan,$d){
-   Plan::lockForUpdate()->findOrFail($plan->id);
+   $locked=Plan::lockForUpdate()->findOrFail($plan->id);
+   if($d['period']==='lifetime'&&\App\Billing\IncludedAiAllowance::managed($locked))throw ValidationException::withMessages(['period'=>'Managed AI cannot be sold as a lifetime entitlement.']);
    $key=['plan_id'=>$plan->id,'currency'=>$d['currency'],'period'=>$d['period']];
    $old=PlanPrice::where($key)->first()?->amount_minor;
    $price=PlanPrice::updateOrCreate($key,['amount_minor'=>$d['amount_minor']]);

@@ -28,7 +28,7 @@
 .public-site .breaking-bar .ticker-story:not([hidden]){display:block;color:inherit}
 .public-site .breaking-bar .ticker-story[hidden],.public-site .breaking-bar .ticker-pause[hidden]{display:none!important}
 .public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){width:max-content;max-width:none;overflow:visible;text-overflow:clip;white-space:nowrap;animation:none!important;will-change:transform}
-.public-site .breaking-bar.ticker-still .ticker-story:not([hidden]){width:100%;max-width:100%;white-space:normal;overflow-wrap:break-word;text-overflow:clip;transform:none}
+.public-site .breaking-bar.ticker-still .ticker-story:not([hidden]){width:100%;max-width:100%;white-space:normal;overflow-wrap:break-word;text-overflow:clip;transform:none!important;animation:none!important;transition:none!important;will-change:auto}
 .public-site .breaking-bar.ticker-running .breaking-label{animation:breaking-label-fade 2s ease-in-out infinite}
 .public-site .breaking-bar.ticker-temporarily-paused .breaking-label{animation-play-state:paused}
 @keyframes breaking-label-fade{0%,100%{opacity:1}50%{opacity:.45}}

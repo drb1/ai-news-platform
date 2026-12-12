@@ -8,12 +8,13 @@ final class HostingBilling{
  public function issueDue(int $limit=100):int{
   if(config('remote.mode'))return 0;
   $today=now('UTC')->toDateString();$count=0;
-  $ids=DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->where('websites.active',true)->whereNull('websites.remote_server_id')->whereNotNull('next_bill_on')->where('next_bill_on','<=',$today)->orderBy('next_bill_on')->orderBy('hosting_contracts.id')->limit(max(1,min(500,$limit)))->pluck('hosting_contracts.id');
+  $ids=DB::table('hosting_contracts')->join('websites','websites.id','=','hosting_contracts.publisher_site_id')->where('websites.active',true)->whereNotExists(fn($q)=>$q->selectRaw('1')->from('commercial_orders as co')->join('billing_orders as bo','bo.commercial_order_id','=','co.id')->whereColumn('co.provisioned_organisation_id','websites.organisation_id')->whereColumn('bo.organisation_id','websites.organisation_id')->where('bo.purpose','publisher_package')->where('bo.test_mode',false)->where('bo.status','paid'))->whereNull('websites.remote_server_id')->whereNotNull('next_bill_on')->where('next_bill_on','<=',$today)->orderBy('next_bill_on')->orderBy('hosting_contracts.id')->limit(max(1,min(500,$limit)))->pluck('hosting_contracts.id');
   foreach($ids as $id)$count+=DB::transaction(function()use($id,$today){
    $siteId=DB::table('hosting_contracts')->where('id',$id)->value('publisher_site_id');
    $site=DB::table('websites')->where('id',$siteId)->lockForUpdate()->first();
    $c=DB::table('hosting_contracts')->where('id',$id)->lockForUpdate()->first();
    if(!$site||!$c||!$site->active||$site->remote_server_id||!$c->next_bill_on||$c->next_bill_on>$today)return 0;
+   if(\App\Commercial\PackageRenewal::ownsHosting((int)$site->organisation_id))return 0;
    $start=CarbonImmutable::parse($c->next_bill_on,'UTC')->startOfDay();
    $end=$c->billing_interval==='annual'?$start->addYearNoOverflow():$start->addMonthNoOverflow();
    $amount=(int)$c->monthly_price_pence*($c->billing_interval==='annual'?12:1);

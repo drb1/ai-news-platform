@@ -20,10 +20,11 @@ final class HistoricalGatewayReservation{
   $q=DB::table('global_ai_requests')->where('organisation_id',$site->organisation_id);
   if((clone $q)->where('request_id',$group)->exists())throw new RuntimeException('Batch already reserved.');
   $price=(int)($settings['operation_prices_minor']['translation']??0)*$count;
-  if(($policy->prepaid_required||$policy->monthly_budget_minor!==null)&&$price<1)throw new RuntimeException('Configure a positive translation price for monetary controls.');
+  $prepaid=\App\Billing\IncludedAiAllowance::managed($lic->plan)||$policy->prepaid_required;
+  if(($prepaid||$policy->monthly_budget_minor!==null)&&$price<1)throw new RuntimeException('Configure a positive translation price for monetary controls.');
   if($policy->monthly_budget_minor!==null&&(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('reserved_minor')+$price>$policy->monthly_budget_minor)throw new RuntimeException('Monthly gateway spending limit reached.');
-  if($policy->prepaid_required)app(GatewayWallet::class)->debit($site->organisation_id,$price,$group);
-  DB::table('global_ai_requests')->insert(['organisation_id'=>$site->organisation_id,'request_id'=>$group,'kind'=>'translation','historical_batch'=>true,'units'=>3*$count,'reserved_minor'=>$price,'prepaid_debit'=>(bool)$policy->prepaid_required,'status'=>'started','created_at'=>now(),'updated_at'=>now()]);
+  if($prepaid)app(GatewayWallet::class)->debit($site->organisation_id,$price,$group);
+  DB::table('global_ai_requests')->insert(['organisation_id'=>$site->organisation_id,'request_id'=>$group,'kind'=>'translation','historical_batch'=>true,'units'=>3*$count,'reserved_minor'=>$price,'prepaid_debit'=>(bool)$prepaid,'status'=>'started','created_at'=>now(),'updated_at'=>now()]);
  }
  public function settle(Website $site,string $group):void{
   $rows=DB::table('ai_usages')->where('website_id',$site->id)->where('batch_group',$group);

@@ -33,7 +33,8 @@ final class ResponsiveNewsMediaTest extends TestCase{
   $site=Website::firstOrFail();
   $user=User::create(['name'=>'Image editor','email'=>'responsive-media@example.test','password'=>'test-password-123456']);
   $path='sites/'.$site->id.'/images/responsive-test.jpg';
-  Storage::disk('local')->put($path,file_get_contents(UploadedFile::fake()->image('source.jpg',1600,800)->getPathname()));
+  $upload=UploadedFile::fake()->image('source.jpg',1600,800);
+  Storage::disk('local')->put($path,file_get_contents($upload->getPathname()));
   $article=app(CurrentSite::class)->run($site,fn()=>Article::create([
    'user_id'=>$user->id,'category_id'=>Category::firstOrFail()->id,'slug'=>'responsive-media-test','title'=>'Responsive media','body'=>'Image test article','source_language'=>'ne','image_path'=>$path,'status'=>'published','published_at'=>now()->subMinute(),
   ]));

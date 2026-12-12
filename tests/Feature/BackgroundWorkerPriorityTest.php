@@ -26,7 +26,7 @@ final class BackgroundWorkerPriorityTest extends TestCase
             $category=Category::firstOrFail();
             $articles=[];
             for($i=1;$i<=3;$i++){
-                $articles[]=Article::create(['category_id'=>$category->id,'user_id'=>$user->id,'slug'=>'worker-test-'.$i,'title'=>'Article '.$i,'body'=>'Article body '.$i,'status'=>'review']);
+                $articles[]=Article::create(['category_id'=>$category->id,'user_id'=>$user->id,'slug'=>'worker-test-'.$i,'title'=>'Article '.$i,'body'=>'Article body '.$i,'status'=>'published','published_at'=>now()->subMinute()]);
             }
             $ai=app(AiGeneration::class);
             $ai->enqueue($articles[0],'translation',false,true);

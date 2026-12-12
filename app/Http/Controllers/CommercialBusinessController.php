@@ -32,5 +32,5 @@ final class CommercialBusinessController{
   $accounts=DB::table('customer_accounts')->where('commercial_reseller_id',$r->id)->select('id','active')->paginate(25);
   return view('customer.reseller',['reseller'=>$r,'accounts'=>$accounts]);
  }
- public function notices(){return view('customer.notices',['notices'=>DB::table('commercial_notifications')->where('customer_account_id',Auth::guard('customer')->id())->latest('id')->paginate(25)]);}
+ public function notices(){return view('customer.notices',['notices'=>DB::table('commercial_notifications')->where('customer_account_id',Auth::guard('customer')->id())->where('event_key','not like','operator:%')->latest('id')->paginate(25)]);}
 }

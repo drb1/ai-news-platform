@@ -10,7 +10,11 @@ class PublisherBillingController {
  public function index(Credits $credits,StripeCheckout $stripe){
   $org=$this->org();$lic=Licence::where('organisation_id',$org)->with('plan')->firstOrFail();
   $keys=PublisherAiCredential::where('organisation_id',$org)->first();
-  return view('admin.billing',['licence'=>$lic,'balance'=>$credits->balance($org),'gatewayBalance'=>config('remote.mode')?null:app(\App\Billing\GatewayWallet::class)->balance($org),'enabled'=>!config('remote.mode')&&$stripe->enabled(),'bundles'=>config('billing.bundles'),'prices'=>PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->get(),'orders'=>BillingOrder::where('organisation_id',$org)->latest('id')->paginate(20),'openaiConfigured'=>(bool)$keys?->openai_key,'speechConfigured'=>(bool)$keys?->speech_key,'speechRegion'=>$keys?->speech_region,'speechVoice'=>$keys?->speech_voice??config('lnn.speech_voice'),'speechVoiceEn'=>$keys?->speech_voice_en??config('lnn.speech_voice_en')]);
+  $includedDaily=!config('remote.mode')&&$lic->ai_mode==='gateway'?($lic->plan?->included_ai_daily??[]):[];
+  $includedUsed=$includedDaily?DB::table('global_ai_requests')->where('organisation_id',$org)->where('created_at','>=',now()->startOfDay())->where('historical_batch',false)->groupBy('kind')->selectRaw('kind,sum(included_operations) as total')->pluck('total','kind'):collect();
+  $gatewayEligible=!config('remote.mode')&&$lic->isActive()&&$lic->ai_mode==='gateway'&&(\App\Billing\IncludedAiAllowance::managed($lic->plan)||DB::table('publisher_ai_policies')->where('organisation_id',$org)->where('prepaid_required',true)->exists());
+  $gatewayEntries=!config('remote.mode')?DB::table('gateway_credit_entries')->where('organisation_id',$org)->latest('id')->paginate(20,['*'],'wallet'):null;
+  return view('admin.billing',['gatewayTopupsEnabled'=>$gatewayEligible&&$stripe->gatewayLiveEnabled(),'gatewayAmounts'=>$stripe->topupAmounts(),'gatewayEntries'=>$gatewayEntries,'includedDaily'=>$includedDaily,'includedUsed'=>$includedUsed,'licence'=>$lic,'balance'=>$credits->balance($org),'gatewayBalance'=>config('remote.mode')?null:app(\App\Billing\GatewayWallet::class)->balance($org),'enabled'=>!config('remote.mode')&&$stripe->enabled(),'bundles'=>config('billing.bundles'),'prices'=>PlanPrice::where('plan_id',$lic->plan_id)->where('currency','GBP')->where('amount_minor','>',0)->get(),'orders'=>BillingOrder::where('organisation_id',$org)->latest('id')->paginate(20),'openaiConfigured'=>(bool)$keys?->openai_key,'speechConfigured'=>(bool)$keys?->speech_key,'speechRegion'=>$keys?->speech_region,'speechVoice'=>$keys?->speech_voice??config('lnn.speech_voice'),'speechVoiceEn'=>$keys?->speech_voice_en??config('lnn.speech_voice_en')]);
  }
  public function credentials(Request $r){
   // Never flash credentials back into the session on a validation error.
@@ -48,10 +52,10 @@ class PublisherBillingController {
  }
  public function checkout(Request $r,StripeCheckout $stripe){
   if(config('remote.mode'))return back()->withErrors(['purchase'=>'Manage your software licence through the central platform. Use your own AI provider keys locally.']);
-  $d=$r->validate(['purpose'=>'required|in:software,credits','selection'=>'required|string|max:40']);
+  $d=$r->validate(['purpose'=>'required|in:software,credits,gateway_credits','selection'=>'required|string|max:40']);
   $order=$stripe->order($this->org(),$r->user()->id,$d['purpose'],$d['selection']);
   try{$url=$stripe->session($order,route('billing.index'));return redirect()->away($url);}
-  catch(\Throwable $e){Log::warning('Checkout creation requires reconciliation',['order'=>$order->reference,'type'=>get_class($e)]);return back()->withErrors(['purchase'=>'Checkout could not be started. The pending order must be reconciled before retrying a software purchase.']);}
+  catch(\Throwable $e){Log::warning('Checkout creation requires reconciliation',['order'=>$order->reference,'type'=>get_class($e)]);return back()->withErrors(['purchase'=>'Checkout could not be started. The pending order must be reconciled before starting another purchase.']);}
  }
  public function webhook(Request $r,StripeCheckout $stripe){$stripe->webhook($r);return response()->json(['received'=>true]);}
 }

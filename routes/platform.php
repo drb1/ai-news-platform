@@ -39,9 +39,13 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::get('/notifications',[\App\Http\Controllers\CommercialBusinessController::class,'notices'])->name('notifications');
    Route::get('/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'customer'])->name('invoices');
    Route::get('/invoices/{document}/pdf',[\App\Http\Controllers\CommercialInvoiceController::class,'pdf'])->whereNumber('document')->name('invoice.pdf');
+   Route::post('/publishers/{website}/verify-domain',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomainVerify'])->whereNumber('website')->middleware('throttle:5,1,customer-domain-verify:')->name('publisher.domain.verify');
+   Route::post('/publishers/{website}/setup',[\App\Http\Controllers\CustomerPortalController::class,'publisherSetup'])->whereNumber('website')->middleware('throttle:3,1,customer-publisher-setup:')->name('publisher.setup');
+   Route::post('/publishers/{website}/branding',[\App\Http\Controllers\CustomerPortalController::class,'publisherBranding'])->whereNumber('website')->middleware('throttle:5,1,customer-publisher-brand:')->name('publisher.branding');
    Route::get('/catalogue',[\App\Http\Controllers\CustomerPortalController::class,'catalogue'])->name('catalogue');
    Route::post('/cart',[\App\Http\Controllers\CustomerPortalController::class,'cart'])->middleware('throttle:30,1,platform-cart:')->name('cart');
    Route::get('/orders',[\App\Http\Controllers\CustomerPortalController::class,'orders'])->name('orders');
+   Route::post('/orders/{order}/checkout',[\App\Http\Controllers\CustomerPortalController::class,'packageCheckout'])->whereNumber('order')->middleware('throttle:5,1,customer-package-checkout:')->name('package.checkout');
    Route::post('/orders',[\App\Http\Controllers\CustomerPortalController::class,'order'])->middleware('throttle:5,1,platform-order:')->name('order');
    Route::get('/statements/{kind}/{invoice}',[\App\Http\Controllers\CustomerPortalController::class,'statement'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->name('statement');
    Route::post('/statements/{kind}/{invoice}/checkout',[\App\Http\Controllers\CustomerPortalController::class,'checkout'])->whereIn('kind',['shared','vps'])->whereNumber('invoice')->middleware('throttle:5,1,platform-checkout:')->name('checkout');
