@@ -34,7 +34,11 @@ final class PublisherCdnSettingsController
  {
   $site=$this->site($website);
   $this->authorised($site);
-  $d=$request->validate(['action'=>'required|in:prepare,activate,publisher,shared,cancel','hostname'=>'nullable|string|max:253','routing_ready'=>'nullable|accepted']);
+  $rules=['action'=>'required|in:prepare,activate,publisher,shared,cancel','hostname'=>'nullable|string|max:253'];
+  // The accepted rule is implicit, so nullable does not make it optional.
+  // Only activation needs the explicit routing and HTTPS acknowledgement.
+  if($request->input('action')==='activate')$rules['routing_ready']='required|accepted';
+  $d=$request->validate($rules);
   $action=$d['action'];$p=$site->publisher_profile??[];
   $host=strtolower(trim((string)($action==='activate'?($p['publisher_cdn_pending_host']??''):($d['hostname']??''))));
   $token=(string)($p['publisher_cdn_pending_token']??'');
