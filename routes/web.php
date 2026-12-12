@@ -3,10 +3,10 @@ use App\Http\Controllers\NewsController;use App\Http\Controllers\NewsroomControl
 Route::get('/',[NewsController::class,'home'])->name('home');
 Route::get('/shorts',[NewsController::class,'shorts'])->name('shorts');
 Route::get('/en/shorts',[NewsController::class,'shorts'])->name('shorts.en');
-Route::get('/category/{category:slug}',[NewsController::class,'category'])->name('category');
+Route::get('/category/{category:slug}',[NewsController::class,'category'])->missing(fn(\Illuminate\Http\Request $request)=>app(\App\Services\CategoryRetirement::class)->missingUrl((string)$request->route('category'),false))->name('category');
 Route::get('/news/{article:slug}',[NewsController::class,'show'])->name('article');
 Route::get('/en',[NewsController::class,'home'])->name('home.en');
-Route::get('/en/category/{category:slug}',[NewsController::class,'category'])->name('category.en');
+Route::get('/en/category/{category:slug}',[NewsController::class,'category'])->missing(fn(\Illuminate\Http\Request $request)=>app(\App\Services\CategoryRetirement::class)->missingUrl((string)$request->route('category'),true))->name('category.en');
 Route::get('/en/search',[NewsController::class,'search'])->middleware('throttle:60,1')->name('search.en');
 Route::get('/en/news/{article:slug}',[NewsController::class,'english'])->name('article.en');
 Route::get('/news/{article:slug}/image',[NewsController::class,'image'])->name('article.image');

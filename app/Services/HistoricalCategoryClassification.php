@@ -139,6 +139,17 @@ final class HistoricalCategoryClassification
             if(!$row||$row->status!==($rollback?'applied':'review'))throw new RuntimeException('Group is not in the required state.');
             $snapshot=json_decode($row->snapshot,true,512,JSON_THROW_ON_ERROR);
             $results=json_decode($row->results,true,512,JSON_THROW_ON_ERROR);
+            if($rollback){
+                $retirement=app(CategoryRetirement::class);
+                $ids=array_column($snapshot['categories'],'id');
+                foreach($snapshot['states'] as $old){
+                    if(($results[$old['id']]['requires_review']??true)!==false)continue;
+                    $ids=array_merge($ids,$old['primary']===null?[]:[$old['primary']],$old['additional']);
+                }
+                foreach(array_unique($ids) as $categoryId){
+                    if($retirement->retired((int)$categoryId))throw new RuntimeException('Rollback requires a retired category; historical audit records remain available.');
+                }
+            }
             $cats=$this->categories(array_column($snapshot['categories'],'slug'));
             if($cats!==$snapshot['categories'])throw new RuntimeException('Approved taxonomy changed.');
             $map=array_column($cats,'id','slug');$changed=0;$skipped=0;
