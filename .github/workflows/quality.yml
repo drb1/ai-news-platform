@@ -73,7 +73,8 @@ jobs:
           php artisan view:clear
           find public/js -name '*.js' -print0 | xargs -0 -n1 node --check
           php artisan route:list
-          for script in deploy/backup.sh deploy/verify-backup.sh deploy/remote-install.sh deploy/remote-update.sh deploy/publisher-backup.sh deploy/managed-install.sh deploy/bootstrap-remote-host.sh deploy/configure-remote-tls.sh deploy/backup-retention.sh deploy/backup-and-verify.sh deploy/external-health-check.sh; do bash -n "$script"; done
+          for script in deploy/backup.sh deploy/backup-snapshot.sh deploy/backup-replication.sh deploy/replicate-backup.sh deploy/verify-backup.sh deploy/remote-install.sh deploy/remote-update.sh deploy/publisher-backup.sh deploy/managed-install.sh deploy/bootstrap-remote-host.sh deploy/configure-remote-tls.sh deploy/backup-retention.sh deploy/backup-and-verify.sh deploy/external-health-check.sh; do bash -n "$script"; done
+          python3 -m unittest discover -s tests/backup -p "test_*.py"
       - name: Fresh migration and feature tests
         run: |
           php artisan migrate:fresh --force

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in host automation. Existing backup script pauses writers intentionally.
+# Opt-in online capture and disposable recovery rehearsal on a suitably provisioned host.
 set -Eeuo pipefail
 umask 077
 : "${APP_CONTAINER:?Set current central container}"
@@ -7,14 +7,14 @@ umask 077
 : "${BACKUP_DIR:?Set dedicated private directory}"
 : "${AGE_RECIPIENT:?Set public age recipient}"
 : "${AGE_IDENTITY:?Set private identity file on the isolated backup host}"
-: "${CONFIRM_MAINTENANCE_WINDOW:?Set true after approving maintenance window}"
-[[ "$CONFIRM_MAINTENANCE_WINDOW" == true ]] || exit 1
+: "${CONFIRM_ISOLATED_RESTORE:?Set true only after approving an isolated recovery rehearsal}"
+[[ "$CONFIRM_ISOLATED_RESTORE" == true ]] || exit 1
 [[ -f "$AGE_IDENTITY" && ! -L "$AGE_IDENTITY" ]] || exit 1
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 mkdir -p "$BACKUP_DIR"
 exec 8>"$BACKUP_DIR/.backup-and-verify.lock"; flock -n 8 || exit 1
 # Keep this run's local copy; deletion remains a separate evidence-gated retention operation.
-export RECORD_HOST_BACKUPS=true BACKUP_KEEP_LOCAL=true
+export RECORD_HOST_BACKUPS=true BACKUP_KEEP_LOCAL=true BACKUP_LATEST_ONLY=false
 marker=$(mktemp "$BACKUP_DIR/.capture-marker.XXXXXX")
 trap 'rm -f -- "$marker"' EXIT
 bash "$here/backup.sh"

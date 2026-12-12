@@ -17,8 +17,14 @@ final class BackupDestination{
   if(!preg_match('/^news-[0-9]{8}T[0-9]{6}Z(?:-[a-f0-9]{16})?\.tar\.age$/D',$name)||$size<1||!preg_match('/^[a-f0-9]{64}$/D',$sha)||!is_resource($stream))throw new \RuntimeException('Invalid encrypted archive metadata.');
   $key='backups/'.$name;$disk=Storage::disk('news_backups');
   // Unique backup names and the host lock prevent normal concurrent writes.
-  if(!$disk->exists($key)){
-   // Docker stdin is a pipe. S3 signing and retries need a seekable body.
+  $exists=$disk->exists($key);
+  if(!$exists&&!stream_get_meta_data($stream)['seekable']&&$size>BoundedBackupMultipart::PART_BYTES){
+   // The configured S3 disk has no root prefix. Do not bypass adapter path mapping.
+   if(!($disk instanceof \Illuminate\Filesystem\AwsS3V3Adapter)||config('filesystems.disks.news_backups.root'))
+    throw new \RuntimeException('Bounded multipart upload requires an unprefixed S3 backup disk.');
+   app(BoundedBackupMultipart::class)->upload($disk->getClient(),(string)config('filesystems.disks.news_backups.bucket'),$key,$stream,$size,$sha);
+  }elseif(!$exists){
+   // Small piped archives use a seekable staging file. Large ones use bounded parts.
    $temporary=null;
    try{
     if(!stream_get_meta_data($stream)['seekable']){
@@ -36,6 +42,13 @@ final class BackupDestination{
     if(!$disk->put($key,$stream))throw new \RuntimeException('Backup upload failed.');
    }finally{if(is_resource($temporary))fclose($temporary);}
   }
+  return $this->verifyObject($disk,$key,$size,$sha);
+ }
+ public function verify(string $name,int $size,string $sha):string{
+  if($this->mode()!=='s3'||!preg_match('/^news-[0-9]{8}T[0-9]{6}Z(?:-[a-f0-9]{16})?\\.tar\\.age$/D',$name)||$size<1||!preg_match('/^[a-f0-9]{64}$/D',$sha))throw new \RuntimeException('Invalid encrypted archive metadata.');
+  return $this->verifyObject(Storage::disk('news_backups'),'backups/'.$name,$size,$sha);
+ }
+ private function verifyObject($disk,string $key,int $size,string $sha):string{
   if($disk->size($key)!==$size)throw new \RuntimeException('Remote backup size mismatch; local copy must be retained.');
   $input=$disk->readStream($key);
   try{
