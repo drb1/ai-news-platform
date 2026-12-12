@@ -71,7 +71,7 @@
             $groups['Community']=$community;
             $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
             $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*|editorial.sponsorship.*','▣'],['editorial.notices','Website notices','editorial.notices*','◉'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
-            $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.password.change','Change password','publisher.password.*','⚿']];
+            $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.storage.index','Storage','publisher.storage.*','▤'],['publisher.cdn.index','CDN delivery','publisher.cdn.*','↗'],['publisher.password.change','Change password','publisher.password.*','⚿']];
             $groups['Advanced'][]=['publisher.monitoring','Monitoring','publisher.monitoring','≋'];
             $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
             if((int)$site->id===(int)\App\Models\Website::where('organisation_id',$site->organisation_id)->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
