@@ -15,8 +15,14 @@ if [[ $# -eq 1 ]]; then
  replicate_backup "$BACKUP_DIR/$1"
 elif [[ $# -eq 2 && "$1" == --rotate-only ]]; then
  valid_backup_name "$2"
- [[ "${BACKUP_LATEST_ONLY:-false}" == true && "${RECORD_HOST_BACKUPS:-false}" == true ]]
- result=$(docker exec -u www-data "$APP_CONTAINER" php artisan news:backup-rotate --no-ansi --name="$2" --execute)
+ [[ "${RECORD_HOST_BACKUPS:-false}" == true ]]
+ opts=()
+ if [[ "${BACKUP_GENERATIONAL:-false}" == true ]]; then
+  opts+=(--generational)
+ else
+  [[ "${BACKUP_LATEST_ONLY:-false}" == true ]]
+ fi
+ result=$(docker exec -u www-data "$APP_CONTAINER" php artisan news:backup-rotate --no-ansi --name="$2" --execute "${opts[@]}")
  printf '%s\n' "$result"
  grep -Fxq BACKUP_ROTATION_COMPLETE <<<"$result"
  cleanup_superseded_local "$2"
