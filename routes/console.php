@@ -175,8 +175,8 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
 })->setAliases(['news:cms-bulk'])->purpose('Dry-run, resume or reconcile a large CMS archive with local uploads');
 
-Artisan::command('news:objects-backup {--destination=}',function(){
- try{$count=app(\App\Console\NewsObjectBackup::class)->backup((string)$this->option('destination'));$this->info('Copied '.$count.' remote originals.');return 0;}
+Artisan::command('news:objects-backup {--destination=} {--min-free-bytes=0}',function(){
+ try{$reserve=(string)$this->option('min-free-bytes');if(!ctype_digit($reserve))throw new RuntimeException('Invalid disk reserve.');$count=app(\App\Console\NewsObjectBackup::class)->backup((string)$this->option('destination'),(int)$reserve);$this->info('Copied '.$count.' remote originals.');return 0;}
  catch(\Throwable $e){$this->error('Object backup failed; no complete backup may be claimed.');return 1;}
 })->purpose('Copy private object originals into an empty operator backup directory');
 Artisan::command('news:objects-restore {--directory=} {--execute}',function(){
