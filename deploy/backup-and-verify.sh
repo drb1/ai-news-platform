@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in host automation. Existing backup script pauses writers intentionally.
+# Opt-in online capture and disposable recovery rehearsal on a suitably provisioned host.
 set -Eeuo pipefail
 umask 077
 : "${APP_CONTAINER:?Set current central container}"
@@ -7,8 +7,8 @@ umask 077
 : "${BACKUP_DIR:?Set dedicated private directory}"
 : "${AGE_RECIPIENT:?Set public age recipient}"
 : "${AGE_IDENTITY:?Set private identity file on the isolated backup host}"
-: "${CONFIRM_MAINTENANCE_WINDOW:?Set true after approving maintenance window}"
-[[ "$CONFIRM_MAINTENANCE_WINDOW" == true ]] || exit 1
+: "${CONFIRM_ISOLATED_RESTORE:?Set true only after approving an isolated recovery rehearsal}"
+[[ "$CONFIRM_ISOLATED_RESTORE" == true ]] || exit 1
 [[ -f "$AGE_IDENTITY" && ! -L "$AGE_IDENTITY" ]] || exit 1
 here="$(cd -- "$(dirname -- "$0")" && pwd)"
 mkdir -p "$BACKUP_DIR"
