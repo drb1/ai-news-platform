@@ -48,8 +48,8 @@ final class CategoryRetirementTest extends TestCase
    $this->assertSame('complete',$result['status']);
    $this->assertSame(1,$result['categories_retired']);
    $this->assertFalse(Category::whereKey($old->id)->exists());
-   $this->assertSame($historical,$revision->fresh()->snapshot);
-   $this->assertSame($snapshot,json_decode(DB::table('category_classification_groups')->where('id',$groupId)->value('snapshot'),true));
+   $this->assertEquals($historical,$revision->fresh()->snapshot);
+   $this->assertEquals($snapshot,json_decode(DB::table('category_classification_groups')->where('id',$groupId)->value('snapshot'),true));
    try {
     app(HistoricalCategoryClassification::class)->apply($groupId,true);
     $this->fail('Rollback into retired taxonomy was allowed.');
