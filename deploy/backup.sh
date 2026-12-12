@@ -70,7 +70,10 @@ docker exec "$APP_CONTAINER" tar -C /var/www/html/storage/app -cf - private publ
 # Snapshot private object originals as part of the same encrypted media archive.
 remote_dir=$(docker exec -u www-data "$APP_CONTAINER" mktemp -d /tmp/news-objects.XXXXXXXX)
 docker exec -u www-data "$APP_CONTAINER" mkdir -m 700 "$remote_dir/private"
-docker exec -u www-data "$APP_CONTAINER" php artisan news:objects-backup --destination="$remote_dir/private"
+docker exec -u www-data "$APP_CONTAINER" php artisan news:objects-backup --destination="$remote_dir/private" --min-free-bytes="$reserve"
+remote_bytes=$(docker exec "$APP_CONTAINER" du -sb "$remote_dir/private" | awk '{print $1}')
+[[ "$remote_bytes" =~ ^[0-9]+$ ]]
+require_space "$((2*remote_bytes+1024*1024*1024))"
 docker exec "$APP_CONTAINER" tar -C "$remote_dir" -cf - private >"$work/objects.tar"
 tar --concatenate --file "$work/media.tar" "$work/objects.tar"
 rm -f -- "$work/objects.tar"
