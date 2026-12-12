@@ -15,7 +15,8 @@ final class PublisherJourneyAcceptanceTest extends TestCase{
   $operator=User::create(['name'=>'Operator','email'=>'publisher-journey-admin@example.test','password'=>'operator-password-123456','role'=>'platform_admin']);
   $root='https://admin.example.test/platform-admin';
   $this->post($root.'/login',['email'=>$operator->email,'password'=>'operator-password-123456'])->assertRedirect($root);
-  $plan=Plan::firstOrFail();
+  $plan=Plan::where('active',true)->orderBy('id')->get()->first(fn(Plan $plan)=>!\App\Billing\IncludedAiAllowance::managed($plan));
+  $this->assertNotNull($plan,'A lifetime-compatible active plan must exist after initialization.');
   foreach(['alpha','beta'] as $slug){
    $this->post($root.'/organisations',['name'=>ucfirst($slug).' acceptance news','slug'=>$slug,'plan_id'=>$plan->id,'kind'=>'lifetime','owner_name'=>ucfirst($slug).' owner','owner_email'=>$slug.'-journey@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123'])->assertRedirect()->assertSessionHasNoErrors();
    $org=Organisation::where('slug',$slug)->firstOrFail();$site=$org->websites()->firstOrFail();
