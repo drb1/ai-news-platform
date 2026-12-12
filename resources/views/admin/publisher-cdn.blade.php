@@ -26,7 +26,7 @@
 <h3>DNS verification</h3>
 <p>TXT record name: <code>_news-platform-cdn.{{ $p['publisher_cdn_pending_host'] }}</code></p>
 <p>TXT value: <code>news-platform-cdn={{ $p['publisher_cdn_pending_token'] }}</code></p>
-<p>Configure DNS/CDN and HTTPS for <code>{{ $p['publisher_cdn_pending_host'] }}</code> first. The previous delivery mode remains active until verification succeeds.</p>
+<p>Configure DNS/CDN and HTTPS for <code>{{ $p['publisher_cdn_pending_host'] }}</code> first. Open the <a href="https://{{ $p['publisher_cdn_pending_host'] }}/cdn-verification/{{ $p['publisher_cdn_pending_token'] }}" target="_blank" rel="noopener noreferrer">HTTPS origin verification link</a> in a new tab. It must show the same TXT value above without a certificate error. The previous delivery mode remains active until verification succeeds.</p>
 <form method="post" action="{{ $actionUrl }}">@csrf
 <label><input type="checkbox" name="routing_ready" value="1"> DNS, origin forwarding and HTTPS are configured; the CDN respects origin cache controls.</label>
 <button name="action" value="activate">Verify and activate</button>
