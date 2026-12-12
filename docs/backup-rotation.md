@@ -6,7 +6,7 @@ The existing age-encrypted recovery format is unchanged. Large piped S3 uploads 
 
 Use a dedicated private backup bucket and restricted credentials. Do not share publisher media buckets. Install the matching application release and host scripts together; preserve any site-specific wrapper, environment file and encryption identity. Do not copy secrets into Git.
 
-The host scripts are `deploy/backup.sh`, `deploy/backup-replication.sh` (sourced helper), and `deploy/replicate-backup.sh`. Existing retention is unchanged unless explicitly opted in.
+Install `deploy/backup.sh`, `deploy/backup-replication.sh`, `deploy/backup-snapshot.sh`, `deploy/verify-snapshot-media.py`, and `deploy/replicate-backup.sh` together. The host requires Python 3 in addition to Docker, age, GNU tar and the existing shell utilities. Existing retention is unchanged unless explicitly opted in.
 
 Set/export in the host backup environment:
 
@@ -34,6 +34,12 @@ After an isolated restoration of the verified off-site archive, record the actua
 bash deploy/replicate-backup.sh --rotate-only ARCHIVE
 ```
 
-Only resume the scheduled capture after adequate disk space is confirmed. Capture still requires scratch space for the consistent database/media snapshot plus a safety reserve, and is intentionally performed in maintenance mode. The new preflight is conservative, not a guarantee against unrelated concurrent disk writes. Use a separate recovery machine for restore verification.
+## Online capture (default; no maintenance fallback)
+
+The routine capture never enables Laravel maintenance mode, stops supervisors, or pauses editorial/AI processing. PostgreSQL's exported repeatable-read snapshot supplies both the consistent pg_dump and the required media-reference inventory. The exporter closes after database capture. All current private-media references, historical remote image references, and inline-media tenant boundaries must pass archive validation before a backup can be promoted. Rebuildable watermarked image derivatives and their lookup index are excluded from the online archive. Tar errors or a missing required file fail the capture, leaving the prior backup intact. There is no fallback that takes the website offline.
+
+This is not an atomic filesystem-plus-database snapshot. Managed immutable media paths are the intended model. Avoid concurrent destructive bulk migrations, provider cutovers, schema deployments and out-of-band modifications. Live in-place media overwrites can defeat cross-system point-in-time consistency; use versioned immutable originals or coordinated storage snapshots if exact atomic recovery is required. A failed online capture is an operational alert, not a reason to pause readers. Backups also consume CPU, bandwidth, disk and database resources; benchmark live service latency during acceptance.
+
+Only resume the scheduled capture after adequate disk space is confirmed. Capture still requires temporary disk for the database/media snapshot plus a safety reserve. The preflight is conservative, not a guarantee against unrelated concurrent writes. Run restore verification on a separate recovery machine. The optional backup-and-verify wrapper now requires `CONFIRM_ISOLATED_RESTORE=true`, not a maintenance window.
 
 Provider changes require a fresh verification in the new destination. The script does not delete objects from the previous bucket, purge hidden object versions, or configure provider lifecycle rules. Keep old recovery copies until acceptance. A single backup generation cannot protect against all latent corruption or accidental deletion; independent recovery copies remain recommended.
