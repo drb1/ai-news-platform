@@ -3,7 +3,7 @@
 @section('content')
 <h1>{{ $site->name }} — storage destinations</h1>
 @unless(($ownerView??false)||config('remote.mode'))<p><a href="{{ route('platform.cloudStorage.index',['website'=>$site->id]) }}">Create a private Backblaze media bucket in Cloud storage management</a></p>@endunless
-@if($ownerView??false)<p><a href="{{ route('publisher.cdn.index') }}">CDN delivery settings</a></p>@else<p><a href="{{ route('platform.organisation',$site->organisation_id) }}">Back to publisher</a></p>@endif
+@if($ownerView??false)<p><a href="{{ route('publisher.cdn.index') }}">CDN delivery settings</a></p>@else<p><a href="{{ route('platform.organisation',$site->organisation_id) }}">Back to publisher</a> · <a href="{{ route('platform.publisherCdn.index',$site->id) }}">CDN delivery settings</a></p>@endif
 @if(($site->publisher_profile['hosting_storage_policy']['type']??null)==='cloud')<p>Cloud-only hosting plan: connect and select a verified cloud destination before uploading media.</p>@endif
 <p class="muted">Separate live media and encrypted backup destinations. Existing media stays in its original location. Credentials are encrypted and never redisplayed. Remote publishers configure this page on their own installation.</p>
 @foreach(['media'=>'Live media','backup'=>'Encrypted tenant backups'] as $purpose=>$label)
