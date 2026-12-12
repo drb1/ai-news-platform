@@ -66,6 +66,7 @@ final class CategoryRetirementTest extends TestCase
   app(CurrentSite::class)->run($site,function()use($article,$current,$revision,$old){
    $restored=Article::findOrFail($article->id);
    $this->assertSame('Historical title',$restored->title);
+   $this->assertSame('plain',$restored->body_format);
    $this->assertSame((int)$current->id,(int)$restored->category_id);
    $this->assertSame([],$restored->additional_category_ids);
    $this->assertSame((int)$old->id,(int)$revision->fresh()->snapshot['category_id']);
