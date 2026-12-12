@@ -175,8 +175,8 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
 })->setAliases(['news:cms-bulk'])->purpose('Dry-run, resume or reconcile a large CMS archive with local uploads');
 
-Artisan::command('news:objects-backup {--destination=}',function(){
- try{$count=app(\App\Console\NewsObjectBackup::class)->backup((string)$this->option('destination'));$this->info('Copied '.$count.' remote originals.');return 0;}
+Artisan::command('news:objects-backup {--destination=} {--min-free-bytes=0}',function(){
+ try{$reserve=(string)$this->option('min-free-bytes');if(!ctype_digit($reserve))throw new RuntimeException('Invalid disk reserve.');$count=app(\App\Console\NewsObjectBackup::class)->backup((string)$this->option('destination'),(int)$reserve);$this->info('Copied '.$count.' remote originals.');return 0;}
  catch(\Throwable $e){$this->error('Object backup failed; no complete backup may be claimed.');return 1;}
 })->purpose('Copy private object originals into an empty operator backup directory');
 Artisan::command('news:objects-restore {--directory=} {--execute}',function(){
@@ -195,12 +195,44 @@ Artisan::command('news:backup-destination',function(){
  try{$this->line(app(\App\Console\BackupDestination::class)->mode());return 0;}
  catch(\Throwable $e){$this->error('Invalid backup destination configuration.');return 1;}
 })->purpose('Resolve configured encrypted backup destination');
-Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=}',function(){
+Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=} {--record} {--latest-only}',function(){
  try{
-  $key=app(\App\Console\BackupDestination::class)->upload((string)$this->option('name'),STDIN,(int)$this->option('bytes'),(string)$this->option('sha256'));
-  $this->info('Verified encrypted object: '.$key);return 0;
- }catch(\Throwable $e){$this->error('Remote backup failed verification; retain the local encrypted archive.');return 1;}
+  $name=(string)$this->option('name');$bytes=(string)$this->option('bytes');$sha=(string)$this->option('sha256');
+  $record=(bool)$this->option('record');$rotate=(bool)$this->option('latest-only');
+  if(!ctype_digit($bytes)||(int)$bytes<1||($rotate&&!$record)||($record&&(config('remote.mode')||!\App\Console\BackupRotation::validName($name))))
+   throw new RuntimeException('Invalid central backup upload options.');
+  if($record&&$this->call('hosting:record-backup',['--archive'=>$name,'--sha256'=>$sha,'--bytes'=>$bytes])!==0)
+   throw new RuntimeException('Local backup record rejected.');
+  $key=app(\App\Console\BackupDestination::class)->upload($name,STDIN,(int)$bytes,$sha);
+  if($record&&$this->call('hosting:record-backup',['--archive'=>$name,'--sha256'=>$sha,'--bytes'=>$bytes,'--offsite-verified'=>true])!==0)
+   throw new RuntimeException('Verified backup record rejected.');
+  $this->info('Verified encrypted object: '.$key);
+  if($rotate){
+   $result=app(\App\Console\BackupRotation::class)->pruneVerified($name,$sha,(int)$bytes,true);
+   if($result['status']==='restore_required')$this->warn('Latest-only rotation deferred until a successful isolated restore is recorded.');
+   else{$this->line('Superseded remote backups removed: '.$result['removed']);$this->line('BACKUP_ROTATION_COMPLETE');}
+  }
+  return 0;
+ }catch(\Throwable $e){$this->error('Backup upload or retention did not complete; retain the local encrypted archive.');return 1;}
 })->purpose('Upload and verify an encrypted host backup from standard input');
+
+Artisan::command('news:backup-rotate {--name=} {--execute}',function(){
+ try{
+  $name=(string)$this->option('name');$rotation=app(\App\Console\BackupRotation::class);
+  $row=$rotation->recorded($name);
+  // Reverify the actual current destination, not merely the historical ledger.
+  app(\App\Console\BackupDestination::class)->verify($name,(int)$row->bytes,$row->sha256);
+  $result=$rotation->pruneVerified($name,$row->sha256,(int)$row->bytes,(bool)$this->option('execute'));
+  $this->line(json_encode($result,JSON_THROW_ON_ERROR));
+  if($result['status']==='complete')$this->line('BACKUP_ROTATION_COMPLETE');
+  return $result['status']==='restore_required'?1:0;
+ }catch(\Throwable){$this->error('Backup rotation refused or failed; preserve recovery copies.');return 1;}
+})->purpose('Preview or prune recorded superseded backups after verifying their replacement');
+
+Artisan::command('hosting:backup-superseded-check {--replacement=} {--archive=} {--sha256=}',function(){
+ try{return app(\App\Console\BackupRotation::class)->supersededLocal((string)$this->option('replacement'),(string)$this->option('archive'),(string)$this->option('sha256'))?0:1;}
+ catch(\Throwable){return 1;}
+})->purpose('Check whether an exact older local encrypted archive is superseded by the verified replacement');
 
 Artisan::command('news:recover-media {--domain=} {--owner=} {--media-root=} {--only-id=0} {--limit=0} {--min-free-mb=15360} {--execute}',function(){
  try{
