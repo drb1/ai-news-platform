@@ -8,6 +8,18 @@ umask 077
 : "${AGE_RECIPIENT:?Set public age encryption recipient}"
 for cmd in docker age flock tar sha256sum openssl; do command -v "$cmd" >/dev/null; done
 mkdir -p "$BACKUP_DIR"
+here="$(cd -- "$(dirname -- "$0")" && pwd)"
+source "$here/backup-replication.sh"
+validate_backup_policy
+reserve=$((15*1024*1024*1024))
+require_space(){
+ local need="$1" free
+ free=$(df -PB1 -- "$BACKUP_DIR" | awk 'NR==2{print $4}')
+ [[ "$free" =~ ^[0-9]+$ ]] && (( free >= need+reserve )) || {
+  echo 'Insufficient capture disk space; replicate existing archives before another backup.' >&2
+  return 1
+ }
+}
 exec 9>"$BACKUP_DIR/.backup.lock"
 flock -n 9 || { echo 'Backup already running' >&2; exit 1; }
 work=$(mktemp -d "$BACKUP_DIR/.work.XXXXXX")
@@ -39,6 +51,9 @@ docker inspect --format '{{range .NetworkSettings.Networks}}{{println .IPAddress
 docker exec "$DB_CONTAINER" sh -ec 'test "$POSTGRES_DB" = "$1"' sh "$db"
 destination=$(docker exec -u www-data "$APP_CONTAINER" php artisan news:backup-destination --no-ansi)
 case "$destination" in local|s3) ;; *) echo 'Unknown backup destination' >&2; exit 1;; esac
+local_bytes=$(docker exec "$APP_CONTAINER" du -sb /var/www/html/storage/app/private /var/www/html/storage/app/public | awk '{n+=$1} END{printf "%.0f\n",n}')
+[[ "$local_bytes" =~ ^[0-9]+$ ]]
+require_space "$((2*local_bytes+2*1024*1024*1024))"
 # Maintenance is intentional: stop all writers before capturing DB and media.
 docker exec -u www-data "$APP_CONTAINER" php artisan down --retry=60
 maintenance=1
@@ -67,6 +82,8 @@ test -s "$work/database.list"
 docker inspect --format '{{.Config.Image}}' "$DB_CONTAINER" >"$work/postgres-image"
 printf '%s\n' "$stamp" >"$work/created-at"
 (cd "$work"; sha256sum database.dump media.tar app-key database.list postgres-image created-at >SHA256SUMS)
+capture_bytes=$(du -sb "$work" | awk '{print $1}')
+require_space "$((capture_bytes+1024*1024*1024))"
 tar -C "$work" -cf - database.dump media.tar app-key database.list postgres-image created-at SHA256SUMS | age -r "$AGE_RECIPIENT" -o "$archive.partial"
 test -s "$archive.partial"
 mv "$archive.partial" "$archive"
@@ -80,22 +97,14 @@ docker exec "$APP_CONTAINER" supervisorctl start news-ai scheduler
 paused=0
 docker exec -u www-data "$APP_CONTAINER" php artisan up
 maintenance=0
+if [ "$destination" = s3 ]; then
+ replicate_backup "$archive"
+else
 bytes=$(stat -c '%s' "$archive")
 sha=$(sha256sum "$archive" | awk '{print $1}')
 # Record local archive before attempting remote upload. On remote-only installations omit the central ledger.
 if [ "${RECORD_HOST_BACKUPS:-false}" = true ]; then
  docker exec -u www-data "$APP_CONTAINER" php artisan hosting:record-backup --archive="$(basename "$archive")" --sha256="$sha" --bytes="$bytes"
 fi
-if [ "$destination" = s3 ]; then
- docker exec -i -u www-data "$APP_CONTAINER" php artisan news:backup-upload \
-   --no-ansi --name="$(basename "$archive")" --bytes="$bytes" --sha256="$sha" <"$archive"
- echo 'Remote encrypted backup verified.'
- if [ "${RECORD_HOST_BACKUPS:-false}" = true ]; then
-  docker exec -u www-data "$APP_CONTAINER" php artisan hosting:record-backup --archive="$(basename "$archive")" --sha256="$sha" --bytes="$bytes" --offsite-verified
- fi
- # Remove this run's local archive ONLY after verified remote upload and explicit opt-in.
- if [ "${BACKUP_KEEP_LOCAL:-true}" = false ]; then rm -- "$archive"; fi
-else
  echo 'Local backup retained; no S3 destination configured.'
 fi
-# Retention of older archives remains operator-controlled.
