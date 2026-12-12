@@ -38,13 +38,24 @@ class PublisherCdn
   };
  }
  /** Only two derived hostnames are supported. Unknown or colliding hosts are not CDN aliases. */
- public static function resolve(string $host):?Website
+ private static function candidate(string $host):?Website
  {
   if(config('remote.mode')||!preg_match('/^(?:cdn|media)\.(.+)$/D',$host,$m)
    ||!PlatformDomains::validHost($host)||in_array($host,PlatformDomains::reservedHosts(),true))return null;
   $site=Website::where('domain',$m[1])->where('active',true)->whereNull('remote_server_id')->first();
-  if(!$site||self::customHost($site)!==$host||Website::where('domain',$host)->exists())return null;
+  if(!$site||Website::where('domain',$host)->exists())return null;
   return $site;
+ }
+ public static function resolve(string $host):?Website
+ {
+  $site=self::candidate($host);
+  return $site&&self::customHost($site)===$host?$site:null;
+ }
+ public static function pendingProof(string $host,string $token):bool
+ {
+  if(!preg_match('/^[a-f0-9]{48}$/D',$token))return false;
+  $site=self::candidate($host);$p=$site?->publisher_profile??[];
+  return $site&&self::allowedHost($site,$host)&&($p['publisher_cdn_pending_host']??null)===$host&&hash_equals((string)($p['publisher_cdn_pending_token']??''),$token);
  }
  /** TXT only: never send a server HTTP request or credentials to a customer endpoint. */
  public function verifyDns(string $host,string $token):bool
