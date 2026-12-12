@@ -13,6 +13,12 @@ final class CentralMediaHost{
  public function handle(Request $r,Closure $next){
   $host=strtolower($r->getHost());
   $shared=CentralMedia::host()!==''&&$host===CentralMedia::host();
+  // Pending host verification is a single public nonce response, never a web session.
+  if(!$shared&&in_array($r->method(),['GET','HEAD'],true)&&$r->query->count()===0
+   &&preg_match('~^/cdn-verification/([a-f0-9]{48})$~D',$r->getPathInfo(),$proof)
+   &&PublisherCdn::pendingProof($host,$proof[1])){
+   return response('news-platform-cdn='.$proof[1],200,['Cache-Control'=>'private, no-store','Content-Type'=>'text/plain; charset=UTF-8','X-Content-Type-Options'=>'nosniff','X-Robots-Tag'=>'noindex, nofollow'])->prepare($r);
+  }
   $custom=$shared?null:PublisherCdn::resolve($host);
   if(!$shared&&!$custom)return $next($r);
   // No web session, authentication, redirect or publisher HTML on this host.
