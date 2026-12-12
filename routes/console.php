@@ -195,11 +195,11 @@ Artisan::command('news:backup-destination',function(){
  try{$this->line(app(\App\Console\BackupDestination::class)->mode());return 0;}
  catch(\Throwable $e){$this->error('Invalid backup destination configuration.');return 1;}
 })->purpose('Resolve configured encrypted backup destination');
-Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=} {--record} {--latest-only}',function(){
+Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=} {--record} {--latest-only} {--generational}',function(){
  try{
   $name=(string)$this->option('name');$bytes=(string)$this->option('bytes');$sha=(string)$this->option('sha256');
-  $record=(bool)$this->option('record');$rotate=(bool)$this->option('latest-only');
-  if(!ctype_digit($bytes)||(int)$bytes<1||($rotate&&!$record)||($record&&(config('remote.mode')||!\App\Console\BackupRotation::validName($name))))
+  $record=(bool)$this->option('record');$generational=(bool)$this->option('generational');$latestOnly=(bool)$this->option('latest-only');$rotate=$latestOnly||$generational;
+  if(!ctype_digit($bytes)||(int)$bytes<1||($latestOnly&&$generational)||($rotate&&!$record)||($record&&(config('remote.mode')||!\App\Console\BackupRotation::validName($name))))
    throw new RuntimeException('Invalid central backup upload options.');
   if($record&&$this->call('hosting:record-backup',['--archive'=>$name,'--sha256'=>$sha,'--bytes'=>$bytes])!==0)
    throw new RuntimeException('Local backup record rejected.');
@@ -208,21 +208,21 @@ Artisan::command('news:backup-upload {--name=} {--bytes=} {--sha256=} {--record}
    throw new RuntimeException('Verified backup record rejected.');
   $this->info('Verified encrypted object: '.$key);
   if($rotate){
-   $result=app(\App\Console\BackupRotation::class)->pruneVerified($name,$sha,(int)$bytes,true);
-   if($result['status']==='restore_required')$this->warn('Latest-only rotation deferred until a successful isolated restore is recorded.');
+   $result=app(\App\Console\BackupRotation::class)->pruneVerified($name,$sha,(int)$bytes,true,$generational);
+   if($result['status']==='restore_required')$this->warn('Rotation deferred until a successful isolated restore is recorded in the active destination (generational mode).');
    else{$this->line('Superseded remote backups removed: '.$result['removed']);$this->line('BACKUP_ROTATION_COMPLETE');}
   }
   return 0;
  }catch(\Throwable $e){$this->error('Backup upload or retention did not complete; retain the local encrypted archive.');return 1;}
 })->purpose('Upload and verify an encrypted host backup from standard input');
 
-Artisan::command('news:backup-rotate {--name=} {--execute}',function(){
+Artisan::command('news:backup-rotate {--name=} {--execute} {--generational}',function(){
  try{
   $name=(string)$this->option('name');$rotation=app(\App\Console\BackupRotation::class);
   $row=$rotation->recorded($name);
   // Reverify the actual current destination, not merely the historical ledger.
   app(\App\Console\BackupDestination::class)->verify($name,(int)$row->bytes,$row->sha256);
-  $result=$rotation->pruneVerified($name,$row->sha256,(int)$row->bytes,(bool)$this->option('execute'));
+  $result=$rotation->pruneVerified($name,$row->sha256,(int)$row->bytes,(bool)$this->option('execute'),(bool)$this->option('generational'));
   $this->line(json_encode($result,JSON_THROW_ON_ERROR));
   if($result['status']==='complete')$this->line('BACKUP_ROTATION_COMPLETE');
   return $result['status']==='restore_required'?1:0;
