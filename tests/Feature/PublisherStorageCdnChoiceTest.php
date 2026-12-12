@@ -52,6 +52,19 @@ final class PublisherStorageCdnChoiceTest extends TestCase
   $this->post($base.'/select',['purpose'=>'media','selection'=>'local'])->assertSessionHasErrors('selection');
  }
 
+ public function test_routing_acknowledgement_is_required_only_for_activation():void
+ {
+  [$site,$owner]=$this->fixture();
+  $base='http://'.$site->domain.'/newsroom/cdn';
+  $host='cdn.'.$site->domain;
+  $this->actingAs($owner)->post($base,['action'=>'prepare','hostname'=>$host])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame($host,$site->fresh()->publisher_profile['publisher_cdn_pending_host']);
+  $this->post($base,['action'=>'activate'])->assertSessionHasErrors('routing_ready');
+  $this->assertNull(PublisherCdn::deliveryHost($site->fresh()));
+  $this->post($base,['action'=>'cancel'])->assertRedirect();
+  $this->assertArrayNotHasKey('publisher_cdn_pending_token',$site->fresh()->publisher_profile);
+ }
+
  public function test_custom_hostname_requires_owner_and_dns_proof():void
  {
   [$site,$owner,$editor,$other]=$this->fixture();
