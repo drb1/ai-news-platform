@@ -24,7 +24,8 @@ final class NewsObjectBackup{
   if(!hash_equals($entry['sha256'],(string)hash_file('sha256',$target)))throw new \RuntimeException('Cached object checksum mismatch.');
   return true;
  }
- public function backup(string $destination):int{
+ public function backup(string $destination,int $minimumFree=0):int{
+  if($minimumFree<0)throw new \RuntimeException('Invalid backup disk reserve.');
   $root=realpath($destination);if(!$root||!is_dir($root)||!is_writable($root))throw new \RuntimeException('Backup destination must be an existing writable private directory.');
   // Check historical references even if no active object profile remains.
 
@@ -40,6 +41,10 @@ final class NewsObjectBackup{
    if(!$item->isFile()||!MediaObjects::remote($item->path()))continue;
    $path=$item->path();
    if(!\App\Hosting\PublisherStorage::ownsObject($source,$path)||preg_match('~(?:^|/)\\.{1,2}(?:/|$)~',$path))throw new \RuntimeException('Invalid object namespace.');
+   if($minimumFree>0){
+    $bytes=$item->fileSize();$free=disk_free_space($root);
+    if(!is_int($bytes)||$bytes<0||$free===false||$free-$bytes<$minimumFree)throw new \RuntimeException('Insufficient disk reserve for remote media capture.');
+   }
    $target=$root.DIRECTORY_SEPARATOR.$path;
    $dir=dirname($target);
    if(!is_dir($dir)&&!mkdir($dir,0700,true)&&!is_dir($dir))throw new \RuntimeException('Cannot create object backup directory.');
