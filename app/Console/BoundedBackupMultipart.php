@@ -39,7 +39,7 @@ final class BoundedBackupMultipart
      $etag=$result['ETag']??null;
      if(!is_string($etag)||$etag==='')throw new RuntimeException('Multipart part acknowledgement missing.');
      $parts[]=['PartNumber'=>$number,'ETag'=>$etag];$remaining-=$length;
-    }finally{fclose($part);}
+    }finally{if(is_resource($part))fclose($part);}
    }
    if(fread($stream,1)!=='')throw new RuntimeException('Local archive size mismatch.');
    if(!hash_equals($sha,hash_final($hash)))throw new RuntimeException('Local archive checksum mismatch.');
