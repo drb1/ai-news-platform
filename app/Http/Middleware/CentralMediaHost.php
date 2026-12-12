@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Middleware;
 
-use App\Editorial\{CentralMedia,NewsImage};
+use App\Editorial\{CentralMedia,NewsImage,PublisherCdn};
 use App\Models\{Article,MediaAsset,Website};
 use App\Tenancy\CurrentSite;
 use Closure;
@@ -11,13 +11,21 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class CentralMediaHost{
  public function handle(Request $r,Closure $next){
-  $host=CentralMedia::host();
-  if($host===''||strtolower($r->getHost())!==$host)return $next($r);
+  $host=strtolower($r->getHost());
+  $shared=CentralMedia::host()!==''&&$host===CentralMedia::host();
+  // Pending host verification is a single public nonce response, never a web session.
+  if(!$shared&&in_array($r->method(),['GET','HEAD'],true)&&$r->query->count()===0
+   &&preg_match('~^/cdn-verification/([a-f0-9]{48})$~D',$r->getPathInfo(),$proof)
+   &&PublisherCdn::pendingProof($host,$proof[1])){
+   return response('news-platform-cdn='.$proof[1],200,['Cache-Control'=>'private, no-store','Content-Type'=>'text/plain; charset=UTF-8','X-Content-Type-Options'=>'nosniff','X-Robots-Tag'=>'noindex, nofollow'])->prepare($r);
+  }
+  $custom=$shared?null:PublisherCdn::resolve($host);
+  if(!$shared&&!$custom)return $next($r);
   // No web session, authentication, redirect or publisher HTML on this host.
   $error=fn(int $status)=>response('Media unavailable.', $status,['Cache-Control'=>'private, no-store','Content-Type'=>'text/plain; charset=UTF-8','X-Content-Type-Options'=>'nosniff'])->prepare($r);
   if(!in_array($r->method(),['GET','HEAD'],true))return $error(405);
   if($r->getPathInfo()==='/robots.txt'){
-   $robots=config('lnn.deployment_role')==='production'?"User-agent: *\nDisallow: /\nAllow: /media/\n":"User-agent: *\nDisallow: /\n";
+   $robots=config('lnn.deployment_role')==='production'&&(!$custom||$custom->search_indexing)?"User-agent: *\nDisallow: /\nAllow: /media/\n":"User-agent: *\nDisallow: /\n";
    return response($robots,200,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'private, no-store'])->prepare($r);
   }
   if(preg_match('~^/media/([1-9][0-9]{0,17})/advertisements/([1-9][0-9]{0,17})/image$~D',$r->getPathInfo(),$commercial)){
@@ -26,7 +34,7 @@ final class CentralMediaHost{
    if($r->headers->has('Range'))return $error(416);
    try{
     $site=Website::whereKey((int)$commercial[1])->where('active',true)->whereNull('remote_server_id')->first();
-    if(!$site||!CentralMedia::enabled($site)||($site->publisher_profile['commercial_cdn_enabled']??false)!==true)return $error(404);
+    if(!$site||($custom?(int)$custom->id!==(int)$site->id:!CentralMedia::enabled($site))||($site->publisher_profile['commercial_cdn_enabled']??false)!==true)return $error(404);
     return app(CurrentSite::class)->run($site,function()use($r,$query,$commercial,$error){
      $ad=\App\Models\Advertisement::visible()->with('media')->find((int)$commercial[2]);
      $slots=app(\App\Editorial\PublicAdvertisements::class)->enabledSlots(app(\App\Themes\Design::class)->current());
@@ -46,8 +54,8 @@ final class CentralMediaHost{
   $siteId=(int)$m[1];
   try{
    $site=Website::whereKey($siteId)->where('active',true)->whereNull('remote_server_id')->first();
-   if(!$site||!CentralMedia::enabled($site))return $error(404);
-   return app(CurrentSite::class)->run($site,function()use($r,$site,$m,$error){
+   if(!$site||($custom?(int)$custom->id!==(int)$site->id:!CentralMedia::enabled($site)))return $error(404);
+   return app(CurrentSite::class)->run($site,function()use($r,$site,$m,$error,$custom){
     $article=Article::visible()->where('is_demo',false)->with(['outputs'=>fn($q)=>$q->where('kind','translation')->whereNotNull('approved_at')])->find((int)$m[2]);
     $english=$m[3]==='en';
     if(!$article||!$article->hasEdition($english))return $error(404);
@@ -61,7 +69,7 @@ final class CentralMediaHost{
     if(!$path)return $error(404);
     $target=app(NewsImage::class)->path($path,NewsImage::requestedWidth());
     $response=response()->file(Storage::disk('local')->path($target),['Content-Type'=>'image/webp','X-Content-Type-Options'=>'nosniff','Cross-Origin-Resource-Policy'=>'cross-origin']);
-    $ttl=\App\Hosting\CdnCachePolicy::news($site,$r->query->has('v'));
+    $ttl=$custom?\App\Hosting\CdnCachePolicy::baseline():\App\Hosting\CdnCachePolicy::news($site,$r->query->has('v'));
     if($r->headers->has('Cookie')||$r->headers->has('Authorization'))$ttl=0;
     $response->headers->set('Cache-Control',$ttl?'public, max-age=0, s-maxage='.$ttl.', must-revalidate':'private, no-store');
     if(config('lnn.deployment_role')!=='production'||!$site->search_indexing)$response->headers->set('X-Robots-Tag','noindex, nofollow');

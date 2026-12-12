@@ -15,11 +15,11 @@ final class CentralMedia{
   return self::host()!==''&&$site->active&&$site->remote_server_id===null&&($site->publisher_profile['central_media_enabled']??false)===true;
  }
  private static function base(Article $article,bool $english):?string{
-  $site=app(CurrentSite::class)->get();
-  if(!self::enabled($site)||(int)$article->website_id!==(int)$site->id||$article->is_demo||$article->status!=='published'||!$article->published_at||$article->published_at->isFuture()||app(Design::class)->preview())return null;
+  $site=app(CurrentSite::class)->get();$host=PublisherCdn::deliveryHost($site);
+  if(!$host||(int)$article->website_id!==(int)$site->id||$article->is_demo||$article->status!=='published'||!$article->published_at||$article->published_at->isFuture()||app(Design::class)->preview())return null;
   // Only an available edition is eligible. Existing publisher URLs remain usable.
   if(!$article->hasEdition($english))return null;
-  return 'https://'.self::host().'/media/'.$site->id.'/'.$article->id.'/'.($english?'en':'ne');
+  return 'https://'.$host.'/media/'.$site->id.'/'.$article->id.'/'.($english?'en':'ne');
  }
  public static function revision(Article $article,bool $english):string{
   $d=app(Design::class)->current();$logo=app(Design::class)->logo($d);

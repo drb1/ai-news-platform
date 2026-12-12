@@ -145,3 +145,11 @@ Route::post('/migration/wordpress/receive',[\App\Http\Controllers\WordPressTrans
 
 Route::get('/apply',[\App\Http\Controllers\PublisherEnquiryController::class,'form'])->middleware('throttle:60,1,publisher-enquiry-form:')->name('platform.apply');
 Route::post('/apply',[\App\Http\Controllers\PublisherEnquiryController::class,'submit'])->middleware('throttle:5,1,publisher-enquiry:')->name('platform.apply.submit');
+
+Route::prefix('newsroom')->middleware(['auth','editor'])->group(function(){
+ Route::get('/storage',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'ownerShow'])->name('publisher.storage.index');
+ Route::post('/storage',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'ownerSave'])->middleware('throttle:5,1')->name('publisher.storage.save');
+ Route::post('/storage/select',[\App\Http\Controllers\PublisherStorageConfigurationController::class,'ownerSelect'])->middleware('throttle:10,1')->name('publisher.storage.select');
+ Route::get('/cdn',[\App\Http\Controllers\PublisherCdnSettingsController::class,'index'])->name('publisher.cdn.index');
+ Route::post('/cdn',[\App\Http\Controllers\PublisherCdnSettingsController::class,'save'])->middleware('throttle:5,1')->name('publisher.cdn.save');
+});
