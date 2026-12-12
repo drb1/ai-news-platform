@@ -25,25 +25,45 @@ final class CategoryArchiveRunner{
  private function update(string $id,array $data):void{
   DB::table('category_archive_runs')->where('website_id',$this->site()->id)->where('id',$id)->update($data+['updated_at'=>now()]);
  }
- public function create(array $slugs,array $sources,int $limit,int $budget,int $inputRate,int $outputRate,int $after,bool $publishedOnly=false):array{
+ public function create(array $slugs,array $sources,int $limit,int $budget,int $inputRate,int $outputRate,int $after,bool $publishedOnly=false,?string $secondaryOf=null):array{
   $s=$this->site();$lic=app(Entitlements::class)->requireAi('categorise');
   if($lic->ai_mode!=='gateway'||$budget<1||$budget>1000000000||$limit<1||$limit>10||$after<0)throw new RuntimeException('Invalid migration policy.');
   CategoryArchiveBudget::reserve(1,12000,$inputRate,$outputRate);
-  $service=app(HistoricalCategoryClassification::class);$service->prepare($slugs,1,$after,$sources,null,$publishedOnly);
+  $service=app(HistoricalCategoryClassification::class);
+  $secondaryIds=null;$parentPolicy=null;
+  if($secondaryOf!==null){
+   if(!Str::isUuid($secondaryOf)||$slugs||$sources||$after!==0||$publishedOnly)throw new RuntimeException('Secondary run inherits taxonomy and source categories; omit allow, source, after and published-only.');
+   $parent=$this->row($secondaryOf);
+   $parentPolicy=json_decode($parent->policy,true,512,JSON_THROW_ON_ERROR);
+   if($parent->status!=='complete'||$parent->pending_group||isset($parentPolicy['secondary_of']))throw new RuntimeException('Completed primary archive required.');
+   if(DB::table('category_classification_groups')->where('website_id',$s->id)->whereIn('status',['review','started','uncertain'])->exists())throw new RuntimeException('Apply or reconcile all primary classification groups first.');
+   $slugs=$parentPolicy['allow'];$sources=$parentPolicy['source'];
+   $secondaryIds=$service->secondaryCandidates($sources,(int)$parentPolicy['last_id']);
+   if(!$secondaryIds)throw new RuntimeException('No eligible secondary articles.');
+  }
+  $service->prepare($slugs,1,$after,$sources,$parentPolicy['last_id']??null,$publishedOnly,$secondaryIds);
   $model=(string)app(GlobalAi::class)->value('openai_model');
   if($model==='')throw new RuntimeException('Model required.');
-  $last=(int)Article::whereNotNull('legacy_id')->max('id');
+  $last=$parentPolicy?(int)$parentPolicy['last_id']:(int)Article::whereNotNull('legacy_id')->max('id');
   $id=(string)Str::uuid();
   $policy=['allow'=>$slugs,'source'=>$sources,'limit'=>$limit,'budget_microusd'=>$budget,'input_rate'=>$inputRate,'output_rate'=>$outputRate,'model'=>$model,'last_id'=>$last,'published_only'=>$publishedOnly];
+  if($secondaryOf!==null)$policy+=['secondary_of'=>$secondaryOf,'secondary_ids'=>$secondaryIds];
   DB::transaction(function()use($s,$id,$policy,$after){
    Website::lockForUpdate()->findOrFail($s->id);
    if(DB::table('category_archive_runs')->where('website_id',$s->id)->whereIn('status',['ready','paused','blocked','budget'])->exists())throw new RuntimeException('An unfinished archive run already exists.');
+   if(isset($policy['secondary_of'])){
+    foreach(DB::table('category_archive_runs')->where('website_id',$s->id)->cursor() as $prior){
+     $old=json_decode($prior->policy,true,512,JSON_THROW_ON_ERROR);
+     if(($old['secondary_of']??null)===$policy['secondary_of'])throw new RuntimeException('Secondary run already created for this archive; inspect existing history.');
+    }
+   }
    DB::table('category_archive_runs')->insert(['id'=>$id,'website_id'=>$s->id,'status'=>'ready','policy'=>json_encode($policy,JSON_THROW_ON_ERROR),'cursor'=>$after,'created_at'=>now(),'updated_at'=>now()]);
   });
   return $this->status($id);
  }
  public function status(string $id):array{
   $r=$this->row($id);$p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
+  if(isset($p['secondary_ids'])){$p['secondary_candidates']=count($p['secondary_ids']);unset($p['secondary_ids']);}
   return ['run'=>$id,'status'=>$r->status,'cursor'=>(int)$r->cursor,'processed'=>(int)$r->processed,'reserved_microusd'=>(int)$r->reserved_microusd,'pending_group'=>$r->pending_group,'policy'=>$p];
  }
  public function control(string $id,string $action):array{
@@ -67,7 +87,7 @@ final class CategoryArchiveRunner{
     $r=$this->row($id);if($r->status!=='ready'||$r->pending_group)break;
     $p=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
     if(app(GlobalAi::class)->value('openai_model')!==$p['model'])throw new RuntimeException('Configured model changed.');
-    $g=$service->prepare($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],(int)$p['last_id'],(bool)($p['published_only']??false));
+    $g=$service->prepare($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],(int)$p['last_id'],(bool)($p['published_only']??false),$p['secondary_ids']??null);
     if(!$g['count']){$this->update($id,['status'=>'complete']);break;}
     $remaining=$this->gatewayRemaining();
     if($remaining<$g['count'])break;
@@ -83,7 +103,7 @@ final class CategoryArchiveRunner{
     });
     if(!$ok)break;
     try{
-     $result=$service->classify($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],$g['input_bytes'],$gid,(int)$p['last_id'],$g['states'],(bool)($p['published_only']??false));
+     $result=$service->classify($p['allow'],$p['limit'],(int)$r->cursor,$p['source'],$g['input_bytes'],$gid,(int)$p['last_id'],$g['states'],(bool)($p['published_only']??false),$p['secondary_ids']??null);
      if(($result['group']??null)!==$gid||($result['count']??0)!==$g['count'])throw new RuntimeException('Unexpected group result.');
      $this->settle($id,$gid);
     }catch(\Throwable){
@@ -137,10 +157,10 @@ final class CategoryArchiveRunner{
      if(\Illuminate\Support\Carbon::parse($r->updated_at)->gt(now()->subMinutes(5))||($g&&\Illuminate\Support\Carbon::parse($g->updated_at)->gt(now()->subMinutes(5)))||($ledger&&\Illuminate\Support\Carbon::parse($ledger->updated_at)->gt(now()->subMinutes(5))))throw new RuntimeException('Reservation is too recent for interrupted recovery.');
      $policy=json_decode($r->policy,true,512,JSON_THROW_ON_ERROR);
      if(app(GlobalAi::class)->value('openai_model')!==$policy['model'])throw new RuntimeException('Archive model changed.');
-     $prepared=app(HistoricalCategoryClassification::class)->prepare($policy['allow'],$policy['limit'],(int)$r->cursor,$policy['source'],(int)$policy['last_id'],(bool)($policy['published_only']??false));
+     $prepared=app(HistoricalCategoryClassification::class)->prepare($policy['allow'],$policy['limit'],(int)$r->cursor,$policy['source'],(int)$policy['last_id'],(bool)($policy['published_only']??false),$policy['secondary_ids']??null);
      if($g){
       $snapshot=json_decode($g->snapshot,true,512,JSON_THROW_ON_ERROR);
-      if(($prepared['states']??[])!==$snapshot['states']||($prepared['categories']??[])!==$snapshot['categories'])throw new RuntimeException('Article or taxonomy snapshot changed; manual review required.');
+      if(($prepared['states']??[])!==$snapshot['states']||($prepared['categories']??[])!==$snapshot['categories']||!empty($snapshot['secondary'])!==isset($policy['secondary_ids']))throw new RuntimeException('Article or taxonomy snapshot changed; manual review required.');
      }
      $retained=$ledger?(int)$r->pending_reserve_microusd:0;
      $total=(int)$r->reserved_microusd-(int)$r->pending_reserve_microusd+$retained;
