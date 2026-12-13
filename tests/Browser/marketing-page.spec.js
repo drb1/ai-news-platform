@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 test('marketing page has working regional pricing, enquiry and responsive navigation',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('http://marketing.localhost:8000/');
-  await expect(page.getByRole('heading',{level:1})).toContainText('One newsroom.');
+  await expect(page.getByRole('heading',{level:1})).toContainText('One platform.');
   const pricing=page.locator('[data-pricing]');
   const starter=pricing.locator('[data-managed-tier="starter"]');
   await expect(starter.locator('[data-price-market="GBP"][data-price-period="monthly"]')).toBeVisible();
