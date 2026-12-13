@@ -51,7 +51,7 @@ $aiLabels = ['editor'=>'Editorial assistant','summary'=>'News summary','translat
   <div class="hero-visual market-visual" data-hero-visual>
    <div class="market-orbit orbit-one" aria-hidden="true"></div><div class="market-orbit orbit-two" aria-hidden="true"></div>
    <div class="preview-frame market-window" aria-label="Illustrative newsroom interface">
-    <div class="preview-top"><span class="window-dots"><i></i><i></i><i></i></span><span>Newsroom / Articles</span><span class="preview-badge">Illustration</span></div>
+    <div class="preview-top"><span class="window-dots"><i></i><i></i><i></i></span><span>Newsroom / Articles</span><span class="preview-badge">Product illustration</span></div>
     <div class="market-workspace">
      <div class="workspace-rail" aria-hidden="true"><strong>N<span>.</span></strong><span>Overview</span><span class="rail-active">Articles</span><span>Media</span><span>AI Studio</span><span>Design</span><span>Advertising</span><span>Analytics</span><span class="rail-bottom">Settings</span></div>
      <div class="workspace-editor">
