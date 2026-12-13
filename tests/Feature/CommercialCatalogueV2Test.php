@@ -77,4 +77,27 @@ final class CommercialCatalogueV2Test extends TestCase
         $this->assertSame(2,$settings['historical_translation_price_minor']);
         $this->assertDatabaseCount('gateway_credit_entries',0);
     }
+
+    public function test_historical_batch_uses_separate_rate_without_consuming_daily_allowance():void
+    {
+        config(['remote.mode'=>false]);
+        app(CommercialCatalogueV2Seeder::class)->run(true,true);
+        $record=GlobalAiSetting::findOrFail(1);
+        $settings=$record->settings;
+        $settings['enabled']=true;
+        $settings['openai_key']='test-only-key';
+        $record->settings=$settings;
+        $record->save();
+        $plan=Plan::where('code',LaunchCatalogue::PREFIX.'managed-starter')->firstOrFail();
+        $org=Organisation::create(['slug'=>'batch-customer','name'=>'Batch Customer']);
+        $site=\App\Models\Website::create(['organisation_id'=>$org->id,'name'=>'Batch Customer','domain'=>'batch-customer.example.test','active'=>true]);
+        Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>'subscription','status'=>'active','starts_at'=>now()->subDay(),'ends_at'=>now()->addMonth(),'ai_mode'=>'gateway']);
+        DB::table('publisher_ai_policies')->insert(['organisation_id'=>$org->id,'daily_units'=>100,'monthly_units'=>3100,'prepaid_required'=>true,'created_at'=>now(),'updated_at'=>now()]);
+        $wallet=app(\App\Billing\GatewayWallet::class);
+        $wallet->grant($org->id,500,'catalogue-v2-test','Fixture');
+        $group=(string)\Illuminate\Support\Str::uuid();
+        DB::transaction(fn()=>app(\App\Services\HistoricalGatewayReservation::class)->reserve($site,$group,3));
+        $this->assertSame(494,$wallet->balance($org->id));
+        $this->assertDatabaseHas('global_ai_requests',['organisation_id'=>$org->id,'request_id'=>$group,'reserved_minor'=>6,'historical_batch'=>true,'included_operations'=>0]);
+    }
 }
