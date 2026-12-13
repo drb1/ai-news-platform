@@ -19,11 +19,13 @@ final class PublicPlanCatalogue
     {
         if (config('remote.mode')) return collect();
 
+        $newCatalogue=LaunchCatalogue::bundles()->isNotEmpty();
+        $order=array_flip(array_map(fn($key)=>LaunchCatalogue::PREFIX.'software-'.$key,array_keys(LaunchCatalogue::TIERS)));
         return PlanPrice::query()->with('plan')
-            ->whereHas('plan', function($q) {
+            ->whereHas('plan', function($q) use($newCatalogue) {
                 $q->where('active',true)->where('code','not like','private-custom-%')->where('code','not like',LaunchCatalogue::PREFIX.'managed-%');
                 // Old agreements remain active; only the public new-sale catalogue switches.
-                if(LaunchCatalogue::bundles()->isNotEmpty())$q->where('code','like',LaunchCatalogue::PREFIX.'software-%');
+                if($newCatalogue)$q->where('code','like',LaunchCatalogue::PREFIX.'software-%');
             })
             ->where('amount_minor','>',0)
             ->whereIn('period',array_keys(self::PERIODS))
@@ -37,6 +39,6 @@ final class PublicPlanCatalogue
                     'currencies'=>$prices->groupBy('currency')->map(fn(Collection $rows)=>$rows->keyBy('period'))
                         ->sortBy(fn($rows,$currency)=>array_search($currency,['GBP','NPR','USD','AUD','EUR'],true)),
                 ];
-            })->sortBy(fn($group)=>array_search($group['plan']->code,array_map(fn($key)=>LaunchCatalogue::PREFIX.'software-'.$key,array_keys(LaunchCatalogue::TIERS)),true)===false?10:array_search($group['plan']->code,array_map(fn($key)=>LaunchCatalogue::PREFIX.'software-'.$key,array_keys(LaunchCatalogue::TIERS)),true))->values();
+            })->sortBy(fn($group)=>$newCatalogue?($order[$group['plan']->code]??99):strtolower($group['plan']->name))->values();
     }
 }
