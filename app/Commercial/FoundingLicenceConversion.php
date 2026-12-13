@@ -63,8 +63,9 @@ final class FoundingLicenceConversion
                             throw new RuntimeException('Missing gateway policy: '.$site->domain);
                         DB::table('publisher_ai_policies')->where('organisation_id',$site->organisation_id)->update(['prepaid_required'=>true,'updated_at'=>now()]);
                     }
+                    $before=$lic->only(['plan_id','kind','ends_at','status','ai_mode']);
                     $lic->forceFill(['plan_id'=>$plan->id,'kind'=>'lifetime','ends_at'=>null,'billing_grace_until'=>null,'grandfathered_platform_ai'=>$legacy])->save();
-                    $result[]=['domain'=>$site->domain,'status'=>'converted','licence_status'=>$lic->status,'ai_mode'=>$lic->ai_mode,'grandfathered_platform_ai'=>$legacy];
+                    $result[]=['domain'=>$site->domain,'status'=>'converted','licence_status'=>$lic->status,'ai_mode'=>$lic->ai_mode,'grandfathered_platform_ai'=>$legacy,'previous'=>$before,'plan_id'=>$plan->id];
                 }
                 return $result;
             },3);
@@ -91,7 +92,18 @@ final class FoundingLicenceConversion
     {
         if(config('remote.mode'))throw new RuntimeException('Central platform only.');
         return DB::transaction(function()use($execute){
-            if($execute&&LaunchCatalogue::bundles()->count()!==3)throw new RuntimeException('Activate all three new managed bundles first.');
+            if($execute){
+                $bundles=LaunchCatalogue::bundles();
+                if($bundles->count()!==3||$bundles->contains(fn($b)=>!str_starts_with($b['plan']->code,LaunchCatalogue::PREFIX)))
+                    throw new RuntimeException('Activate all three v3 managed bundles first.');
+                $professional=Plan::where('code',LaunchCatalogue::PREFIX.'software-professional')->firstOrFail();
+                $sites=Website::withoutGlobalScopes()->get();
+                if($sites->count()!==3||$sites->pluck('organisation_id')->unique()->count()!==3)throw new RuntimeException('Publisher inventory changed; review before cleanup.');
+                foreach($sites as $site){
+                    if(!Licence::where('organisation_id',$site->organisation_id)->where('plan_id',$professional->id)->where('kind','lifetime')->whereNull('ends_at')->exists())
+                        throw new RuntimeException('Convert existing publishers before cleanup.');
+                }
+            }
             $out=[];
             foreach(Plan::where('code','not like',LaunchCatalogue::PREFIX.'%')->where('code','not like','private-custom-%')->orderBy('id')->lockForUpdate()->get() as $plan){
                 $id=(int)$plan->id;$prices=PlanPrice::where('plan_id',$id)->pluck('id')->map(fn($n)=>(int)$n)->all();
@@ -103,6 +115,14 @@ final class FoundingLicenceConversion
                     $name=$table['name'];
                     if(in_array($name,['plans','plan_prices','licences','billing_orders'],true))continue;
                     if(Schema::hasColumn($name,'plan_id')&&DB::table($name)->where('plan_id',$id)->exists())$reasons[]='reference:'.$name;
+                    if($prices&&Schema::hasColumn($name,'plan_price_id')&&DB::table($name)->whereIn('plan_price_id',$prices)->exists())$reasons[]='price_reference:'.$name;
+                    foreach(Schema::getForeignKeys($name) as $fk){
+                        $target=$fk['foreign_table']??null;
+                        if(!in_array($target,['plans','plan_prices'],true))continue;
+                        if(count($fk['columns']??[])!==1||($fk['foreign_columns']??[])!==['id']){$reasons[]='unreviewed_reference:'.$name;continue;}
+                        $values=$target==='plans'?[$id]:$prices;
+                        if($values&&DB::table($name)->whereIn($fk['columns'][0],$values)->exists())$reasons[]='foreign_reference:'.$name;
+                    }
                 }
                 foreach(DB::table('commercial_orders')->select('package_quote','onboarding_details')->cursor() as $order){
                     if(self::references($order->package_quote,$id,$prices)||self::references($order->onboarding_details,$id,$prices)){$reasons[]='commercial_snapshot';break;}
