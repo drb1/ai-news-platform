@@ -74,8 +74,20 @@
     }
   }, { threshold: .13 });
   document.querySelectorAll('[data-reveal]').forEach(element => observer.observe(element));
+  // A short, staggered first-load sequence gives the product illustration
+  // depth without continuous parallax, scroll hijacking or layout changes.
+  document.querySelectorAll('.hero-copy > *').forEach((element, index) => {
+    animate(element, [{ opacity: .55, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
+      { duration: 550, delay: index * 55, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+  });
   const preview = document.querySelector('[data-hero-visual]');
   if (preview) animate(preview, [{ opacity: .65, transform: 'translateY(14px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 750, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  const phone = document.querySelector('.market-phone');
+  if (phone) animate(phone, [{ opacity: .5, transform: 'translate(10px,18px) rotate(8deg)' }, { opacity: 1, transform: 'translate(0,0) rotate(4deg)' }],
+    { duration: 750, delay: 170, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
+  const translation = document.querySelector('.floating-translation');
+  if (translation) animate(translation, [{ opacity: .4, transform: 'translate(-8px,12px)' }, { opacity: 1, transform: 'translate(0,0)' }],
+    { duration: 650, delay: 260, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' });
   reduce.addEventListener('change', event => {
     if (event.matches) { observer.disconnect(); running.forEach(animation => animation.cancel()); }
   });
