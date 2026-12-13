@@ -15,8 +15,18 @@
 <div class="apply-grid">
 <section class="apply-intro"><p class="eyebrow">Publisher onboarding</p><h1>Let’s build your newsroom.</h1><p>Whether you are launching a publication or migrating an existing news archive, tell us what you need. We will review your requirements before you commit to a service.</p>
 <ol class="steps"><li><span>01</span><div><h3>Tell us about your publication</h3><p>Share your brand, domain and hosting preferences.</p></div></li><li><span>02</span><div><h3>Review the right setup</h3><p>Discuss licensing, AI usage, migration and service costs.</p></div></li><li><span>03</span><div><h3>Agree the launch</h3><p>Confirm the configuration before provisioning or payment.</p></div></li></ol>
-@php($selectedBundle=\App\Commercial\LaunchCatalogue::bundles()->first(fn($bundle)=>$bundle['tier']===(string)request()->query('bundle','')))
-@php($selectedPlan=($planGroups ?? collect())->first(fn($group)=>(string)$group['plan']->id === (string)request()->query('plan','')))
+@php
+$bundleQuery=request()->query('bundle','');
+$planQuery=request()->query('plan','');
+$selectedBundle=\App\Commercial\LaunchCatalogue::bundles()->first(fn($bundle)=>is_string($bundleQuery)&&$bundle['tier']===$bundleQuery);
+$selectedPlan=($planGroups ?? collect())->first(fn($group)=>is_string($planQuery)&&(string)$group['plan']->id===$planQuery);
+$selectedMarket=in_array(request()->query('market'),['GBP','NPR'],true)?request()->query('market'):'GBP';
+$selectedPeriod=in_array(request()->query('period'),['monthly','annual'],true)?request()->query('period'):'monthly';
+$selectedBundleAmount=$selectedBundle?($selectedMarket==='GBP'?$selectedBundle[$selectedPeriod]/100:$selectedBundle[$selectedPeriod==='annual'?'npr_annual':'npr']):null;
+@endphp
+@if($selectedBundle)
+<div class="licence-prices"><h2>Selected managed publishing package</h2><strong>{{ $selectedBundle['name'] }} · {{ $selectedMarket }} {{ number_format($selectedBundleAmount,2) }} / {{ $selectedPeriod==='annual'?'year':'month' }}</strong><p>{{ $selectedBundle['plan']->editor_limit }} staff seats · {{ $selectedBundle['storage'] }} GiB managed storage. @if($selectedMarket==='NPR')Regional quotation; reviewed setup only.@endif</p></div>
+@endif
 @if(($planGroups ?? collect())->isNotEmpty())
 <div class="licence-prices"><h2>Published licence prices</h2>
 @foreach($planGroups as $group)
@@ -38,9 +48,9 @@
 <label class="field">Contact name *<input name="contact" required maxlength="150" autocomplete="name" value="{{ old('contact') }}" placeholder="Full name"></label>
 <label class="field full">Email address *<input type="email" name="email" required maxlength="254" autocomplete="email" value="{{ old('email') }}" placeholder="you@example.com"></label>
 <label class="field full">Existing or desired domain<input name="domain" maxlength="253" autocomplete="off" value="{{ old('domain') }}" placeholder="news.example.com"><small>Enter a hostname without https:// or a path. Leave blank if undecided.</small></label>
-<label class="field">Hosting preference *<select name="hosting" required><option value="managed" @selected(old('hosting','managed')==='managed')>Managed by platform</option><option value="self-hosted" @selected(old('hosting')==='self-hosted')>Our own server</option></select></label>
-<label class="field">Licence preference *<select name="licence" required><option value="undecided" @selected(old('licence','undecided')==='undecided')>Discuss options</option><option value="subscription" @selected(old('licence')==='subscription')>Subscription</option><option value="lifetime" @selected(old('licence')==='lifetime')>Lifetime</option></select></label>
-<label class="field full">Tell us about your requirements<textarea name="message" maxlength="2000" rows="5" placeholder="New website, WordPress migration, languages, archive size, hosting or anything else...">{{ old('message',$selectedBundle ? 'Interested in managed publishing: '.$selectedBundle['name'] : ($selectedPlan ? 'Interested in publishing plan: '.$selectedPlan['plan']->name : '')) }}</textarea><small>Up to 2,000 characters. Do not include passwords or API keys.</small></label>
+<label class="field">Hosting preference *<select name="hosting" required><option value="managed" @selected(old('hosting',$selectedPlan?'self-hosted':'managed')==='managed')>Managed by platform</option><option value="self-hosted" @selected(old('hosting',$selectedPlan?'self-hosted':'managed')==='self-hosted')>Our own server</option></select></label>
+<label class="field">Licence preference *<select name="licence" required><option value="undecided" @selected(old('licence',$selectedBundle?'subscription':'undecided')==='undecided')>Discuss options</option><option value="subscription" @selected(old('licence')==='subscription')>Subscription</option><option value="lifetime" @selected(old('licence')==='lifetime')>Lifetime</option></select></label>
+<label class="field full">Tell us about your requirements<textarea name="message" maxlength="2000" rows="5" placeholder="New website, WordPress migration, languages, archive size, hosting or anything else...">{{ old('message',$selectedBundle ? 'Interested in managed publishing: '.$selectedBundle['name'].' / '.$selectedMarket.' / '.$selectedPeriod : ($selectedPlan ? 'Interested in publishing plan: '.$selectedPlan['plan']->name : '')) }}</textarea><small>Up to 2,000 characters. Do not include passwords or API keys.</small></label>
 </div>
 <div hidden><input name="website_url" tabindex="-1" autocomplete="off"></div>
 <label class="consent"><input type="checkbox" name="consent" value="1" required @checked(old('consent'))><span>I agree to be contacted about this enquiry. The platform stores the submitted contact details for review.</span></label>
