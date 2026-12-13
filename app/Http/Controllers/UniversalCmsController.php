@@ -54,6 +54,11 @@ final class UniversalCmsController{
   },3);
   return redirect()->route('cms.edit',$saved->id)->with('notice',match($d['action']){'publish'=>'Published successfully.','unpublish'=>'Removed from public view.',default=>'Draft saved. Published content is unchanged.'});
  }
+ public function aiDraft(Request $r){
+  $this->staff();$d=$r->validate(['brief'=>'required|string|max:2500','locale'=>'required|in:en,ne']);
+  $draft=app(\App\Cms\PageDraftAssistant::class)->suggest($d['brief'],$d['locale']);
+  return response()->view('cms.ai-draft',['draft'=>$draft,'locale'=>$d['locale']])->header('Cache-Control','private, no-store');
+ }
  public function settings(Request $r){
   $site=$this->staff();app(Access::class)->requireOwner();
   $d=$r->validate(['theme'=>'required|in:editorial,modern,classic','contact_enabled'=>'nullable|boolean']);
