@@ -41,8 +41,8 @@ final class CommercialCatalogueV2Test extends TestCase
         app(CommercialCatalogueV2Seeder::class)->run(true);
         $bundles=LaunchCatalogue::bundles();
         $this->assertCount(3,$bundles);
-        $this->assertSame([1900,3900,7900],$bundles->pluck('monthly')->all());
-        $this->assertSame([19000,39000,79000],$bundles->pluck('annual')->all());
+        $this->assertSame([950,1950,3950],$bundles->pluck('monthly')->all());
+        $this->assertSame([9500,19500,39500],$bundles->pluck('annual')->all());
         $this->assertSame([5,20,50],$bundles->pluck('storage')->all());
         $this->assertSame([3,10,25],$bundles->map(fn($b)=>(int)$b['plan']->editor_limit)->all());
         foreach($bundles as $bundle){
