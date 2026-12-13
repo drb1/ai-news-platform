@@ -133,10 +133,10 @@ final class FoundingLicenceConversion
                 foreach(DB::table('platform_audits')->select('subject_type','subject_id','details')->cursor() as $audit){
                     if((class_basename($audit->subject_type)==='Plan'&&(int)$audit->subject_id===$id)||(class_basename($audit->subject_type)==='PlanPrice'&&in_array((int)$audit->subject_id,$prices,true))||self::references($audit->details,$id,$prices)){$reasons[]='audit_history';break;}
                 }
-                $action=$reasons?'retire':'delete';
+                $action=$plan->licences()->where('status','active')->exists()?'keep':($reasons?'retire':'delete');
                 if($execute){
-                    if($reasons){if($plan->active)$plan->update(['active'=>false]);}
-                    else{PlanPrice::where('plan_id',$id)->delete();$plan->delete();}
+                    if($action==='retire'){if($plan->active)$plan->update(['active'=>false]);}
+                    elseif($action==='delete'){PlanPrice::where('plan_id',$id)->delete();$plan->delete();}
                 }
                 $out[]=['id'=>$id,'code'=>$plan->code,'action'=>$action,'references'=>array_values(array_unique($reasons))];
             }
