@@ -15,11 +15,11 @@
 @if($entry->type==='page')<label><input type="checkbox" name="navigation" value="1" @checked(old('navigation',$data['navigation']??false))> Show page in website navigation</label>@endif
 @foreach(\App\Cms\WebsiteTypes::FIELDS[$entry->type]??[] as $key=>$label)<label>{{ $label }}<input name="fields[{{ $key }}]" maxlength="500" value="{{ old('fields.'.$key,$data['fields'][$key]??'') }}"></label>@endforeach
 </section>
-<section class="card"><h2>Page sections</h2><p class="muted">Arrange sections in order, then save. Images are selected from your media library.</p><div data-cms-blocks>
+<link rel="stylesheet" href="/css/cms-builder.css?v=1"><div class="cms-builder-layout"><section class="card"><h2>Page sections</h2><p class="muted">Arrange sections in order, then save. Images are selected from your media library.</p><div data-cms-blocks>
 @foreach(old('blocks',$data['blocks']??[]) as $i=>$block)
 @include('cms.section-fields',['index'=>$loop->index,'block'=>$block,'assets'=>$assets])
 @endforeach
-</div><button type="button" class="button secondary" data-cms-add>Add section</button><noscript><p>JavaScript is required to add or reorder sections. Existing section fields can still be edited.</p></noscript></section>
+</div><button type="button" class="button secondary" data-cms-add>Add section</button><noscript><p>JavaScript is required to add or reorder sections. Existing section fields can still be edited.</p></noscript></section><aside class="card cms-builder-preview" aria-label="Live content preview"><h2>Live preview</h2><p class="muted">Illustrative layout of the current unsaved content.</p><div data-cms-preview></div></aside></div>
 <section class="card"><h2>Publishing</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" name="action" value="draft">Save draft</button><button class="button" name="action" value="publish">Publish</button>@if($entry->published_at)<button class="button secondary" name="action" value="unpublish">Unpublish</button>@endif</div></section>
 </form>
 <template id="cms-block-template">@include('cms.section-fields',['index'=>0,'block'=>['type'=>'text'],'assets'=>$assets])</template>
