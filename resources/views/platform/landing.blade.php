@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ config('lnn.platform_name') }} | Your newsroom, without limits on ambition</title>
-<meta name="description" content="A complete bilingual news publishing platform: newsroom CMS, editorial AI, reader engagement, advertising, managed hosting and WordPress migration.">
+<title>{{ config('lnn.platform_name') }} | Intelligent content and website management</title>
+<meta name="description" content="An intelligent content and website management platform. Specialised bilingual news publishing and a reviewed pilot for other website categories.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{ config('lnn.platform_name') }} | One newsroom. A wider world.">
 <meta property="og:description" content="Create, translate, publish and grow your Nepali and English publication with one platform.">
@@ -33,7 +33,7 @@ $aiLabels = ['editor'=>'Editorial assistant','summary'=>'News summary','translat
  <div class="shell nav-inner">
   <a class="brand" href="/" aria-label="{{ config('lnn.platform_name') }} home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>{{ config('lnn.platform_name') }}<small>Publishing, reimagined</small></span></a>
   <button class="market-menu" type="button" aria-expanded="false" aria-controls="market-navigation" hidden>Menu <span aria-hidden="true">☰</span></button>
-  <nav id="market-navigation" aria-label="Main navigation"><a href="#product">Platform</a><a href="#ai">AI studio</a><a href="#hosting">Hosting</a><a href="#migration">Migration</a><a href="#pricing">Pricing</a></nav>
+  <nav id="market-navigation" aria-label="Main navigation"><a href="#product">Platform</a><a href="#solutions">Solutions</a><a href="#ai">AI studio</a><a href="#hosting">Hosting</a><a href="#migration">Migration</a><a href="#pricing">Pricing</a></nav>
   @if($central)<div class="nav-actions"><a class="text-link" href="{{ $portal }}/login">Sign in</a><a class="button compact" href="{{ route('platform.apply',[],false) }}">Get started <span aria-hidden="true">↗</span></a></div>@endif
  </div>
 </header>
@@ -41,10 +41,10 @@ $aiLabels = ['editor'=>'Editorial assistant','summary'=>'News summary','translat
 <section class="market-hero">
  <div class="shell hero-layout">
   <div class="hero-copy">
-   <p class="market-kicker"><span class="signal"></span> Built for ambitious independent publishers</p>
-   <h1>One newsroom.<br>A <em>wider world.</em></h1>
-   <p class="intro">Tell stories in Nepali and English, reach more readers and run your entire digital publication from one intelligent platform.</p>
-   <div class="actions">@if($central)<a class="button" href="{{ route('platform.apply',[],false) }}">Launch your newsroom <span aria-hidden="true">↗</span></a>@endif<a class="button secondary" href="#product">Explore the platform <span aria-hidden="true">↓</span></a></div>
+   <p class="market-kicker"><span class="signal"></span> Built for ambitious digital teams</p>
+   <h1>One platform.<br><em>More possibilities.</em></h1>
+   <p class="intro">Create, manage and grow your digital presence with multilingual content, AI assistance and flexible hosting. Start with our established news platform or discuss the new website workspace pilot.</p>
+   <div class="actions">@if($central)<a class="button" href="{{ route('platform.apply',[],false) }}">Build your website <span aria-hidden="true">↗</span></a>@endif<a class="button secondary" href="#product">Explore the platform <span aria-hidden="true">↓</span></a></div>
    <div class="hero-notes"><span>✓ Your own brand</span><span>✓ Your editorial control</span><span>✓ Flexible hosting</span></div>
    @if($launchBundles->isNotEmpty())<p class="hero-price">Managed publishing from <strong>£{{ number_format($launchBundles->min('monthly')/100,2) }}</strong>/month. <a href="#pricing">View plans</a></p>@endif
   </div>
@@ -76,8 +76,17 @@ $aiLabels = ['editor'=>'Editorial assistant','summary'=>'News summary','translat
  @foreach([['NE / EN','Bilingual by design'],['✦','Human-led editorial AI'],['▤','Your own domain & identity'],['◎','Managed or self-hosted']] as [$symbol,$label])<div><span aria-hidden="true">{{ $symbol }}</span><strong>{{ $label }}</strong></div>@endforeach
 </div></section>
 
+<section class="shell section market-section" id="solutions">
+ <div class="section-head" data-reveal><p class="eyebrow">One CMS, multiple solutions</p><h2>Build for your audience.</h2><p>Choose a specialised workspace based on the kind of website you need. News & Media is our established solution. Other categories are available for reviewed central-hosting pilots after acceptance testing.</p></div>
+ <div class="market-bento">
+ <article class="bento-card bento-wide" data-reveal><span class="module-index">Established solution · News & Media</span><h3>One newsroom. A wider world.</h3><p>Purpose-built editorial CMS, bilingual news, advertising, audience engagement and reviewed AI workflows.</p><a href="#product">Explore our news platform →</a></article>
+ @foreach(['business'=>'Pages, services, team members and portfolios.','blog'=>'Posts, pages and author information.','education'=>'Courses, events and faculty content.','travel'=>'Tour packages, destinations and testimonials.','community'=>'Announcements, events and community information.','professional'=>'Service details, team and client feedback.','directory'=>'Structured listings and information pages.'] as $kind=>$description)
+ <article class="bento-card" data-reveal><span class="module-index">Reviewed pilot</span><h3>{{ \App\Cms\WebsiteTypes::LABELS[$kind] }}</h3><p>{{ $description }}</p>@if($central)<a href="{{ route('platform.apply',[],false) }}?website_type={{ $kind }}">Discuss this website →</a>@endif</article>
+ @endforeach
+ </div><p class="fine-print">Pilot modules provide structured content, not transactional booking, online shops or marketplace functionality. Availability depends on technical review.</p>
+</section>
 <section class="shell section market-section" id="product">
- <div class="section-head" data-reveal><p class="eyebrow">The complete publishing platform</p><h2>Everything you need.<br><em>Nothing in your way.</em></h2><p>From the first draft to the reader's screen, manage the full publishing lifecycle without stitching together unrelated services.</p></div>
+ <div class="section-head" data-reveal><p class="eyebrow">Our established news publishing solution</p><h2>Everything you need.<br><em>Nothing in your way.</em></h2><p>From the first draft to the reader's screen, manage the full publishing lifecycle without stitching together unrelated services.</p></div>
  <div class="market-bento">
   <article class="bento-card bento-wide bento-editor" data-reveal><span class="module-index">01 / Newsroom CMS</span><h3>A better way to run your editorial desk.</h3><p>Write, edit, collaborate and publish on your schedule. Structured content and revision history keep your newsroom organised.</p><ul class="market-checks"><li>Structured editor, autosave and revisions</li><li>Media library, watermarking and categories</li><li>Staff roles, drafts and scheduled publishing</li></ul><div class="mini-editor" aria-hidden="true"><div><strong>Article title</strong><span>Saved ✓</span></div><div class="mini-toolbar">B &nbsp; <i>I</i> &nbsp; H2 &nbsp; ≡ &nbsp; ↗ &nbsp; ▧</div><div class="mini-lines"><i></i><i></i><i></i><i></i></div><div class="mini-editor-footer"><span>Draft · Revision history</span><b>Schedule →</b></div></div></article>
   <article class="bento-card bento-language" data-reveal><span class="module-index">02 / Bilingual publishing</span><h3>Reach readers in two languages.</h3><p>Create Nepali and English editions, preserve article formatting and approve translations before publication.</p><div class="language-cards" aria-hidden="true"><div><small>NEPALI</small><strong lang="ne">समाचार</strong><span>Original article</span></div><span>↔</span><div><small>ENGLISH</small><strong>News</strong><span>Translated edition</span></div></div></article>
@@ -118,7 +127,7 @@ $aiLabels = ['editor'=>'Editorial assistant','summary'=>'News summary','translat
 </div></section>
 
 <section class="shell section market-section market-pricing" id="pricing">
- <div class="section-head centered" data-reveal><p class="eyebrow">Simple, flexible pricing</p><h2>A plan for every newsroom.</h2><p>Start small, grow at your own pace, and pay for the extra AI and infrastructure you actually need.</p></div>
+ <div class="section-head centered" data-reveal><p class="eyebrow">Simple, flexible pricing</p><h2>Publishing plans and licensing.</h2><p>Start small, grow at your own pace, and pay for the extra AI and infrastructure you actually need.</p></div>
  @include('platform.marketing-prices',['launchBundles'=>$launchBundles])
  @if(($planGroups ?? collect())->isNotEmpty())
  <details class="software-details" id="software-plans"><summary><span><strong>Software-only publishing plans</strong><small>Own server? Compare monthly, annual and lifetime licences.</small></span><span aria-hidden="true">+</span></summary>
@@ -172,7 +181,7 @@ $aiLabels = ['editor'=>'Editorial assistant','summary'=>'News summary','translat
  ['Will an enquiry charge me?','No. We review enquiries before provisioning. Payment and service agreements are handled separately.']
  ] as [$question,$answer])<details><summary>{{ $question }}<span aria-hidden="true">+</span></summary><p>{{ $answer }}</p></details>@endforeach
  </div></section>
-@if($central)<section class="shell section final-section"><div class="closing market-closing" data-reveal><div><p class="eyebrow">The future of your newsroom</p><h2>Great stories deserve<br>a great platform.</h2><p>Start a new publication or give your existing newsroom a fresh start.</p></div><div class="actions"><a class="button" href="{{ route('platform.apply',[],false) }}">Let's discuss your newsroom ↗</a>@if($registration)<a class="button secondary" href="{{ $portal }}/register">Create customer account</a>@else<a class="button secondary" href="{{ $portal }}/login">Customer sign in</a>@endif</div></div></section>@endif
+@if($central)<section class="shell section final-section"><div class="closing market-closing" data-reveal><div><p class="eyebrow">The future of your newsroom</p><h2>Build your next<br>digital experience.</h2><p>Start a new publication or give your existing newsroom a fresh start.</p></div><div class="actions"><a class="button" href="{{ route('platform.apply',[],false) }}">Let's discuss your newsroom ↗</a>@if($registration)<a class="button secondary" href="{{ $portal }}/register">Create customer account</a>@else<a class="button secondary" href="{{ $portal }}/login">Customer sign in</a>@endif</div></div></section>@endif
 </main>
 <footer class="site-footer market-footer"><div class="shell footer-inner"><div><a class="brand" href="/">{{ config('lnn.platform_name') }}</a><p>The intelligent platform for independent news publishing.</p><p>{{ config('commercial.legal_name') }} {{ config('commercial.legal_address') }}</p>@if(config('commercial.contact_email'))<p><a href="mailto:{{ config('commercial.contact_email') }}">{{ config('commercial.contact_email') }}</a></p>@endif</div><div><strong>Platform</strong><a href="#product">News CMS</a><a href="#ai">AI studio</a><a href="#credits">AI credits</a><a href="#hosting">Hosting</a></div><div><strong>Resources</strong><a href="#pricing">Pricing</a><a href="#software-plans">Software licences</a><a href="#migration">Migration</a><a href="#questions">FAQs</a></div><div><strong>Get started</strong>@if($central)<a href="{{ route('platform.apply',[],false) }}">Publisher enquiry</a><a href="{{ $portal }}/login">Customer portal</a>@if($registration)<a href="{{ $portal }}/register">Create account</a>@endif @endif</div></div><div class="shell footer-bottom"><span>© {{ now()->year }} {{ config('lnn.platform_name') }}</span><span>Service terms are presented before ordering.</span></div></footer>
 </body></html>

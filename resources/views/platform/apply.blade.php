@@ -16,6 +16,8 @@
 <section class="apply-intro"><p class="eyebrow">Publisher onboarding</p><h1>Let’s build your newsroom.</h1><p>Whether you are launching a publication or migrating an existing news archive, tell us what you need. We will review your requirements before you commit to a service.</p>
 <ol class="steps"><li><span>01</span><div><h3>Tell us about your publication</h3><p>Share your brand, domain and hosting preferences.</p></div></li><li><span>02</span><div><h3>Review the right setup</h3><p>Discuss licensing, AI usage, migration and service costs.</p></div></li><li><span>03</span><div><h3>Agree the launch</h3><p>Confirm the configuration before provisioning or payment.</p></div></li></ol>
 @php
+$requestedType=request()->query('website_type','news');
+$requestedType=is_string($requestedType)&&isset(\App\Cms\WebsiteTypes::LABELS[$requestedType])?$requestedType:'news';
 $bundleQuery=request()->query('bundle','');
 $planQuery=request()->query('plan','');
 $selectedBundle=\App\Commercial\LaunchCatalogue::bundles()->first(fn($bundle)=>is_string($bundleQuery)&&$bundle['tier']===$bundleQuery);
@@ -44,6 +46,7 @@ $selectedBundleAmount=$selectedBundle?($selectedMarket==='GBP'?$selectedBundle[$
 <h2 id="enquiry-title">Publisher enquiry</h2><p>Fields marked * are required.</p>
 <form method="post" action="{{ route('platform.apply.submit') }}">@csrf
 <div class="form-grid">
+<label class="field full">Website category<select name="website_type">@foreach(\App\Cms\WebsiteTypes::LABELS as $type=>$label)<option value="{{ $type }}" @selected(old('website_type',$requestedType)===$type)>{{ $label }}{{ $type==='news'?'':' — reviewed pilot' }}</option>@endforeach</select></label>
 <label class="field">Publisher name *<input name="publisher" required maxlength="150" autocomplete="organization" value="{{ old('publisher') }}" placeholder="Your publication"></label>
 <label class="field">Contact name *<input name="contact" required maxlength="150" autocomplete="name" value="{{ old('contact') }}" placeholder="Full name"></label>
 <label class="field full">Email address *<input type="email" name="email" required maxlength="254" autocomplete="email" value="{{ old('email') }}" placeholder="you@example.com"></label>

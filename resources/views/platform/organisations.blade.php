@@ -16,6 +16,7 @@
         @if($packageOrder)<input type="hidden" name="package_order_id" value="{{ $packageOrder->id }}"><label>Verified payment or agreed billing terms<textarea name="package_payment_note" maxlength="1000" required>{{ old('package_payment_note') }}</textarea></label><label><input type="checkbox" name="package_confirmed" value="1" required> Confirm payment or agreed billing terms were independently checked. No charge is collected here.</label>@endif
         <fieldset>
             <legend>1. Publisher details</legend>
+            <label>Website category<select name="website_type">@foreach(\App\Cms\WebsiteTypes::LABELS as $key=>$label)<option value="{{ $key }}" @selected(old('website_type','news')===$key)>{{ $label }}</option>@endforeach</select><small>Non-news categories use the central website workspace. Existing news publishers are unchanged.</small></label>
             <div class="fields">
                 <label>Publisher name<input name="name" value="{{ old('name',$packageDetails['name']??'') }}" required maxlength="255" placeholder="London Nepal News"></label>
                 <label>Website domain (optional for managed hosting)

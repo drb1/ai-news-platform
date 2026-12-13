@@ -153,3 +153,5 @@ Route::prefix('newsroom')->middleware(['auth','editor'])->group(function(){
  Route::get('/cdn',[\App\Http\Controllers\PublisherCdnSettingsController::class,'index'])->name('publisher.cdn.index');
  Route::post('/cdn',[\App\Http\Controllers\PublisherCdnSettingsController::class,'save'])->middleware('throttle:5,1')->name('publisher.cdn.save');
 });
+
+require __DIR__.'/cms.php';

@@ -18,7 +18,7 @@ final class TenantRelocation{
  // CDN jobs are local control-plane state and must be recreated by the destination.
  // Historical classification records contain UUID and embedded source identities.
  // Do not drop or silently transfer them until their remapping is implemented.
- private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements'];
+ private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
@@ -77,6 +77,7 @@ final class TenantRelocation{
   return $row;
  }
  private function assertReviewedHistory(int $id):void{
+  if(DB::table('websites')->where('id',$id)->where('website_type','<>','news')->exists())throw new \RuntimeException('Universal CMS relocation is not yet supported. Preserve the source installation.');
   foreach(self::REVIEW_REQUIRED as $table)if(DB::table($table)->where('website_id',$id)->exists())throw new \RuntimeException('Preserve and reconcile '.$table.' before relocation; historical category identity remapping is not supported.');
  }
  private function assertSource(Website $site):void{

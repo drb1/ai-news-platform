@@ -9,7 +9,7 @@ class NewsController {
   if($kinds)$q->with(['outputs'=>fn($o)=>$o->whereIn('kind',$kinds)->whereNotNull('approved_at')]);
   return $q->findOrFail($article->id);
  }
- public function home(){return app(\App\Editorial\HomepageFragmentCache::class)->handle(fn()=>$this->homeLive());}
+ public function home(){if(\App\Cms\WebsiteTypes::enabled(app(\App\Tenancy\CurrentSite::class)->get()))return app(UniversalWebsiteController::class)->home();return app(\App\Editorial\HomepageFragmentCache::class)->handle(fn()=>$this->homeLive());}
  private function homeLive(){
   $english=Edition::english();
   $query=Article::visible()->newsOnly()->forEdition($english)->with(['category','user'])->orderByDesc('featured')->orderByDesc('published_at')->orderByDesc('id');

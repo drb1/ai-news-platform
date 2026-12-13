@@ -58,6 +58,7 @@
         $role = $access->role();
     @endphp
     @php
+        $universal=\App\Cms\WebsiteTypes::enabled($site)&&in_array($role,['owner','editor'],true);
         $groups=['Editorial'=>[['admin.create','New article','admin.create','＋'],['admin.index','All articles','admin.index','▤']]];
         if(in_array($role,['owner','editor'],true)){
             $groups['Editorial'][]=['editorial.categories','Categories','editorial.categories*','▦'];
@@ -76,6 +77,14 @@
             $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
             if((int)$site->id===(int)\App\Models\Website::where('organisation_id',$site->organisation_id)->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
         }
+        if($universal){
+            unset($groups['Editorial'],$groups['Community'],$groups['AI workspace']);
+            $groups=['Content'=>[['cms.index','Website workspace','cms.index|cms.create|cms.edit','▤'],['editorial.media','Media library','editorial.media*','▧']]]+$groups;
+            if($role==='owner'){
+                $groups['Website']=[['cms.index','Pages & modules','cms.index','◈'],['cms.enquiries','Website enquiries','cms.enquiries|cms.enquiry.*','✉'],['publisher.profile','Website profile','publisher.profile*','◉']];
+                $groups['Advanced']=[['publisher.monitoring','Monitoring','publisher.monitoring','≋']];
+            }
+        }
     @endphp
     <div class="admin-navigation-progress" aria-hidden="true"><span></span></div>
     <div id="admin-navigation-status" class="admin-navigation-status" role="status" aria-live="polite"></div>
@@ -87,7 +96,7 @@
                 @else
                     <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
                 @endif
-                <span><strong>Newsroom</strong><small>{{ $site->name }}</small></span>
+                <span><strong>{{ $universal?'Website workspace':'Newsroom' }}</strong><small>{{ $site->name }}</small></span>
             </a>
             <nav class="newsroom-menu">
                 @foreach($groups as $label=>$links)
