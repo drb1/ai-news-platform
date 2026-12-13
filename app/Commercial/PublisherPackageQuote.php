@@ -26,6 +26,10 @@ final class PublisherPackageQuote{
    $h=($lock?$query->lockForUpdate():$query)->first();abort_unless($h&&$h->price_pence>0,404);
    $hosting=['id'=>(int)$h->id,'name'=>$h->name,'monthly_pence'=>(int)$h->price_pence,'interval'=>$hostingInterval,'first_period_pence'=>(int)$h->price_pence*($hostingInterval==='annual'?12:1),'storage_policy'=>StoragePolicy::decode($h->storage_policy),'storage_warning_gib'=>$h->storage_warning_gib===null?null:(int)$h->storage_warning_gib];
   }
+  $tier=LaunchCatalogue::managedTier($plan->code);
+  if($tier!==null){
+   abort_unless($ai&&$hosting&&$hosting['name']===LaunchCatalogue::hostingName($tier)&&($hosting['storage_policy']['type']??null)==='local'&&$hostingInterval===$price->period,422,'Choose the matching managed hosting tier and billing interval.');
+  }
   return ['package'=>self::name($hosting!==null,$ai),'plan_id'=>(int)$plan->id,'plan_name'=>$plan->name,'price_id'=>(int)$price->id,'currency'=>$price->currency,'software_period'=>$price->period,'software_amount_minor'=>(int)$price->amount_minor,'features'=>array_values($plan->features??[]),'website_limit'=>(int)$plan->website_limit,'editor_limit'=>(int)$plan->editor_limit,'included_ai_daily'=>$plan->included_ai_daily,'hosting'=>$hosting];
  }
  public static function refresh(array $quote,bool $lock=false):array{

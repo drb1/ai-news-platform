@@ -1,6 +1,7 @@
 @extends('customer.layout')
 @section('content')
 <h1>Service catalogue</h1><p>Prices are indicative until your order is approved. No card will be charged and no server will be provisioned by adding a product to the cart.</p>
+@include('platform.launch-bundles',['launchBundles'=>\App\Commercial\LaunchCatalogue::bundles(),'customerCatalogue'=>true])
 <section class="card"><h2>Choose your publishing package</h2><p>Software or Software + AI, with optional managed hosting. Prices are drawn from the current catalogue. Your request is reviewed before payment or setup.</p>
 <form method="get" action="{{ route('platform.customer.catalogue') }}">
 <label>Software plan and billing period<select name="price" required>

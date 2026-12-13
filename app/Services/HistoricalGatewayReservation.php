@@ -19,7 +19,7 @@ final class HistoricalGatewayReservation{
   if(!$policy||$policy->daily_units<=0||$policy->monthly_units<=0)throw new RuntimeException('No global AI allowance.');
   $q=DB::table('global_ai_requests')->where('organisation_id',$site->organisation_id);
   if((clone $q)->where('request_id',$group)->exists())throw new RuntimeException('Batch already reserved.');
-  $price=(int)($settings['operation_prices_minor']['translation']??0)*$count;
+  $price=(int)($settings['historical_translation_price_minor']??$settings['operation_prices_minor']['translation']??0)*$count;
   $prepaid=\App\Billing\IncludedAiAllowance::managed($lic->plan)||$policy->prepaid_required;
   if(($prepaid||$policy->monthly_budget_minor!==null)&&$price<1)throw new RuntimeException('Configure a positive translation price for monetary controls.');
   if($policy->monthly_budget_minor!==null&&(clone $q)->where('created_at','>=',now()->startOfMonth())->sum('reserved_minor')+$price>$policy->monthly_budget_minor)throw new RuntimeException('Monthly gateway spending limit reached.');

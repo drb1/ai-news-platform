@@ -9,15 +9,26 @@
 @endif
 </div>
 @if($licence->ai_mode==='gateway')
-<div class="card"><h2>Global AI allowance</h2>@if($gatewayBalance!==null)<p>Prepaid gateway balance: £{{ number_format($gatewayBalance/100,2) }}.</p>@else<p>Global AI budget and balance are managed by the central operator.</p>@endif
+<div class="card"><h2>Global AI allowance</h2>@if($gatewayBalance!==null)<p>Prepaid AI credits: {{ number_format($gatewayBalance) }} (equivalent to £{{ number_format($gatewayBalance/100,2) }}).</p>@else<p>Global AI budget and balance are managed by the central operator.</p>@endif
 @if(!empty($includedDaily))
 <h3>Today's included AI usage</h3><p>Resets daily (server billing timezone). Once included operations are used, additional requests use the prepaid balance, subject to usage and spending limits. Archive jobs are billed separately.</p>
 <div class="table-scroll"><table><thead><tr><th>Operation</th><th>Used</th><th>Included daily</th><th>Remaining</th></tr></thead><tbody>@foreach($includedDaily as $kind=>$limit)<tr><td>{{ ucfirst($kind) }}</td><td>{{ (int)($includedUsed[$kind]??0) }}</td><td>{{ $limit }}</td><td>{{ max(0,$limit-(int)($includedUsed[$kind]??0)) }}</td></tr>@endforeach</tbody></table></div>
 @endif
+@if(is_array($gatewayRateCard??null)&&$gatewayRateCard)
+<h3>AI credit rate card</h3><p>Standard operation prices; included daily operations are used first. Failed provider attempts can incur costs.</p>
+<div class="table-scroll"><table><thead><tr><th>Operation</th><th>Credits per operation</th></tr></thead><tbody>
+@foreach($gatewayRateCard as $kind=>$price)
+@if((int)$price>0&&in_array(\App\Services\GlobalAi::feature($kind),$licence->plan?->features??[],true))
+<tr><td>{{ ucfirst(str_replace('_',' ',$kind)) }}</td><td>{{ number_format((int)$price) }}</td></tr>
+@endif
+@endforeach
+@if((int)($historicalTranslationRate??0)>0&&in_array('ai.translation',$licence->plan?->features??[],true))<tr><td>Historical batch translation (per article)</td><td>{{ number_format((int)$historicalTranslationRate) }}</td></tr>@endif
+</tbody></table></div>
+@endif
 @if($gatewayTopupsEnabled)<h3>Buy AI credits</h3><p>100 credits = £1 of prepaid AI usage. Credits are applied only after payment verification.</p><div class="form-grid">@foreach($gatewayAmounts as $amount)<form method="post" action="{{ route('billing.checkout') }}">@csrf<input type="hidden" name="purpose" value="gateway_credits"><input type="hidden" name="selection" value="{{ $amount }}"><button class="button">{{ number_format($amount) }} credits — £{{ number_format($amount/100,2) }}</button></form>@endforeach</div>@else<p>Contact the platform operator for top-ups or allowance changes.</p>@endif
 </div>
 @endif
-@if($gatewayEntries!==null && ($licence->ai_mode==='gateway'||$gatewayEntries->total()>0))<div class="card"><h2>AI wallet transactions</h2><div class="table-scroll"><table><thead><tr><th>Date</th><th>Description</th><th>GBP change</th></tr></thead><tbody>@forelse($gatewayEntries as $entry)<tr><td>{{ $entry->created_at }}</td><td>{{ $entry->reason }}</td><td>{{ $entry->amount_minor>0?'+':'−' }}£{{ number_format(abs($entry->amount_minor)/100,2) }}</td></tr>@empty<tr><td colspan="3">No wallet transactions yet.</td></tr>@endforelse</tbody></table></div>{{ $gatewayEntries->links() }}</div>@endif
+@if($gatewayEntries!==null && ($licence->ai_mode==='gateway'||$gatewayEntries->total()>0))<div class="card"><h2>AI wallet transactions</h2><div class="table-scroll"><table><thead><tr><th>Date</th><th>Description</th><th>Credit change</th></tr></thead><tbody>@forelse($gatewayEntries as $entry)<tr><td>{{ $entry->created_at }}</td><td>{{ $entry->reason }}</td><td>{{ $entry->amount_minor>=0?'+':'−' }}{{ number_format(abs($entry->amount_minor)) }} <small>(£{{ number_format(abs($entry->amount_minor)/100,2) }})</small></td></tr>@empty<tr><td colspan="3">No wallet transactions yet.</td></tr>@endforelse</tbody></table></div>{{ $gatewayEntries->links() }}</div>@endif
 @if($enabled || app()->environment('local','testing'))
 <div class="card"><h2>Sandbox AI credits: {{ $balance }}</h2><p>Test credits have no monetary value. Shared-key generation is blocked unless the local operator explicitly enables it. Credits are deducted per provider attempt; failed attempts require review.</p>
 @if($enabled)
