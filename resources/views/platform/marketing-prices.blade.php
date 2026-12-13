@@ -35,5 +35,5 @@
  <div class="enterprise-band" data-reveal><div><p class="eyebrow">Enterprise</p><h3>Need something more tailored?</h3><p>Multiple publications, dedicated VPS, larger AI allowances and custom service terms.</p></div>@if($central)<a class="button secondary" href="{{ route('platform.apply',[],false) }}">Request a custom quote ↗</a>@endif</div>
 </div>
 @else
-<div class="enterprise-band"><div><h3>Let's build your publishing package.</h3><p>Discuss managed hosting, software licensing, AI usage and migration with our team.</p></div>@if($central)<a class="button" href="{{ route('platform.apply',[],false) }}">Request a quote ↗</a>@endif</div>
+<div class="enterprise-band"><div><h3>Let's build your publishing package.</h3><p>Publishing licence, managed hosting, AI usage and migration options — discuss your requirements with our team.</p></div>@if($central)<a class="button" href="{{ route('platform.apply',[],false) }}">Request a quote ↗</a>@endif</div>
 @endif
