@@ -19,6 +19,22 @@ Artisan::command('platform:seed-catalogue',function(){
  app(\Database\Seeders\PlatformSeeder::class)->run();
  $this->info('Catalogue seeded. Existing rows and agreements retained. Review inactive cloud/hybrid prices before activation.');return 0;
 })->purpose('Insert missing default software plans, GBP prices and hosting packages');
+Artisan::command('platform:seed-commercial-v2 {--execute : Insert missing versioned drafts} {--publish : Activate publishing and shared hosting offers} {--apply-ai-rates : Approve replacement of global retail AI rates}',function(){
+ if(config('remote.mode')){$this->error('Central platform only.');return 1;}
+ if(($this->option('publish')||$this->option('apply-ai-rates'))&&!$this->option('execute')){$this->error('Activation and rate changes require --execute.');return 1;}
+ $catalogue=\App\Commercial\LaunchCatalogue::class;
+ $this->table(['Tier','Software monthly GBP pence','Hosting monthly pence','Bundle monthly pence','Bundle annual pence','NPR quote monthly','Storage GiB','Seats'],collect($catalogue::TIERS)->map(fn($p)=>[$p['name'],$p['software'],$p['hosting'],$p['bundle'],$p['bundle_annual'],$p['npr'],$p['storage'],$p['seats']])->values()->all());
+ $this->line('Proposed credit rates (100 credits = GBP 1): '.json_encode($catalogue::RATES,JSON_THROW_ON_ERROR));
+ $this->line('Historical translation credits/article: '.$catalogue::HISTORICAL_TRANSLATION.'; top-up credits: '.implode(', ',$catalogue::TOPUPS));
+ if(!$this->option('execute')){$this->info('Preview only. No writes.');return 0;}
+ try{
+  app(\Database\Seeders\CommercialCatalogueV2Seeder::class)->run((bool)$this->option('publish'),(bool)$this->option('apply-ai-rates'));
+ }catch(\Throwable $e){$this->error('Catalogue transaction failed: '.get_class($e));return 1;}
+ $this->info('Versioned catalogue seeded. Existing licences, contracts, orders and wallet balances unchanged.');
+ $this->line($this->option('publish')?'Publishing and shared hosting offers activated.':'No plan activation requested.');
+ $this->line($this->option('apply-ai-rates')?'Global retail AI rates updated. Review existing customer terms.':'Global AI rates unchanged.');
+ return 0;
+})->purpose('Preview or seed the 2026 commercial catalogue without replacing existing agreements');
 Artisan::command('platform:configure-captcha {domain}',function(){
  $site=Website::where('domain',strtolower((string)$this->argument('domain')))->firstOrFail();
  $key=$this->ask('Publisher reCAPTCHA site key');$secret=$this->secret('Publisher reCAPTCHA secret key');
