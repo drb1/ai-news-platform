@@ -9,8 +9,9 @@ final class PublisherEnquiryController{
   $this->publicHost();return response()->view('platform.apply',['planGroups'=>\App\Commercial\PublicPlanCatalogue::groups()])->header('Cache-Control','private, no-store');
  }
  public function submit(Request $r){
-  $this->publicHost();$d=$r->validate(['publisher'=>'required|string|max:150','contact'=>'required|string|max:150','email'=>'required|email|max:254','domain'=>'nullable|string|max:253','hosting'=>'required|in:managed,self-hosted','licence'=>'required|in:subscription,lifetime,undecided','message'=>'nullable|string|max:2000','consent'=>'accepted','website_url'=>'nullable|size:0']);
+  $this->publicHost();$d=$r->validate(['website_type'=>['sometimes','string',\Illuminate\Validation\Rule::in(array_keys(\App\Cms\WebsiteTypes::LABELS))],'publisher'=>'required|string|max:150','contact'=>'required|string|max:150','email'=>'required|email|max:254','domain'=>'nullable|string|max:253','hosting'=>'required|in:managed,self-hosted','licence'=>'required|in:subscription,lifetime,undecided','message'=>'nullable|string|max:2000','consent'=>'accepted','website_url'=>'nullable|size:0']);
   if(!empty($d['domain'])&&!\App\Tenancy\PlatformDomains::validHost(strtolower($d['domain'])))return redirect()->route('platform.apply')->withErrors(['domain'=>'Enter a hostname without https:// or a path.'])->withInput($r->only(['publisher','contact','email','domain','hosting','licence','message','consent']));
+  if(($d['website_type']??'news')!=='news')$d['message']=mb_substr('Website category: '.\App\Cms\WebsiteTypes::LABELS[$d['website_type']]."\n".($d['message']??''),0,2000);
   DB::table('publisher_enquiries')->insert(array_intersect_key($d,array_flip(['publisher','contact','email','domain','hosting','licence','message']))+['status'=>'new','created_at'=>now(),'updated_at'=>now()]);
   return redirect()->route('platform.apply')->with('notice','Enquiry received. No licence, website or payment has been created.');
  }
