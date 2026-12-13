@@ -35,6 +35,31 @@ Artisan::command('platform:seed-commercial-v2 {--execute : Insert missing versio
  $this->line($this->option('apply-ai-rates')?'Global retail AI rates updated. Review existing customer terms.':'Global AI rates unchanged.');
  return 0;
 })->purpose('Preview or seed the 2026 commercial catalogue without replacing existing agreements');
+Artisan::command('platform:commercial-v3 {--execute : Apply the selected operation} {--publish : Activate new v3 catalogue} {--publisher=* : Exactly three existing publisher domains to convert} {--cleanup-old : Review or retire/delete obsolete public plans}',function(){
+ if(config('remote.mode')){$this->error('Central platform only.');return 1;}
+ $service=app(\App\Commercial\FoundingLicenceConversion::class);$domains=$this->option('publisher');
+ $actions=(int)(bool)$this->option('publish')+(int)(bool)$domains+(int)(bool)$this->option('cleanup-old');
+ if($actions>1){$this->error('Run publish, publisher conversion and cleanup separately.');return 1;}
+ try{
+  if($this->option('cleanup-old')){
+   $this->line(json_encode($service->cleanup((bool)$this->option('execute')),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+   $this->info($this->option('execute')?'Old-plan cleanup complete. Referenced plans are retired, never deleted.':'Preview only. No writes.');
+   return 0;
+  }
+  if($domains&&$this->option('execute')){
+   $this->line(json_encode($service->convert($domains),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+   $this->info('Professional Lifetime conversion complete. Existing hosting, balances and provider modes retained.');
+   return 0;
+  }
+  $this->table(['Tier','Software/month pence','Software/year pence','Lifetime pence','Managed/month pence','Managed/year pence','Nepal/month NPR'],collect(\App\Commercial\LaunchCatalogue::TIERS)->map(fn($t)=>[$t['name'],$t['software'],$t['annual'],$t['lifetime'],$t['bundle'],$t['bundle_annual'],$t['npr']])->values()->all());
+  $this->line(json_encode($service::publishers(),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+  if(!$this->option('execute')){$this->info('Preview only. No writes.');return 0;}
+  app(\Database\Seeders\CommercialCatalogueV2Seeder::class)->run((bool)$this->option('publish'),false);
+  $this->info($this->option('publish')?'V3 offers activated. AI rates and publisher agreements unchanged.':'V3 draft catalogue seeded. No activation.');
+  return 0;
+ }catch(\RuntimeException $e){$this->error($e->getMessage());return 1;}
+ catch(\Throwable $e){$this->error('Operation stopped: '.get_class($e));return 1;}
+})->purpose('Preview, seed, activate, convert founding licences and clean old commercial plans');
 Artisan::command('platform:configure-captcha {domain}',function(){
  $site=Website::where('domain',strtolower((string)$this->argument('domain')))->firstOrFail();
  $key=$this->ask('Publisher reCAPTCHA site key');$secret=$this->secret('Publisher reCAPTCHA secret key');
