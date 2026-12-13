@@ -35,6 +35,8 @@ final class SubscriptionLifecycle{
     if((int)$price->id===(int)$quote['price_id'])continue;
     $plan=\App\Models\Plan::find($price->plan_id);
     if(!$plan||!in_array('cms',$plan->features??[],true)||$members>$plan->editor_limit||$plan->website_limit<1)continue;
+    $tier=LaunchCatalogue::managedTier($plan->code);
+    if($tier!==null&&(($quote['hosting']['name']??null)!==LaunchCatalogue::hostingName($tier)||!DB::table('hosting_packages')->where('id',$quote['hosting']['id'])->where('name',LaunchCatalogue::hostingName($tier))->where('active',true)->exists()))continue;
     $hosting=(int)($quote['hosting']['monthly_pence']??0)*($price->period==='annual'?12:1);
     $choices[]=['id'=>$price->id,'name'=>$plan->name,'period'=>$price->period,'total'=>(int)$price->amount_minor+$hosting];
    }
@@ -56,7 +58,12 @@ final class SubscriptionLifecycle{
   elseif($action==='change'){
    abort_if(isset($details['cancel_at']),409,'Resume subscription before changing plan.');
    $current=$details['current_quote']??json_decode($o->package_quote,true,512,JSON_THROW_ON_ERROR);
-   $next=PublisherPackageQuote::build((int)$priceId,null,null,true);
+   $candidate=PlanPrice::with('plan')->findOrFail((int)$priceId);
+   $tier=LaunchCatalogue::managedTier($candidate->plan->code);
+   if($tier!==null){
+    abort_unless(($current['hosting']['name']??null)===LaunchCatalogue::hostingName($tier),409,'Managed hosting changes require reviewed setup.');
+    $next=PublisherPackageQuote::build((int)$priceId,(int)$current['hosting']['id'],$candidate->period,true);
+   }else $next=PublisherPackageQuote::build((int)$priceId,null,null,true);
    $hosting=(int)($current['hosting']['monthly_pence']??0)*($next['software_period']==='annual'?12:1);
    abort_unless($next['currency']==='GBP'&&in_array($next['software_period'],['monthly','annual'],true)&&$next['software_amount_minor']+$hosting===$amount&&$next['website_limit']>=1&&Website::findOrFail($t['site_id'])->members()->count()<=$next['editor_limit'],409,'Review the new price and editor limits.');
    $next['hosting']=$current['hosting'];if($next['hosting']){$next['hosting']['interval']=$next['software_period'];$next['hosting']['first_period_pence']=$hosting;}
