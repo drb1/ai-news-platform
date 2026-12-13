@@ -27,7 +27,7 @@ final class UniversalCmsTest extends TestCase{
   $a=$this->website('business-a');$b=$this->website('business-b');
   $owner=$this->owner($a);$this->actingAs($owner,'web')->withSession(['publisher_session_version'=>(int)$owner->session_version]);
   $url='http://'.$a->domain;
-  $this->get($url.'/newsroom')->assertRedirect('/newsroom/website');
+  $this->get($url.'/newsroom')->assertRedirect($url.'/newsroom/website');
   $this->post($url.'/newsroom/website/entries',$this->payload('Published homepage'))->assertRedirect();
   $entry=app(CurrentSite::class)->run($a,fn()=>CmsEntry::firstOrFail());
   $this->get($url.'/')->assertOk()->assertSee('Published homepage')->assertSee('&lt;script&gt;alert(1)&lt;/script&gt;',false)->assertDontSee('<script>alert(1)</script>',false);
