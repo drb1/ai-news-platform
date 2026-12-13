@@ -19,13 +19,15 @@ final class PublicPlanCatalogue
     {
         if (config('remote.mode')) return collect();
 
-        $newCatalogue=LaunchCatalogue::bundles()->isNotEmpty();
-        $order=array_flip(array_map(fn($key)=>LaunchCatalogue::PREFIX.'software-'.$key,array_keys(LaunchCatalogue::TIERS)));
+        $bundles=LaunchCatalogue::bundles();
+        $newCatalogue=$bundles->isNotEmpty();
+        $prefix=$newCatalogue&&str_starts_with($bundles->first()['plan']->code,LaunchCatalogue::LEGACY_PREFIX)?LaunchCatalogue::LEGACY_PREFIX:LaunchCatalogue::PREFIX;
+        $order=array_flip(array_map(fn($key)=>$prefix.'software-'.$key,array_keys(LaunchCatalogue::TIERS)));
         return PlanPrice::query()->with('plan')
-            ->whereHas('plan', function($q) use($newCatalogue) {
-                $q->where('active',true)->where('code','not like','private-custom-%')->where('code','not like',LaunchCatalogue::PREFIX.'managed-%');
+            ->whereHas('plan', function($q) use($newCatalogue,$prefix) {
+                $q->where('active',true)->where('code','not like','private-custom-%')->where('code','not like',LaunchCatalogue::PREFIX.'managed-%')->where('code','not like',LaunchCatalogue::LEGACY_PREFIX.'managed-%');
                 // Old agreements remain active; only the public new-sale catalogue switches.
-                if($newCatalogue)$q->where('code','like',LaunchCatalogue::PREFIX.'software-%');
+                if($newCatalogue)$q->where('code','like',$prefix.'software-%');
             })
             ->where('amount_minor','>',0)
             ->whereIn('period',array_keys(self::PERIODS))
