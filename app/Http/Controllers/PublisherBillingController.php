@@ -24,7 +24,7 @@ class PublisherBillingController {
   DB::transaction(function()use($org,$d){
    Organisation::lockForUpdate()->findOrFail($org);$lic=Licence::where('organisation_id',$org)->lockForUpdate()->firstOrFail();
    abort_unless($lic->isActive(),403);
-   abort_if($d['mode']==='platform'&&($lic->kind!=='complimentary'||$lic->ai_mode!=='platform'),403,'Shared complimentary access is operator-granted.');
+   abort_if($d['mode']==='platform'&&!$lic->allowsPlatformAi(),403,'Shared complimentary access is operator-granted.');
    abort_if($d['mode']==='gateway'&&$lic->ai_mode!=='gateway',403,'Global AI access is operator-granted.');
    $keys=PublisherAiCredential::firstOrNew(['organisation_id'=>$org]);
    foreach(['openai','speech'] as $provider){$field=$provider.'_key';if(!empty($d['clear_'.$provider]))$keys->$field=null;elseif(!empty($d[$field]))$keys->$field=$d[$field];}
@@ -32,7 +32,7 @@ class PublisherBillingController {
    if(!empty($d['speech_voice']))$keys->speech_voice=$d['speech_voice'];
    if(!empty($d['speech_voice_en']))$keys->speech_voice_en=$d['speech_voice_en'];
    $keys->save();
-   $lic->update(['ai_mode'=>$d['mode']]);
+   $lic->update(['ai_mode'=>$d['mode']]);if($d['mode']!=='platform'&&$lic->grandfathered_platform_ai)$lic->forceFill(['grandfathered_platform_ai'=>false])->save();
   },3);
   return back()->with('notice','AI settings saved. Stored keys are encrypted and never displayed.');
  }
