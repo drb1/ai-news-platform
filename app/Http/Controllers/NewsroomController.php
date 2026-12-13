@@ -4,6 +4,7 @@ use App\Models\{Article,Category,AiOutput};use App\Services\NewsAi;use Illuminat
 class NewsroomController {
  private function access():\App\Editorial\Access{return app(\App\Editorial\Access::class);}
  public function index(Request $r){
+  if(\App\Cms\WebsiteTypes::enabled(app(\App\Tenancy\CurrentSite::class)->get())&&$this->access()->publisher())return redirect()->route('cms.index');
   $filters=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|string|max:24','language'=>'nullable|string|max:2','category'=>'nullable|integer|min:0','cursor'=>'nullable|string|max:512','page'=>'nullable|integer|min:1|max:100000']);
   $author=$this->access()->publisher()?null:(int)$r->user()->id;
   $q=Article::newsOnly();if($author!==null)$q->where('user_id',$author);
