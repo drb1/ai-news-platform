@@ -14,6 +14,10 @@ final class PlatformSeeder extends Seeder {
    Plan::firstOrCreate(['code'=>'standard'],['name'=>'Standard','features'=>['cms','ai.editor','ai.summary','ai.translation','ai.audio'],'website_limit'=>1,'editor_limit'=>5,'active'=>true]);
    return;
   }
+  // Once the new catalogue exists, do not recreate retired legacy offers on central reseeding.
+  if(Plan::where('code','like',\App\Commercial\LaunchCatalogue::PREFIX.'%')->exists()){
+   app(CommercialCatalogueV2Seeder::class)->run();return;
+  }
   DB::transaction(function(){
    $essential=['cms','ai.summary','ai.translation'];
    $professional=array_merge($essential,['ai.editor','ai.audio','ai.categorise','ai.seo','ai.social','ai.moderation']);
