@@ -1,0 +1,1 @@
+<article class="cms-card"><p class="cms-kicker">{{ \App\Cms\WebsiteTypes::TITLES[$item->type] }}</p><h3><a href="{{ route('cms.public.entry',[$item->locale,$item->type,$item->slug]) }}">{{ $item->published['title'] }}</a></h3><p>{{ $item->published['summary']??'' }}</p><a href="{{ route('cms.public.entry',[$item->locale,$item->type,$item->slug]) }}">Read more →</a></article>
