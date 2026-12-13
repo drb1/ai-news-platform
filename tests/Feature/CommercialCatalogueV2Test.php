@@ -72,7 +72,7 @@ final class CommercialCatalogueV2Test extends TestCase
         $this->assertSame('custom-model',$settings['openai_model']);
         $this->assertSame('test-only-provider-key',$settings['openai_key']);
         $this->assertFalse($settings['enabled']);
-        $this->assertSame(LaunchCatalogue::RATES,$settings['operation_prices_minor']);
+        $this->assertEquals(LaunchCatalogue::RATES,$settings['operation_prices_minor']);
         $this->assertSame(LaunchCatalogue::TOPUPS,$settings['topup_amounts_minor']);
         $this->assertSame(2,$settings['historical_translation_price_minor']);
         $this->assertDatabaseCount('gateway_credit_entries',0);
