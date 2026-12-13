@@ -7,6 +7,7 @@ Route::prefix('newsroom/website')->name('cms.')->middleware(['auth','editor'])->
  Route::post('/entries',[Workspace::class,'save'])->middleware('throttle:30,1')->name('store');
  Route::get('/entries/{entry}',[Workspace::class,'edit'])->whereNumber('entry')->name('edit');
  Route::put('/entries/{entry}',[Workspace::class,'save'])->whereNumber('entry')->middleware('throttle:30,1')->name('save');
+ Route::post('/ai-draft',[Workspace::class,'aiDraft'])->middleware('throttle:3,1')->name('ai.draft');
  Route::post('/settings',[Workspace::class,'settings'])->name('settings');
  Route::get('/enquiries',[Workspace::class,'enquiries'])->name('enquiries');
  Route::post('/enquiries/{enquiry}',[Workspace::class,'enquiryStatus'])->whereNumber('enquiry')->name('enquiry.status');
