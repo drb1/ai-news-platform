@@ -80,8 +80,9 @@ $groups = ['cms'=>'Additional publishing services','managed'=>'Managed services'
 </div></section>
 <section class="shell section" id="pricing">
  <div class="section-head"><p class="eyebrow">Flexible service options</p><h2>Choose what fits your publication.</h2><p>Start with a reviewed publishing licence, hosting or a combined service. Subscription and lifetime licensing can be discussed during onboarding.</p></div>
+ @include('platform.launch-bundles',['launchBundles'=>\App\Commercial\LaunchCatalogue::bundles()])
  @if(($planGroups ?? collect())->isNotEmpty())
- <div class="catalogue-group"><h3 class="group-title">Publishing plans</h3><p class="group-description">Compare features and choose an available billing period in your currency. Software licences and hosting are priced separately unless your agreement states otherwise.</p>
+ <div class="catalogue-group"><h3 class="group-title">Software-only publishing plans</h3><p class="group-description">Compare features and choose an available billing period in your currency. Software licences and hosting are priced separately unless your agreement states otherwise.</p>
  <div class="pricing-grid plan-grid">
  @foreach($planGroups as $group)
  <article class="pricing-card plan-card" data-public-plan="{{ $group['plan']->id }}">
