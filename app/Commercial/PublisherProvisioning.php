@@ -17,6 +17,9 @@ final class PublisherProvisioning{
    $lic=Licence::create(['organisation_id'=>$org->id,'plan_id'=>$plan->id,'kind'=>$d['kind'],'status'=>$pending?'suspended':'active','starts_at'=>now(),'ends_at'=>$d['kind']==='subscription'?$d['ends_at']:null,'ai_mode'=>$d['ai_service']??'disabled']);
    if(($d['ai_service']??'disabled')==='gateway')DB::table('publisher_ai_policies')->insert(['organisation_id'=>$org->id,'daily_units'=>$d['daily_units']??0,'monthly_units'=>$d['monthly_units']??0,'created_at'=>now(),'updated_at'=>now()]);
    $site=$this->newSite($org,$d['name'],$d['domain']);
+   $type=$d['website_type']??'news';
+   if(!isset(\App\Cms\WebsiteTypes::LABELS[$type])||($type!=='news'&&($remote||config('remote.mode'))))throw ValidationException::withMessages(['website_type'=>'Non-news website workspaces currently require central hosting.']);
+   $site->update(['website_type'=>$type]);
    if($remote)$site->update(['remote_server_id'=>$remote->id]);
    else if(!empty($d['media_storage_mode']))$site->update(['publisher_profile'=>array_replace($site->publisher_profile??[],['media_storage_mode'=>$d['media_storage_mode']])]);
    if($quote){
