@@ -167,7 +167,8 @@ final class PublisherDomainOperations
             $this->requireActor($actor, $kind, $site);
             $row = DB::table('publisher_domain_operations')->where('website_id', $website)->lockForUpdate()->first();
             if ($row && in_array($row->state, self::BUSY, true)) {
-                if ($row->state !== 'waiting_dns' || $row->action !== 'activate' || $row->target_id !== (string) $requestId) {
+                if (!($row->state === 'waiting_dns' || ($row->state === 'review' && $row->started_at === null))
+                    || $row->action !== 'activate' || $row->target_id !== (string) $requestId) {
                     throw ValidationException::withMessages(['domain_operation' => 'This operation has started or needs review.']);
                 }
                 DB::table('publisher_domain_operations')->where('id', $row->id)->update([
@@ -242,6 +243,7 @@ final class PublisherDomainOperations
                         $pending->selectRaw('1')->from('pending_publisher_domains as p')
                             ->whereColumn('p.website_id', 'op.website_id')->whereColumn('p.hostname', 'op.hostname')
                             ->whereNotNull('p.ownership_verified_at')->where('p.tls_origin_ipv4', config('custom-domain-management.origin_ipv4'))
+                            ->whereColumn('p.tls_verified_at', '>', 'op.updated_at')
                             ->where('p.tls_verified_at', '>', now()->subMinutes(PendingDomainTlsReadiness::MAX_AGE_MINUTES))
                             ->where('p.tls_verified_at', '<=', now());
                     });
@@ -276,21 +278,30 @@ final class PublisherDomainOperations
             }
             DB::table('publisher_domain_operations')->where('id', $row->id)->update([
                 'state' => 'running', 'started_at' => now(), 'updated_at' => now(),
+                'result' => $row->state === 'waiting_dns' ? 'automatic_dns' : null,
             ]);
             return ['operation_key' => $row->operation_key, 'website_id' => (int) $row->website_id,
-                'action' => $row->action, 'target_id' => $row->target_id, 'hostname' => $row->hostname];
+                'action' => $row->action, 'target_id' => $row->target_id, 'hostname' => $row->hostname,
+                'automatic' => $row->state === 'waiting_dns'];
         }, 3);
     }
 
     public function finish(string $key, string $result): bool
     {
-        if (config('remote.mode') || !Str::isUuid($key) || !in_array($result, ['completed', 'verification_failed', 'interrupted'], true)) {
+        if (config('remote.mode') || !Str::isUuid($key) || !in_array($result, ['completed', 'verification_failed', 'interrupted', 'retry_dns'], true)) {
             return false;
         }
         return DB::transaction(function () use ($key, $result) {
             $row = DB::table('publisher_domain_operations')->where('operation_key', $key)->lockForUpdate()->first();
             if (!$row || $row->state !== 'running') {
                 return false;
+            }
+            if ($result === 'retry_dns' && $row->result === 'automatic_dns' && $row->action === 'activate'
+                && Carbon::parse($row->expires_at)->isFuture()) {
+                DB::table('publisher_domain_operations')->where('id', $row->id)->update([
+                    'state' => 'waiting_dns', 'started_at' => null, 'result' => 'dns_retry_pending', 'updated_at' => now(),
+                ]);
+                return true;
             }
             DB::table('publisher_domain_operations')->where('id', $row->id)->update([
                 'state' => $result === 'completed' ? 'succeeded' : 'review', 'result' => $result,
@@ -311,7 +322,8 @@ final class PublisherDomainOperations
             $this->requireActor($actor, $kind, $site);
             $row = DB::table('publisher_domain_operations')->where('website_id', $website)
                 ->where('operation_key', $key)->lockForUpdate()->first();
-            if (config('remote.mode') || !$row || !in_array($row->state, ['queued', 'review'], true)) {
+            if (config('remote.mode') || !$row || !in_array($row->state, ['queued', 'review'], true)
+                || ($kind === 'customer' && $row->state === 'review' && $row->started_at !== null)) {
                 throw ValidationException::withMessages(['domain_operation' => 'This operation cannot be dismissed.']);
             }
             DB::table('publisher_domain_operations')->where('id', $row->id)->update([
