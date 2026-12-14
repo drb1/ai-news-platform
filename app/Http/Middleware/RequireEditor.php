@@ -1,4 +1,21 @@
 <?php
 namespace App\Http\Middleware;
-use Closure;use Illuminate\Http\Request;use App\Billing\Entitlements;
-class RequireEditor {public function handle(Request $request,Closure $next){abort_unless($request->user()&&in_array(app(\App\Editorial\Access::class)->role(),['owner','editor','contributor'],true),403);app(Entitlements::class)->require('cms');return $next($request);}}
+
+use Closure;
+use Illuminate\Http\Request;
+use App\Billing\Entitlements;
+use App\Editorial\Access;
+use App\Models\Article;
+
+class RequireEditor {
+ public function handle(Request $request,Closure $next){
+  $access=app(Access::class);
+  abort_unless($request->user()&&$access->member()&&$access->permitsCustomRoute($request->route()?->getName()),403);
+  app(Entitlements::class)->require('cms');
+  if($access->custom()&&($article=$request->route('article'))!==null){
+   if(!$article instanceof Article)$article=Article::findOrFail($article);
+   $access->article($article);
+  }
+  return $next($request);
+ }
+}
