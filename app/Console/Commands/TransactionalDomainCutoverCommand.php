@@ -1,0 +1,51 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Tenancy\ExternalDomainReadiness;
+use App\Tenancy\TransactionalDomainCutover;
+use Illuminate\Console\Command;
+use RuntimeException;
+
+final class TransactionalDomainCutoverCommand extends Command
+{
+    protected $signature = 'platform:domain-cutover {website : Website ID}
+        {--activate : Commit prepared canonical hostname}
+        {--rollback= : Exact active cutover UUID}
+        {--origin-ip= : Verified origin IPv4}
+        {--current-proof= : Trusted host verified old proof}
+        {--pending-proof= : Trusted host verified new proof}
+        {--confirm : Explicit operator approval}';
+    protected $description = 'Operator-only transactional domain cutover database engine (disabled by default)';
+
+    public function handle(TransactionalDomainCutover $engine): int
+    {
+        $id = filter_var($this->argument('website'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $activate = (bool) $this->option('activate');
+        $rollback = $this->option('rollback');
+        if (!$id || config('remote.mode') || ($activate && $rollback !== null)
+            || (($activate || $rollback !== null) && !$this->option('confirm'))) {
+            $this->error('Valid central website ID and explicit approval required.');
+            return self::FAILURE;
+        }
+        try {
+            if ($activate) {
+                $origin = (string) $this->option('origin-ip');
+                if (!ExternalDomainReadiness::validOrigin($origin)) {
+                    throw new RuntimeException('Verified origin IPv4 required.');
+                }
+                $report = $engine->activate($id, $origin, (string) $this->option('current-proof'), (string) $this->option('pending-proof'));
+            } elseif ($rollback !== null) {
+                $report = $engine->rollback($id, (string) $rollback);
+            } else {
+                $report = $engine->status($id);
+            }
+            $this->line(json_encode($report, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+            return self::SUCCESS;
+        } catch (RuntimeException $e) {
+            // Never print encrypted snapshots, tokens or SQL bindings.
+            $this->error('Cutover refused or failed; review state before retrying.');
+            return self::FAILURE;
+        }
+    }
+}
