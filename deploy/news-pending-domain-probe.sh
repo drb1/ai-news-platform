@@ -13,7 +13,10 @@ FILE="$DIR/$KEY.yml"
 APP_SERVICE=news-platform-news-platform-lkjt1j
 exec 9>/var/lock/news-domain-reconcile.lock
 flock -n 9 || { echo "Another reconciliation is running; retry." >&2; exit 1; }
+APP=$(docker ps --filter "name=$APP_SERVICE" --format '{{.ID}}' | head -n 1)
+[[ -n "$APP" ]] || exit 1
 if [[ "$MODE" == --remove ]]; then
+    docker exec "$APP" php artisan platform:pending-domain-tls --website="$ID" --clear --no-ansi
     [[ ! -L "$FILE" ]] || exit 1
     if [[ -f "$FILE" ]]; then
         grep -Fxq "# Managed by news-pending-domain-probe; website=$ID" "$FILE" || exit 1
@@ -25,8 +28,9 @@ fi
 [[ -r /etc/news-domain-reconcile.env ]] || { echo "Missing verified origin configuration." >&2; exit 1; }
 ORIGIN=$(sed -n 's/^NEWS_ORIGIN_IPV4=//p' /etc/news-domain-reconcile.env)
 ip -4 -o addr show scope global | awk '{print $4}' | cut -d/ -f1 | grep -Fxq "$ORIGIN" || { echo "Origin IP is not assigned locally." >&2; exit 1; }
-APP=$(docker ps --filter "name=$APP_SERVICE" --format '{{.ID}}' | head -n 1)
-[[ -n "$APP" ]] || exit 1
+if [[ "$MODE" == --apply ]]; then
+    docker exec "$APP" php artisan platform:pending-domain-tls --website="$ID" --clear --no-ansi
+fi
 TMP=$(mktemp "$BASE/.pending-probe.XXXXXX")
 PLAN=$(mktemp)
 trap 'rm -f "$TMP" "$PLAN"' EXIT
@@ -101,9 +105,26 @@ fi
 # Strict TLS verification: never use -k, follow redirects, or fetch an arbitrary DNS destination.
 probe() {
     local actual
-    actual=$(curl --silent --show-error --fail --noproxy '*' --max-time 12 \
+    actual=$(curl --disable --proto '=https' --silent --show-error --fail --noproxy '*' --max-time 12 --write-out '\n%{http_code}' \
         --resolve "$HOST:443:$1" "https://$HOST/.well-known/news-platform-domain-probe") || return 1
-    [[ "$actual" == "$PROOF" ]]
+    [[ "$actual" == "$PROOF"
+}
+if probe 127.0.0.1 && probe "$ORIGIN"; then
+    # Recheck the exact request and DNS before declaring success.
+    docker exec "$APP" php artisan platform:pending-domain-probe "$ID" --origin-ip="$ORIGIN" --no-ansi > "$PLAN"
+    python3 - "$PLAN" "$HOST" "$PROOF" <<'PY'
+import json, sys
+p=json.load(open(sys.argv[1]))
+assert p["status"]=="DNS_READY" and p["hostname"]==sys.argv[2] and p["expected_proof"]==sys.argv[3]
+PY
+    docker exec "$APP" php artisan platform:pending-domain-tls --website="$ID" --origin-ip="$ORIGIN" --record="$PROOF" --no-ansi
+    echo "TLS_PROBE=PASS"
+else
+    echo "TLS_PROBE=PENDING_OR_FAILED; retry after checking ACME logs"
+    exit 2
+fi
+echo "Canonical domain unchanged. No activation performed."
+\n200' ]]
 }
 if probe 127.0.0.1 && probe "$ORIGIN"; then
     # Recheck the exact request and DNS before declaring success.
