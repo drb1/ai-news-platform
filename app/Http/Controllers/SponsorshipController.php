@@ -31,13 +31,13 @@ final class SponsorshipController{
   return back()->with('notice','Sponsorship settings saved. Previously cached CDN creatives may remain available for up to the configured edge TTL.');
  }
  public function articles(Request $r,Access $access){
-  $access->requireOwner();$d=$r->validate(['q'=>'nullable|string|max:100','sponsored'=>'nullable|boolean']);
+  $access->requirePermission('ads.manage');$d=$r->validate(['q'=>'nullable|string|max:100','sponsored'=>'nullable|boolean']);
   $q=trim($d['q']??'');$only=$r->boolean('sponsored');
   $articles=Article::where('is_demo',false)->newsOnly()->when($only,fn($b)=>$b->whereNotNull('sponsor_name'))->when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('title','like','%'.$q.'%')->orWhere('sponsor_name','like','%'.$q.'%')))->latest('id')->paginate(25,['id','title','slug','status','sponsor_name','sponsor_url'])->withQueryString();
   return response()->view('admin.sponsored-articles',compact('articles','q','only'))->header('Cache-Control','private, no-store');
  }
  public function saveArticle(Request $r,Access $access,Article $article){
-  $access->requireOwner();$d=$r->validate(['sponsor_name'=>'nullable|string|max:200','sponsor_url'=>'nullable|url:https|max:2048']);
+  $access->requirePermission('ads.manage');$d=$r->validate(['sponsor_name'=>'nullable|string|max:200','sponsor_url'=>'nullable|url:https|max:2048']);
   abort_if($article->is_demo||$article->isShortFormat(),422);
   $name=trim((string)($d['sponsor_name']??''));
   $article->forceFill(['sponsor_name'=>$name!==''?$name:null,'sponsor_url'=>$name!==''?($d['sponsor_url']??null):null])->save();
@@ -48,10 +48,10 @@ final class SponsorshipController{
   return DB::table('advertisement_daily_metrics')->where('website_id',app(CurrentSite::class)->id())->where('advertisement_id',$ad->id)->where('day','>=',now('UTC')->subDays(29)->toDateString())->orderByDesc('day')->get(['day','impressions','clicks']);
  }
  public function report(Access $access,Advertisement $ad){
-  $access->requireOwner();return response()->view('admin.advertiser-report',['ad'=>$ad,'rows'=>$this->rows($ad),'shared'=>false])->header('Cache-Control','private, no-store');
+  $access->requirePermission('ads.manage');return response()->view('admin.advertiser-report',['ad'=>$ad,'rows'=>$this->rows($ad),'shared'=>false])->header('Cache-Control','private, no-store');
  }
  public function share(Request $r,Access $access,Advertisement $ad){
-  $access->requireOwner();$r->validate(['revoke'=>'nullable|boolean']);
+  $access->requirePermission('ads.manage');$r->validate(['revoke'=>'nullable|boolean']);
   if($r->boolean('revoke')){$ad->forceFill(['report_share_hash'=>null])->save();return back()->with('notice','Advertiser report link revoked.');}
   $token=bin2hex(random_bytes(32));$ad->forceFill(['report_share_hash'=>hash('sha256',$token)])->save();
   $url=URL::temporarySignedRoute('sponsorship.report.shared',now()->addDays(7),['advertisement'=>$ad->id,'token'=>$token]);
@@ -62,7 +62,7 @@ final class SponsorshipController{
   return response()->view('admin.advertiser-report',['ad'=>$advertisement,'rows'=>$this->rows($advertisement),'shared'=>true])->withHeaders(['Cache-Control'=>'private, no-store','Referrer-Policy'=>'no-referrer','X-Robots-Tag'=>'noindex, nofollow','X-Frame-Options'=>'DENY']);
  }
  public function csv(Access $access,Advertisement $ad){
-  $access->requireOwner();$rows=$this->rows($ad);
+  $access->requirePermission('ads.manage');$rows=$this->rows($ad);
   return response()->streamDownload(function()use($rows){$out=fopen('php://output','w');fputcsv($out,['Date (UTC)','Measured impressions','Measured clicks'],',','"','');foreach($rows as $row)fputcsv($out,[$row->day,$row->impressions,$row->clicks],',','"','');fclose($out);},'campaign-'.$ad->id.'-30-day-report.csv',['Cache-Control'=>'private, no-store','Content-Type'=>'text/csv; charset=UTF-8']);
  }
 }

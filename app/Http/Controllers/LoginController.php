@@ -11,6 +11,7 @@ class LoginController {
   $user=$guard->user();
   if(!app(\App\Tenancy\CurrentSite::class)->get()->members()->where('users.id',$user->id)->exists()){$guard->logout();$r->session()->invalidate();$r->session()->regenerateToken();return back()->withErrors(['email'=>'Invalid sign-in details.']);}
   $user->forceFill(['last_login_at'=>now()])->save();
+  $r->session()->forget(['publisher_customer_sso','publisher_sso_challenge']);
   $r->session()->regenerate();$r->session()->put('publisher_session_version',(int)$user->session_version);
   return redirect()->route($user->must_change_password?'publisher.password.change':'admin.index');
  }

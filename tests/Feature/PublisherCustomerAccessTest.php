@@ -1,0 +1,196 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Commercial\PublisherCustomerAccounts;
+use App\Commercial\PublisherOwnerSignIn;
+use App\Models\CustomerAccount;
+use App\Models\Licence;
+use App\Models\Organisation;
+use App\Models\Plan;
+use App\Models\User;
+use App\Models\Website;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+final class PublisherCustomerAccessTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function configurePlatform(): Plan
+    {
+        config(['remote.mode' => false, 'lnn.platform_host' => 'admin.example.org',
+            'lnn.public_host' => 'www.example.org', 'lnn.publisher_base_domain' => 'sites.example.org',
+            'lnn.platform_mfa_required' => false, 'cache.default' => 'array']);
+        return Plan::create(['name' => 'Publisher', 'code' => 'publisher-fixture', 'features' => ['cms'],
+            'website_limit' => 5, 'editor_limit' => 10, 'active' => true]);
+    }
+
+    private function site(Plan $plan, string $slug): Website
+    {
+        $org = Organisation::create(['name' => $slug, 'slug' => $slug]);
+        Licence::create(['organisation_id' => $org->id, 'plan_id' => $plan->id, 'kind' => 'complimentary',
+            'status' => 'active', 'starts_at' => now()->subDay()]);
+        return Website::create(['organisation_id' => $org->id, 'name' => $slug, 'domain' => $slug.'.sites.example.org',
+            'active' => true, 'domain_verified_at' => now()]);
+    }
+
+    private function customer(string $email): CustomerAccount
+    {
+        return CustomerAccount::create(['name' => 'Customer', 'email' => $email, 'password' => 'existing-customer-password'])->fresh();
+    }
+
+    private function owner(Website $site, string $email): User
+    {
+        $owner = User::create(['name' => 'Owner', 'email' => $email, 'password' => 'existing-newsroom-password', 'role' => 'editor'])->fresh();
+        $site->members()->attach($owner->id, ['role' => 'owner']);
+        return $owner;
+    }
+
+    private function admin(): User
+    {
+        return User::create(['name' => 'Admin', 'email' => 'admin@example.org',
+            'password' => 'existing-admin-password', 'role' => 'platform_admin'])->fresh();
+    }
+
+    public function test_superadmin_creates_owner_and_matching_customer_with_one_email(): void
+    {
+        $plan = $this->configurePlatform();
+        $admin = $this->admin();
+        $this->actingAs($admin, 'platform')->withSession([
+            'platform.session.user' => $admin->id, 'platform.session.version' => $admin->session_version,
+        ]);
+        $this->post('https://admin.example.org/platform-admin/organisations', [
+            'name' => 'New Publisher', 'slug' => 'new-publisher', 'domain' => 'new-publisher.sites.example.org',
+            'plan_id' => $plan->id, 'kind' => 'complimentary', 'owner_name' => 'Owner',
+            'owner_email' => 'Owner@Example.org', 'password_setup' => 'email',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+        $site = Website::where('domain', 'new-publisher.sites.example.org')->firstOrFail();
+        $customer = CustomerAccount::where('email', 'owner@example.org')->firstOrFail();
+        $owner = $site->members()->wherePivot('role', 'owner')->firstOrFail();
+        $this->assertSame($customer->email, $owner->email);
+        $this->assertTrue($customer->verification_required);
+        $this->assertNull($customer->email_verified_at);
+        $this->assertDatabaseHas('customer_organisations', ['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $this->assertTrue($owner->password_setup_pending);
+    }
+
+    public function test_existing_owner_and_customer_are_linked_without_resetting_passwords_and_reused_for_another_website(): void
+    {
+        $plan = $this->configurePlatform();
+        $site = $this->site($plan, 'first');
+        $next = $this->site($plan, 'second');
+        $customer = $this->customer('owner@example.org');
+        $owner = $this->owner($site, $customer->email);
+        $password = $owner->password;
+        $customerPassword = $customer->password;
+        $service = app(PublisherCustomerAccounts::class);
+        DB::transaction(function () use ($service, $site, $owner, $next, $customer) {
+            $this->assertSame($customer->id, $service->linkExisting($site, $owner)->id);
+            $this->assertSame($customer->id, $service->linkExisting($site, $owner)->id);
+            $service->assign($next, $owner->name, $owner->email, $customer);
+            $this->assertSame($owner->id, $service->createOwner($next, [
+                'owner_name' => $owner->name, 'owner_email' => $owner->email, 'password_setup' => 'email',
+            ], $customer)->id);
+        });
+        $this->assertDatabaseCount('customer_accounts', 1);
+        $this->assertDatabaseCount('customer_organisations', 2);
+        $this->assertSame($password, $owner->fresh()->password);
+        $this->assertSame($customerPassword, $customer->fresh()->password);
+        $this->assertSame($owner->id, app(PublisherOwnerSignIn::class)->owner($customer, $next)->id);
+    }
+
+    public function test_existing_organisation_is_not_silently_transferred_to_another_owner_email(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $owner = $this->owner($site, 'owner@example.org');
+        $other = $this->customer('commercial@example.org');
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $other->id]);
+        $this->expectException(ValidationException::class);
+        DB::transaction(fn () => app(PublisherCustomerAccounts::class)->linkExisting($site, $owner));
+    }
+
+    public function test_same_email_without_commercial_link_does_not_grant_newsroom_access(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $customer = $this->customer('owner@example.org');
+        $this->owner($site, $customer->email);
+        $this->assertNull(app(PublisherOwnerSignIn::class)->owner($customer, $site));
+        $this->actingAs($customer, 'customer')->withSession([
+            'customer_id' => $customer->id, 'customer_version' => $customer->session_version,
+        ]);
+        $this->get('https://admin.example.org/platform-admin/customer/publishers/'.$site->id.'/newsroom-sign-in?challenge='.str_repeat('a',64))
+            ->assertNotFound();
+    }
+
+    public function test_superadmin_can_link_existing_owner_to_customer_from_publisher_page(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $owner = $this->owner($site, 'owner@example.org');
+        $existing = $this->customer($owner->email);
+        $admin = $this->admin();
+        $this->actingAs($admin, 'platform')->withSession([
+            'platform.session.user' => $admin->id, 'platform.session.version' => $admin->session_version,
+        ]);
+        $url = 'https://admin.example.org/platform-admin/organisations/'.$site->organisation_id.'/sites/'.$site->id.'/owners/'.$owner->id.'/customer';
+        $this->post($url, ['confirmed' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('customer_organisations', ['organisation_id' => $site->organisation_id, 'customer_account_id' => $existing->id]);
+        $this->assertDatabaseCount('customer_accounts', 1);
+        $this->assertSame($owner->id, app(PublisherOwnerSignIn::class)->owner($existing, $site)->id);
+    }
+
+    public function test_customer_sso_is_one_use_and_bound_to_browser_site_and_current_authorization(): void
+    {
+        $plan = $this->configurePlatform();
+        $site = $this->site($plan, 'first');
+        $otherSite = $this->site($plan, 'second');
+        $customer = $this->customer('owner@example.org');
+        $owner = $this->owner($site, $customer->email);
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $sso = app(PublisherOwnerSignIn::class);
+        $challenge = str_repeat('a', 64);
+        $token = $sso->issue($customer, $site, $challenge, str_repeat('c', 64));
+        $this->assertNull($sso->consume($otherSite, $token, $challenge));
+        $this->assertNull($sso->consume($site, $token, str_repeat('b', 64)));
+        $grant = $sso->consume($site, $token, $challenge);
+        $this->assertSame($owner->id, $grant['user_id']);
+        $this->assertNull($sso->consume($site, $token, $challenge));
+        $this->assertTrue($sso->validSession($grant, $site));
+        $sso->revokePortalSession(str_repeat('c', 64));
+        $this->assertFalse($sso->validSession($grant, $site));
+        $owner->forceFill(['session_version' => $owner->session_version + 1])->save();
+        $this->assertFalse($sso->validSession($grant, $site));
+        $second = $sso->issue($customer, $site, $challenge, str_repeat('c', 64));
+        $customer->update(['active' => false]);
+        $this->assertNull($sso->consume($site, $second, $challenge));
+    }
+
+    public function test_existing_linked_customer_opens_newsroom_without_changing_pending_editorial_credentials(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $customer = $this->customer('owner@example.org');
+        $owner = $this->owner($site, $customer->email);
+        $owner->forceFill(['password_setup_pending' => true])->save();
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $this->actingAs($customer, 'customer')->withSession([
+            'customer_id' => $customer->id, 'customer_version' => $customer->session_version,
+        ]);
+        $this->get('https://admin.example.org/platform-admin/customer')->assertOk()->assertSee('Open newsroom');
+        $start = $this->get('https://'.$site->domain.'/newsroom/customer-sign-in')->assertRedirect();
+        $authorization = $start->headers->get('Location');
+        $this->assertStringStartsWith('https://admin.example.org/platform-admin/customer/publishers/'.$site->id.'/newsroom-sign-in?', $authorization);
+        $callback = $this->get($authorization)->assertRedirect()->headers->get('Location');
+        $this->assertStringStartsWith('https://'.$site->domain.'/newsroom/customer-sign-in/complete?', $callback);
+        $this->get($callback)->assertRedirect('https://'.$site->domain.'/newsroom');
+        $this->assertAuthenticatedAs($owner, 'web');
+        $this->assertTrue($owner->fresh()->password_setup_pending);
+        $this->assertSame($customer->id, session('publisher_customer_sso.customer_id'));
+        $this->get($callback)->assertForbidden();
+        $customer->update(['session_version' => $customer->session_version + 1]);
+        $this->get('https://'.$site->domain.'/newsroom/customer-sign-in')->assertRedirect();
+        $this->assertGuest('web');
+    }
+}

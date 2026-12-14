@@ -40,6 +40,15 @@
 </div>
 @endforeach
 </section>
+<section class="panel"><h2>Customer account</h2>
+@if($linkedCustomer)
+<p><strong>{{ $linkedCustomer->name }}</strong> · {{ $linkedCustomer->email }} · Customer #{{ $linkedCustomer->id }}</p>
+<p>{{ !$linkedCustomer->active?'Disabled':($linkedCustomer->setup_hash?'Setup pending':(\App\Commercial\CustomerSecurity::verified($linkedCustomer)?'Ready':'Email verification pending')) }}</p>
+<p class="muted">The customer manages hosting, billing and domains from their dashboard. The matching newsroom owner can open this publication without a separate password.</p>
+@else
+<p>No commercial customer is linked yet. For existing publishers, confirm the correct primary owner in Owner management below before creating or linking the customer account.</p>
+@endif
+<p><a href="https://{{ config('lnn.platform_host') }}/platform-admin/customer/login">Customer sign-in</a> · <a href="{{ route('platform.commercial.index') }}">Manage commercial accounts</a></p></section>
 <section class="panel"><details @if($errors->any()) open @endif><summary>Publisher information</summary><p class="muted">Manage the publisher account, website and owner details here. The internal slug is stable: <code>{{ $organisation->slug }}</code>.</p><form method="post" action="{{ route('platform.organisation.rename',$organisation) }}">@csrf<label>Organisation / publisher name<input name="name" value="{{ $organisation->name }}" required></label><button>Save publisher name</button></form></details></section>
 @php
     $lic = $organisation->licence;

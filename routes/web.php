@@ -18,6 +18,8 @@ Route::get('/news/{article:slug}/audio',[NewsController::class,'audio'])->name('
 Route::get('/archives/{legacy}',[NewsController::class,'legacy'])->whereNumber('legacy')->name('legacy');
 Route::get('/en/archives/{legacy}',[NewsController::class,'legacyTranslation'])->whereNumber('legacy')->name('legacy.en');
 Route::get('/ne/archives/{legacy}',[NewsController::class,'legacyTranslation'])->whereNumber('legacy')->name('legacy.ne');
+Route::get('/newsroom/customer-sign-in',[\App\Http\Controllers\PublisherOwnerSignInController::class,'start'])->middleware('throttle:10,1,publisher-sso-start:')->name('publisher.customer.sso.start');
+Route::get('/newsroom/customer-sign-in/complete',[\App\Http\Controllers\PublisherOwnerSignInController::class,'complete'])->middleware('throttle:10,1,publisher-sso-complete:')->name('publisher.customer.sso.complete');
 Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:5,1,newsroom-login');});
 Route::middleware(['auth','editor'])->group(function(){Route::get('/newsroom/change-password',[\App\Http\Controllers\PublisherPasswordController::class,'form'])->name('publisher.password.change');Route::post('/newsroom/change-password',[\App\Http\Controllers\PublisherPasswordController::class,'save'])->middleware('throttle:5,1')->name('publisher.password.save');});
 Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
@@ -48,6 +50,7 @@ Route::post('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsCo
 Route::get('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'click'])->middleware('throttle:60,1')->name('metrics.click');
 
 Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
+ Route::get('/website-management',[\App\Http\Controllers\PublisherToolsController::class,'management'])->name('publisher.management');
  Route::get('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'profile'])->name('publisher.profile');
  Route::post('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'saveProfile'])->name('publisher.profile.save');
  Route::get('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'shorts'])->name('publisher.shorts');
@@ -94,8 +97,8 @@ Route::get('/newsroom/articles/{article}/ai-jobs',[NewsroomController::class,'ai
 Route::prefix('newsroom')->middleware(['auth','editor','throttle:30,1'])->group(function(){
  Route::post('/editor/upload',[\App\Http\Controllers\EditorRecoveryController::class,'upload'])->name('admin.editorUpload');
  Route::get('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'recover'])->name('admin.autosave');
- Route::post('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'save']);
- Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard']);
+ Route::post('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'save'])->name('admin.autosave.save');
+ Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard'])->name('admin.autosave.discard');
 });
 
 Route::prefix('')->name('')->group(function(){

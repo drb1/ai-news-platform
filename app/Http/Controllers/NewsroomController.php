@@ -4,9 +4,10 @@ use App\Models\{Article,Category,AiOutput};use App\Services\NewsAi;use Illuminat
 class NewsroomController {
  private function access():\App\Editorial\Access{return app(\App\Editorial\Access::class);}
  public function index(Request $r){
-  if(\App\Cms\WebsiteTypes::enabled(app(\App\Tenancy\CurrentSite::class)->get())&&$this->access()->publisher())return redirect()->route('cms.index');
+  if(\App\Cms\WebsiteTypes::enabled(app(\App\Tenancy\CurrentSite::class)->get())&&$this->access()->can('cms.content'))return redirect()->route('cms.index');
+  if(!$this->access()->canReadArticles())return view('admin.role-home');
   $filters=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|string|max:24','language'=>'nullable|string|max:2','category'=>'nullable|integer|min:0','cursor'=>'nullable|string|max:512','page'=>'nullable|integer|min:1|max:100000']);
-  $author=$this->access()->publisher()?null:(int)$r->user()->id;
+  $author=$this->access()->allArticles()?null:(int)$r->user()->id;
   $q=Article::newsOnly();if($author!==null)$q->where('user_id',$author);
   $counts=app(\App\Editorial\NewsroomCounters::class)->get($author);
   $language=$filters['language']??null;if(in_array($language,['en','ne'],true))$q->where('source_language',$language);
@@ -36,7 +37,7 @@ class NewsroomController {
   return view('admin.index',['articles'=>$articles,'counts'=>$counts,'categories'=>Category::orderBy('name_en')->get(['id','name_en'])]);
  }
  private function form(Article $article){
-  $canPublish=$this->access()->publisher();$outputs=collect();$assets=collect();$authors=collect();$aiJobs=collect();
+  $canPublish=$this->access()->publisher();$canAi=$canPublish&&$this->access()->can('articles.ai');$outputs=collect();$assets=collect();$authors=collect();$aiJobs=collect();
   // Load only already-referenced media. Search the remaining library on demand.
   $inlineMedia=$article->inline_media??[];
   $oldMedia=old('structured_media');if(is_string($oldMedia)){try{$decoded=json_decode($oldMedia,true,512,JSON_THROW_ON_ERROR);if(is_array($decoded)&&array_is_list($decoded))$inlineMedia=$decoded;}catch(\Throwable){}}
@@ -47,7 +48,7 @@ class NewsroomController {
    $ids=collect($inlineMedia)->pluck('asset_id')->push($selectedId)->filter(fn($id)=>is_scalar($id)&&ctype_digit((string)$id)&&(int)$id>0)->map(fn($id)=>(int)$id)->unique()->values();
    if($ids->isNotEmpty())$assets=\App\Models\MediaAsset::whereIn('id',$ids)->orderBy('name')->get(['id','name','alt_text']);
    $authors=app(\App\Tenancy\CurrentSite::class)->get()->members()->orderBy('name')->get(['users.id','users.name']);
-   if($article->exists){
+   if($article->exists&&$canAi){
     $hash=$article->sourceHash();
     $currentOutputs=$article->outputs()->where('source_hash',$hash)->get();
     $outputs=$currentOutputs->keyBy('kind');
@@ -57,7 +58,7 @@ class NewsroomController {
     $aiJobs=$jobs->whereIn('id',$latest)->get()->keyBy('kind');
    }
   }
-  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(['id','slug','name_ne','name_en']),'outputs'=>$outputs,'assets'=>$assets,'inlineMedia'=>$inlineMedia,'canPublish'=>$canPublish,'authors'=>$authors,'aiJobs'=>$aiJobs,'events'=>$article->exists?$article->events()->with('actor:id,name')->latest('id')->limit(20)->get():collect()]);
+  return view('admin.edit',['article'=>$article,'categories'=>Category::orderBy('name_en')->get(['id','slug','name_ne','name_en']),'outputs'=>$outputs,'assets'=>$assets,'inlineMedia'=>$inlineMedia,'canPublish'=>$canPublish,'canAi'=>$canAi,'authors'=>$authors,'aiJobs'=>$aiJobs,'events'=>$article->exists?$article->events()->with('actor:id,name')->latest('id')->limit(20)->get():collect()]);
  }
  public function create(){return $this->form(new Article);}
  public function store(Request $r){
@@ -78,7 +79,7 @@ class NewsroomController {
    abort_if((string)$r->input('revision')!==(string)$current->revision,409,'Article has changed; reload before saving.');
    $editorApproval=null;
    if($r->filled('editor_approved_output')){
-    $this->access()->requirePublisher();
+    $this->access()->requirePublisher();$this->access()->requirePermission('articles.ai');
     $r->validate(['editor_approved_output'=>'required|integer|min:1']);
     $editorApproval=$current->outputs()->where('kind','editor')->where('source_hash',$current->sourceHash())->whereKey($r->integer('editor_approved_output'))->lockForUpdate()->first();
     abort_unless($editorApproval,409,'Editorial suggestion changed; reload before approving.');
@@ -94,7 +95,7 @@ class NewsroomController {
    if($resolved&&trim(str_replace("\xc2\xa0",' ',\App\Editorial\ArticleText::plain($data['body'],$data['body_format'])))==='')throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Recover the original article content before resolving migration review.']);
    $data['revision']=$current->revision+1;$data=$this->assignCategory($this->storeImages($data,$r,$uploaded));if(str_contains((string)($data['image_path']??$current->image_path),'/articles/ai-'))$data['image_credit']='AI-generated illustration';$current->update($data);
    if($resolved){$legacy['migration_reviewed_at']=now()->toIso8601String();$legacy['migration_reviewed_by']=$r->user()->id;$current->forceFill(['legacy_data'=>$legacy,'import_translation'=>true])->save();app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'migration_review_resolved');}
-   if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
+   if($current->sourceHash()!==$oldHash){$current->update(['retained_translation'=>$this->access()->publisher()&&$this->access()->can('articles.ai')&&$r->boolean('retain_translation')&&$current->sourceLanguage()===$oldLanguage?$snapshot:null]);}elseif(!$r->boolean('retain_translation')&&$current->retained_translation){$current->update(['retained_translation'=>null]);}
    if($editorApproval){$editorApproval->update(['approved_at'=>now()]);app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'ai_editor_approved');}
    app(\App\Editorial\Workflow::class)->record($current,$old,$r->user()->id,'saved');
   });}catch(Throwable $e){\App\Editorial\MediaObjects::delete($uploaded);throw $e;}
@@ -108,6 +109,7 @@ class NewsroomController {
   if(!$can){abort_if(!empty($d['inline_media']),403);unset($d['inline_media']);}
   $d['body_format']=$d['body_format']??'plain';
   if(!$can){abort_if(!empty($d['new_category_name']),403);unset($d['author_name']);}
+  if($this->access()->custom()&&!$this->access()->can('categories.manage'))abort_if(!empty($d['new_category_name']),403);
   if($d['body_format']==='html'){$d['body']=\App\Editorial\ArticleText::sanitize($d['body']);if(trim(\App\Editorial\ArticleText::plain($d['body'],'html'))==='')throw \Illuminate\Validation\ValidationException::withMessages(['body'=>'Article body is required.']);}if($can)$d['featured']=$r->boolean('featured');else unset($d['featured'],$d['image_credit']);$d['published_at']=$d['status']==='published'?now():null;$d['scheduled_at']=$d['status']==='scheduled'?$d['scheduled_at']:null;
   if(!$can&&(!empty($d['media_asset_id'])||$r->hasFile('image')))abort(403);
   if(!empty($d['media_asset_id'])){$asset=\App\Models\MediaAsset::findOrFail($d['media_asset_id']);$d['image_path']=$asset->path;if(empty($d['image_credit']))$d['image_credit']=$asset->credit;}
@@ -143,6 +145,7 @@ class NewsroomController {
    $data['category_id']=$category->id;
   }
   if(array_key_exists('additional_category_ids',$data)||!empty($data['additional_categories_present']))$data['additional_category_ids']=array_values(array_diff(array_unique(array_map('intval',$data['additional_category_ids']??[])),[(int)($data['category_id']??0)]));
+  if($this->access()->custom()&&!$this->access()->can('shorts.manage')&&!empty($data['youtube_id']))abort_if(Category::whereKey($data['category_id']??0)->whereIn('slug',['shorts','demo-shorts'])->exists(),403);
   unset($data['new_category_name'],$data['new_category_english'],$data['additional_categories_present']);return $data;
  }
  public function aiJobs(Request $r,Article $article){
@@ -204,14 +207,14 @@ class NewsroomController {
   $translated=$language!==$article->sourceLanguage();
   $output=$translated?$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->first():null;
   // Contributors may preview their own source article, but AI outputs remain editorial-only.
-  if($translated){$this->access()->requirePublisher();abort_unless($output,404,'Translation is not available yet.');}
+  if($translated){$this->access()->requirePublisher();$this->access()->requirePermission('articles.ai');abort_unless($output,404,'Translation is not available yet.');}
   $payload=$output?->pending_payload??$output?->payload??[];
   $title=$translated?($payload['title']??''):$article->title;
   $body=$translated?($payload['body_html']??$payload['body']??''):$article->body;
   $format=$translated?(isset($payload['body_html'])?'html':'plain'):($article->body_format??'plain');
   $summary=$translated?($payload['summary_points']??[]):($article->outputs()->where('kind','summary')->where('source_hash',$article->sourceHash())->first()?->payload['points']??[]);
-  if(!$this->access()->publisher())$summary=[];
-  $hasTranslation=$this->access()->publisher()&&$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->exists();
+  if(!$this->access()->publisher()||!$this->access()->can('articles.ai'))$summary=[];
+  $hasTranslation=$this->access()->publisher()&&$this->access()->can('articles.ai')&&$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->exists();
   return response()->view('admin.article-preview',compact('article','language','title','body','format','summary','hasTranslation'))->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
  }
  public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path,404);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($path,$width);return \App\Editorial\MediaObjects::response($path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}

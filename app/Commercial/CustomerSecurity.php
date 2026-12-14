@@ -20,7 +20,7 @@ final class CustomerSecurity{
   if(!$sent)return;
   // Code is submitted via POST, not placed in a URL or request log.
   $url=route('platform.customer.security.form',['purpose'=>$purpose]);
-  try{Mail::raw("Open ".$url."\nEnter this single-use code: ".$token.($purpose==='verify'?"\nAfter verifying, sign in at ".route('platform.customer.login')." using the email and password you set. Choose a publishing package and follow the setup steps.":"")."\nIf you did not request this, ignore this message.",fn($m)=>$m->to($a->email)->subject($purpose==='verify'?'Verify your customer email':'Reset your customer password'));}
+  try{Mail::raw("Open ".$url."\nEnter this single-use code: ".$token.($purpose==='verify'?"\nAfter verifying, sign in at ".route('platform.customer.login')." using the email and password you set. Open your linked websites in My websites, or choose a publishing package if you are new.":"")."\nIf you did not request this, ignore this message.",fn($m)=>$m->to($a->email)->subject($purpose==='verify'?'Verify your customer email':'Reset your customer password'));}
   catch(\Throwable $e){Log::warning('Customer security mail unavailable',['exception'=>get_class($e)]);}
  }
  public function consume(string $purpose,string $code,?string $password):bool{
@@ -35,7 +35,7 @@ final class CustomerSecurity{
     \App\Hosting\HostingAutopay::invalidateCustomer($a->id);
    }else return false;
    DB::table('customer_security_tokens')->where('id',$token->id)->delete();
-   if($purpose==='verify')app(CustomerNotices::class)->queue($a->id,'welcome:verified:'.$a->id,'Welcome to your publishing account','Your email is verified. Sign in at '.route('platform.customer.login').' using the email and password you set. Browse packages, configure your publication and review checkout. Never share your password.');
+   if($purpose==='verify')app(CustomerNotices::class)->queue($a->id,'welcome:verified:'.$a->id,'Welcome to your publishing account','Your email is verified. Sign in at '.route('platform.customer.login').' using the email and password you set. Manage your existing websites or browse publishing packages. Never share your password.');
    return true;
   });
  }

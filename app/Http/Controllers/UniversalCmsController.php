@@ -14,7 +14,7 @@ final class UniversalCmsController{
   $site=app(CurrentSite::class)->get();abort_unless(WebsiteTypes::enabled($site),404);return $site;
  }
  private function staff():Website{
-  $site=$this->site();app(Access::class)->requirePublisher();app(Entitlements::class)->require('cms');return $site;
+  $site=$this->site();app(Access::class)->requirePermission('cms.content');app(Entitlements::class)->require('cms');return $site;
  }
  private function type(string $type,Website $site):void{abort_unless(in_array($type,WebsiteTypes::modules($site),true),404);}
  private function form(CmsEntry $entry,Website $site){

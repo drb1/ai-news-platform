@@ -2,9 +2,23 @@
 <h3>Manage owner account · {{ $site->domain }}</h3>
 @forelse($site->members->where('pivot.role','owner') as $owner)
 <p><strong>{{ $owner->name }}</strong> · {{ $owner->email }}</p>
+@unless(config('remote.mode') || $site->remote_server_id)
+@if($linkedCustomer && strtolower($linkedCustomer->email)===strtolower($owner->email))
+<p class="muted">Linked customer owner · Customer dashboard sign-in available after account verification.</p>
+@if(!$linkedCustomer->setup_hash && $linkedCustomer->active && !\App\Commercial\CustomerSecurity::verified($linkedCustomer))
+<form method="post" action="{{ route('platform.owners.customer.link',[$organisation,$site->id,$owner->id],false) }}">@csrf<input type="hidden" name="confirmed" value="1"><button class="secondary">Resend customer verification email</button></form>
+@endif
+@elseif(!$linkedCustomer && !$owner->suspended_at)
+<form method="post" action="{{ route('platform.owners.customer.link',[$organisation,$site->id,$owner->id],false) }}">@csrf
+<label class="check"><input type="checkbox" name="confirmed" value="1" required> Confirm this existing owner is the commercial customer</label>
+<button>Link customer account</button></form>
+@else
+<p class="muted">Editorial owner only. The commercial customer email differs or this owner is suspended; review ownership before granting commercial access.</p>
+@endif
+@endunless
 <p class="owner-status"><strong>Status:</strong> {{ $owner->suspended_at?'Suspended':($owner->password_setup_pending?'Email setup pending':($owner->must_change_password?'Password change required':'Active')) }} · <strong>Last login:</strong> {{ $owner->last_login_at ? $owner->last_login_at->format('d M Y H:i').' UTC' : 'Not recorded' }}</p>
-<details><summary>Edit owner name and email</summary><form method="post" action="{{ route('platform.owners.profile',[$organisation,$site->id,$owner->id],false) }}">@csrf<div class="fields"><label>Owner name<input name="owner_name" required maxlength="255" value="{{ $owner->name }}"></label><label>Owner login email<input type="email" name="owner_email" required maxlength="254" value="{{ $owner->email }}"></label></div><p class="muted">Changing the login email revokes old sessions and passwords, and sends a password setup link to the new address. Applies to this owner's identity within the publisher.</p><button>Save owner information</button></form></details>
-<details><summary>Set temporary password</summary><form method="post" action="{{ route('platform.owners.manage',[$organisation,$site->id,$owner->id],false) }}">@csrf
+<details><summary>Edit owner name and email</summary><form method="post" action="{{ route('platform.owners.profile',[$organisation,$site->id,$owner->id],false) }}">@csrf<div class="fields"><label>Owner name<input name="owner_name" required maxlength="255" value="{{ $owner->name }}"></label><label>Owner login email<input type="email" name="owner_email" required maxlength="254" value="{{ $owner->email }}"></label></div><p class="muted">Changing an editorial-only login email revokes old sessions and passwords. For the linked customer owner, email changes require a reviewed commercial ownership transfer.</p><button>Save owner information</button></form></details>
+<details><summary>Direct newsroom password (optional)</summary><form method="post" action="{{ route('platform.owners.manage',[$organisation,$site->id,$owner->id],false) }}">@csrf
 <input type="hidden" name="action" value="password"><div class="fields"><label>Temporary password<input name="password" type="password" minlength="16" maxlength="72" autocomplete="new-password" required></label><label>Confirm password<input name="password_confirmation" type="password" minlength="16" maxlength="72" autocomplete="new-password" required></label></div>
 <button>Reset password</button><p class="muted">Existing sessions and reset links will be revoked. The owner must choose a new password on login.</p></form></details>
 <div class="owner-controls">

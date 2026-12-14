@@ -39,6 +39,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::get('/notifications',[\App\Http\Controllers\CommercialBusinessController::class,'notices'])->name('notifications');
    Route::get('/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'customer'])->name('invoices');
    Route::get('/invoices/{document}/pdf',[\App\Http\Controllers\CommercialInvoiceController::class,'pdf'])->whereNumber('document')->name('invoice.pdf');
+   Route::get('/publishers/{website}/newsroom-sign-in',[\App\Http\Controllers\PublisherOwnerSignInController::class,'authorizeOwner'])->whereNumber('website')->middleware('throttle:10,1,customer-newsroom-sso:')->name('publisher.newsroom.signin');
    Route::get('/publishers/{website}/domains',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomains'])->whereNumber('website')->name('publisher.domains');
    Route::post('/publishers/{website}/domains',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomainAction'])->whereNumber('website')->middleware('throttle:5,1,customer-domain-action:')->name('publisher.domains.action');
    Route::post('/publishers/{website}/verify-domain',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomainVerify'])->whereNumber('website')->middleware('throttle:5,1,customer-domain-verify:')->name('publisher.domain.verify');
@@ -149,6 +150,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/organisations/{organisation}/sites/{website}/pending-domain/cancel',[PlatformController::class,'cancelPendingDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-pending-domain:')->name('sites.pending.cancel');
   Route::post('/organisations/{organisation}/sites/{website}/status',[PlatformController::class,'siteStatus'])->whereNumber('website')->name('sites.status');
   Route::post('/organisations/{organisation}/sites/{website}/owner',[\App\Http\Controllers\PlatformOwnerController::class,'create'])->whereNumber('website')->middleware('throttle:10,1,platform-owners-create:')->name('owners.create');
+ Route::post('/organisations/{organisation}/sites/{website}/owners/{owner}/customer',[\App\Http\Controllers\PlatformOwnerController::class,'linkCustomer'])->whereNumber('website')->whereNumber('owner')->middleware('throttle:5,1,platform-owner-customer:')->name('owners.customer.link');
  Route::post('/organisations/{organisation}/sites/{website}/owners/{owner}/profile',[\App\Http\Controllers\PlatformOwnerController::class,'editProfile'])->whereNumber('website')->whereNumber('owner')->middleware('throttle:5,1,platform-owners-profile:')->name('owners.profile');
  Route::post('/organisations/{organisation}/sites/{website}/owners/{owner}',[\App\Http\Controllers\PlatformOwnerController::class,'manage'])->whereNumber('website')->whereNumber('owner')->middleware('throttle:10,1,platform-owners-manage:')->name('owners.manage');
  Route::post('/organisations/{organisation}/licence',[PlatformController::class,'licence'])->name('licence.update');

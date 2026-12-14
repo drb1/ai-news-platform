@@ -23,7 +23,7 @@ final class OwnerAccounts {
  public function revoke(User $owner):void{
   $owner->forceFill(['session_version'=>$owner->session_version+1,'remember_token'=>Str::random(60)])->save();
   Password::broker('users')->deleteToken($owner);
-  if(config('session.driver')==='database')DB::connection(config('session.connection'))->table(config('session.table','sessions'))->where('user_id',$owner->id)->delete();
+  // Guard-specific version checks invalidate sessions without deleting unrelated customer or reader sessions sharing a numeric ID.
  }
  public function sendSetup(Website $site,User $owner):bool{
   if(!$site->active||$owner->suspended_at||in_array(config('mail.default'),['log','array',null],true))return false;

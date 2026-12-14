@@ -40,15 +40,15 @@ final class ReaderCommunityController{
    return $r->expectsJson()?response()->json($result):back();
   });
  }
- public function screen(ReaderComment $comment,Access $access){$access->requirePublisher();$ok=app(\App\Editorial\CommentScreening::class)->screen($comment,true);return back()->with('notice',$ok?'AI screening complete. Clean comments are approved automatically.':'Screening unavailable or already completed.');}
+ public function screen(ReaderComment $comment,Access $access){$access->requirePermission('comments.moderate');$ok=app(\App\Editorial\CommentScreening::class)->screen($comment,true);return back()->with('notice',$ok?'AI screening complete. Clean comments are approved automatically.':'Screening unavailable or already completed.');}
  public function moderate(Request $r,Access $access){
-  $access->requirePublisher();$status=$r->query('status','pending');$q=ReaderComment::query();$counts=[];
+  $access->requirePermission('comments.moderate');$status=$r->query('status','pending');$q=ReaderComment::query();$counts=[];
   foreach(['all','pending','approved','rejected'] as $s)$counts[$s]=(clone $q)->when($s!=='all',fn($b)=>$b->where('status',$s))->count();
   if(in_array($status,['pending','approved','rejected'],true))$q->where('status',$status);
   $search=trim((string)$r->query('q',''));if($search!=='')$q->where(fn($b)=>$b->where('body','like','%'.$search.'%')->orWhereHas('reader',fn($u)=>$u->where('name','like','%'.$search.'%'))->orWhereHas('article',fn($a)=>$a->where('title','like','%'.$search.'%')));
   return view('admin.comments',['comments'=>$q->with(['reader','article'])->withCount(['reactions as likes_count'=>fn($b)=>$b->where('reaction','like'),'reactions as dislikes_count'=>fn($b)=>$b->where('reaction','dislike')])->latest()->paginate(30)->withQueryString(),'counts'=>$counts,'status'=>$status,'search'=>$search]);
  }
- public function decide(Request $r,ReaderComment $comment,Access $access){$access->requirePublisher();$d=$r->validate(['status'=>'required|in:approved,rejected,pending']);DB::transaction(function()use($comment,$d){$fresh=ReaderComment::lockForUpdate()->findOrFail($comment->id);if($d['status']==='approved')abort_unless($fresh->ancestorsApproved(),422,'Approve parent comments first.');$fresh->update($d);});return back()->with('notice','Comment updated.');}
+ public function decide(Request $r,ReaderComment $comment,Access $access){$access->requirePermission('comments.moderate');$d=$r->validate(['status'=>'required|in:approved,rejected,pending']);DB::transaction(function()use($comment,$d){$fresh=ReaderComment::lockForUpdate()->findOrFail($comment->id);if($d['status']==='approved')abort_unless($fresh->ancestorsApproved(),422,'Approve parent comments first.');$fresh->update($d);});return back()->with('notice','Comment updated.');}
  public static function demoShareCount(Article $article):int{return 50+10*min(288,max(0,(int)floor($article->published_at->diffInMinutes(now(),false)/5)));}
  public function share(Request $r,Article $article){
   $article=Article::visible()->findOrFail($article->id);

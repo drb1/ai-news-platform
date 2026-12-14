@@ -9,8 +9,8 @@
 <div class="cms-row newsroom-category-row">
 <form class="form-grid" method="post" action="{{ route('editorial.categories.update',$cat) }}">@csrf
 <div class="cms-fields"><label>Slug<input name="slug" value="{{ $cat->slug }}" required maxlength="100"></label><label>Nepali name<input name="name_ne" value="{{ $cat->name_ne }}" required maxlength="150"></label><label>English name<input name="name_en" value="{{ $cat->name_en }}" required maxlength="150"></label></div>
-<div class="newsroom-actions"><button class="button secondary">Save category</button><span class="muted">{{ $cat->articles_count }} {{ $cat->articles_count===1?'article':'articles' }}</span>@if($cat->articles_count>0)<a class="small-link" href="{{ route('admin.index',['category'=>$cat->id]) }}">View articles</a>@endif</div></form>
-@if(app(\App\Editorial\Access::class)->role()==='owner' && !$cat->articles_count)
+<div class="newsroom-actions"><button class="button secondary">Save category</button><span class="muted">{{ $cat->articles_count }} {{ $cat->articles_count===1?'article':'articles' }}</span>@if($cat->articles_count>0&&app(\App\Editorial\Access::class)->canReadArticles())<a class="small-link" href="{{ route('admin.index',['category'=>$cat->id]) }}">View articles</a>@endif</div></form>
+@if(app(\App\Editorial\Access::class)->can('categories.delete') && !$cat->articles_count)
 <details class="newsroom-delete"><summary>Delete unused category</summary><p class="muted">Deletion is permanent. Categories referenced by layouts or revision history cannot be deleted.</p><form method="post" class="form-grid" action="{{ route('editorial.categories.delete',$cat) }}">@csrf @method('DELETE')<label>Type {{ $cat->slug }} to confirm<input name="confirm_slug" required autocomplete="off"></label><div><button class="button newsroom-danger">Delete category</button></div></form></details>
 @endif
 </div>

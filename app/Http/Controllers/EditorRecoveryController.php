@@ -13,7 +13,7 @@ final class EditorRecoveryController{
   return response()->json(['id'=>$asset->id,'name'=>$asset->name,'alt_text'=>$asset->alt_text,'url'=>route('editorial.media.image',$asset)]);
  }
  private function key(Request $r,Access $access):array{
-  $id=$r->integer('article_id');if($id)$access->editable(Article::findOrFail($id));
+  $id=$r->integer('article_id');if($id)$access->editable(Article::findOrFail($id));elseif($access->custom())abort_unless($access->canCreateArticles(),403);
   return ['website_id'=>app(CurrentSite::class)->id(),'user_id'=>$r->user()->id,'article_key'=>$id?:0];
  }
  public function recover(Request $r,Access $access){

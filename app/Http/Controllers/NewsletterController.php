@@ -34,6 +34,6 @@ final class NewsletterController{
   $this->rows()->where('unsubscribe_hash',hash('sha256',$token))->update(['unsubscribed_at'=>now(),'confirm_hash'=>null,'confirm_until'=>null,'updated_at'=>now()]);
   return view('themes.newsletter-result',['message'=>'You are unsubscribed if this link was valid.']);
  }
- public function index(Access $access){$access->requireOwner();return view('admin.newsletter',['site'=>$this->site(),'subscribers'=>$this->rows()->whereNotNull('confirmed_at')->whereNull('unsubscribed_at')->latest('confirmed_at')->paginate(30)]);}
- public function settings(Request $r,Access $access){$access->requireOwner();$this->site()->update(['newsletter_enabled'=>$r->boolean('newsletter_enabled'),'search_indexing'=>$r->boolean('search_indexing')]);return back()->with('notice','Reader and indexing settings saved.');}
+ public function index(Access $access){$access->requirePermission('newsletter.manage');return view('admin.newsletter',['site'=>$this->site(),'subscribers'=>$this->rows()->whereNotNull('confirmed_at')->whereNull('unsubscribed_at')->latest('confirmed_at')->paginate(30)]);}
+ public function settings(Request $r,Access $access){$access->requirePermission('newsletter.manage');$data=['newsletter_enabled'=>$r->boolean('newsletter_enabled')];if($access->role()==='owner'&&$r->has('search_indexing'))$data['search_indexing']=$r->boolean('search_indexing');$this->site()->update($data);return back()->with('notice','Reader and indexing settings saved.');}
 }

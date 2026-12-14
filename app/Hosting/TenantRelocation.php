@@ -19,7 +19,7 @@ final class TenantRelocation{
  // Historical classification records contain UUID and embedded source identities.
  // Do not drop or silently transfer them until their remapping is implemented.
  // Pending custom-domain challenges must be cancelled, not exported to another installation.
- private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries','pending_publisher_domains','publisher_domain_aliases','publisher_domain_operations'];
+ private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries','pending_publisher_domains','publisher_domain_aliases','publisher_domain_operations','website_editorial_roles'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
@@ -84,6 +84,7 @@ final class TenantRelocation{
     if(DB::table($table)->where('website_id',$id)->whereIn('state',\App\Tenancy\PublisherDomainOperations::BUSY)->exists())throw new \RuntimeException('Resolve publisher domain operations before relocation.');
     continue; // completed local operation history is retained on the originating installation
    }
+   if($table==='website_editorial_roles')throw new \RuntimeException('Preserve custom newsroom role definitions before relocating this publisher. Custom-role relocation is not yet supported.');
    if($table==='publisher_domain_aliases')throw new \RuntimeException('Reconcile publisher_domain_aliases before relocation; previous domain routing is installation-specific.');
    if($table==='pending_publisher_domains')throw new \RuntimeException('Cancel pending_publisher_domains requests before relocation; domain ownership challenges are installation-specific.');
    throw new \RuntimeException('Preserve and reconcile '.$table.' before relocation; historical category identity remapping is not supported.');
