@@ -81,6 +81,33 @@ final class UnifiedDomainReservationTest extends TestCase
         $site->update(['domain' => 'new.platform.example.com']);
     }
 
+    public function test_superadmin_can_prepare_and_cancel_only_the_scoped_request(): void
+    {
+        $site = $this->site('first');
+        $other = $this->site('other');
+        config(['lnn.platform_mfa_required' => false]);
+        $admin = \App\Models\User::create(['name' => 'Admin', 'email' => 'admin@example.org',
+            'password' => 'TestPassword123!', 'role' => 'platform_admin'])->fresh();
+        $this->actingAs($admin, 'platform')->withSession([
+            'platform.session.user' => $admin->id,
+            'platform.session.version' => $admin->session_version,
+        ]);
+        $base = 'https://admin.example.com/platform-admin/organisations/'.$site->organisation_id.'/sites/';
+        $data = ['hostname' => 'publisher.example.org', 'confirm' => '1'];
+        $this->post($base.$other->id.'/pending-domain', $data)->assertNotFound();
+        $url = $base.$site->id.'/pending-domain';
+        $this->post($url, $data)->assertRedirect();
+        $pending = DB::table('pending_publisher_domains')->where('website_id', $site->id)->first();
+        $this->assertNotNull($pending);
+        $this->assertSame('publisher.example.org', $pending->hostname);
+        $this->post($url.'/cancel', ['request_id' => $pending->id + 1, 'confirm' => '1'])->assertSessionHasErrors('hostname');
+        $this->assertDatabaseHas('pending_publisher_domains', ['id' => $pending->id]);
+        $this->post($url.'/cancel', ['request_id' => $pending->id, 'confirm' => '1'])->assertRedirect();
+        $this->assertDatabaseCount('pending_publisher_domains', 0);
+        $this->assertSame('first.platform.example.com', $site->fresh()->domain);
+        $this->assertTrue($site->fresh()->active);
+    }
+
     public function test_pending_management_routes_are_platform_admin_only(): void
     {
         $site = $this->site('first');
