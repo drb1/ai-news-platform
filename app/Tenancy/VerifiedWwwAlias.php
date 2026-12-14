@@ -25,6 +25,7 @@ final class VerifiedWwwAlias
     {
         return DB::transaction(function () use ($id) {
             $site = Website::whereKey($id)->lockForUpdate()->firstOrFail();
+            PublisherDomainOperations::assertIdle($id);
             if (!$this->eligible($site) || !$site->organisation->licence?->isActive()) {
                 throw new RuntimeException('An active external cutover and valid licence are required.');
             }
