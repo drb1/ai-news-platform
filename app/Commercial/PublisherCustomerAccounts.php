@@ -37,7 +37,7 @@ final class PublisherCustomerAccounts
             throw ValidationException::withMessages(['owner_email' => 'Use the customer email from the approved order.']);
         }
         if (!$account) {
-            $account = CustomerAccount::create(['name' => substr($name, 0, 150), 'email' => $email,
+            $account = CustomerAccount::create(['name' => mb_substr($name, 0, 150), 'email' => $email,
                 'password' => Str::random(64)]);
             $account->forceFill(['verification_required' => true])->save();
         }
