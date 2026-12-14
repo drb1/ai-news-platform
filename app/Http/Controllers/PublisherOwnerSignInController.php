@@ -46,7 +46,12 @@ final class PublisherOwnerSignInController
         $site = Website::findOrFail($website);
         $challenge = $request->query('challenge');
         abort_unless(PublisherOwnerSignIn::validToken($challenge), 403);
-        $grant = $sso->issue($customer, $site, $challenge);
+        $portalSession = $request->session()->get('publisher_sso_portal');
+        if (!PublisherOwnerSignIn::validToken($portalSession)) {
+            $portalSession = bin2hex(random_bytes(32));
+            $request->session()->put('publisher_sso_portal', $portalSession);
+        }
+        $grant = $sso->issue($customer, $site, $challenge, $portalSession);
         return $this->privateRedirect('https://'.$site->domain.'/newsroom/customer-sign-in/complete?'.http_build_query(['grant' => $grant]));
     }
 
@@ -68,7 +73,7 @@ final class PublisherOwnerSignInController
         $request->session()->regenerate();
         $request->session()->put('publisher_session_version', (int) $owner->session_version);
         $request->session()->put('publisher_customer_sso', array_intersect_key($grant, array_flip([
-            'customer_id', 'customer_version', 'user_id', 'user_version', 'website_id', 'hostname',
+            'customer_id', 'customer_version', 'user_id', 'user_version', 'website_id', 'hostname', 'portal_session',
         ])));
         $owner->forceFill(['last_login_at' => now()])->save();
         PlatformAudit::create(['user_id' => $owner->id, 'action' => 'customer.newsroom_signed_in',
