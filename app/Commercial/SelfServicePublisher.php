@@ -34,8 +34,6 @@ final class SelfServicePublisher{
   abort_unless($this->eligible($quote,$details),422,'This package needs reviewed setup. Choose managed local hosting, a platform subdomain and matching subscription periods.');
   abort_if(DB::table('commercial_orders')->where('customer_account_id',$customer->id)->where('id','!=',$orderId)->whereNotNull('onboarding_details')->where('status','approved')->whereNotNull('provisioned_organisation_id')->exists(),409,'Finish the outstanding publisher setup first.');
   abort_if(Organisation::where('slug',$details['slug'])->exists()||Website::where('domain',$details['domain'])->exists(),409,'Publisher name or domain already reserved.');
-  // Never attach an existing unrelated newsroom identity automatically.
-  abort_if(User::whereRaw('LOWER(email) = ?',[$customer->email])->exists(),409,'Existing newsroom identity requires operator review.');
   $total=$quote['software_amount_minor']+$quote['hosting']['first_period_pence'];
   abort_unless($total>=30&&$total<=1000000,422,'Combined first-term price requires operator review.');
   $plan=Plan::lockForUpdate()->findOrFail($quote['plan_id']);$h=DB::table('hosting_packages')->where('id',$quote['hosting']['id'])->lockForUpdate()->first();abort_unless($h,409);
@@ -47,9 +45,10 @@ final class SelfServicePublisher{
   $offer=['hosting_billing_interval'=>$quote['hosting']['interval'],'hosting_start_on'=>null];
   $onboarding=['type'=>'managed_hosting','plan_id'=>$plan->id,'plan_name'=>$plan->name,'currency'=>'GBP','software_period'=>$quote['software_period'],'software_amount_minor'=>$quote['software_amount_minor'],'custom_plan'=>false,'hosting_package_id'=>$h->id,'hosting_package_name'=>$h->name,'hosting_monthly_pence'=>(int)$h->price_pence,'hosting_interval'=>$quote['hosting']['interval'],'hosting_first_period_pence'=>$quote['hosting']['first_period_pence'],'hosting_start_on'=>null,'recorded_at'=>now()->toIso8601String()];
   [$org,$lic,$site]=app(PublisherProvisioning::class)->create($d,$plan,null,$onboarding,$h,$offer,$logo!==null,true);
-  $owner=app(OwnerAccounts::class)->create($site,['owner_name'=>$customer->name,'owner_email'=>$customer->email,'password_setup'=>'email']);
+  $accounts=app(PublisherCustomerAccounts::class);
+  $accounts->assign($site,$customer->name,$customer->email,$customer);
+  $owner=$accounts->createOwner($site,['owner_name'=>$customer->name,'owner_email'=>$customer->email,'password_setup'=>'email'],$customer);
   app(PublisherBranding::class)->apply($site,$details,$logo,$owner->id,$written);
-  DB::table('customer_organisations')->insert(['customer_account_id'=>$customer->id,'organisation_id'=>$org->id]);
   DB::table('commercial_orders')->where('id',$orderId)->update(['status'=>'approved','provisioned_organisation_id'=>$org->id,'updated_at'=>now()]);
   return BillingOrder::create(['reference'=>(string)Str::uuid(),'organisation_id'=>$org->id,'user_id'=>$owner->id,'plan_id'=>$plan->id,'commercial_order_id'=>$orderId,'purpose'=>'publisher_package','period'=>$quote['software_period'],'currency'=>'GBP','amount_minor'=>$total,'status'=>'pending','test_mode'=>false]);
  }
@@ -69,7 +68,7 @@ final class SelfServicePublisher{
   $lic->update(['status'=>'active','starts_at'=>now(),'ends_at'=>$end]);
   $site->update(['active'=>true]);
   DB::table('commercial_orders')->where('id',$order->id)->update(['status'=>'fulfilled','updated_at'=>now()]);
-  app(CustomerNotices::class)->queue($order->customer_account_id,'package-ready:'.$order->id,'Your newsroom is ready','Your payment is confirmed. Your website: https://'.$site->domain.'. Sign in to your customer portal and open My services. A separate secure newsroom password setup email will follow.');
-  app(CustomerNotices::class)->queue($order->customer_account_id,'owner-setup:'.$site->id,'Set your newsroom password','Secure newsroom password setup.');
+  app(CustomerNotices::class)->queue($order->customer_account_id,'package-ready:'.$order->id,'Your newsroom is ready','Your payment is confirmed. Your website: https://'.$site->domain.'. Sign in to your customer portal and open My services. Open your newsroom using the same customer account; no separate password is required.');
+  app(CustomerNotices::class)->queue($order->customer_account_id,'newsroom-access:'.$site->id,'Open your newsroom','Sign in to your customer dashboard, then select Open newsroom. You do not need a second password.');
  }
 }
