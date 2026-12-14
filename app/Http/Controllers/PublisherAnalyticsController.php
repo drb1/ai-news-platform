@@ -5,7 +5,7 @@ use App\Models\{Article,Advertisement,Category,ReaderAccount,ReaderComment};
 use Illuminate\Http\Request;
 final class PublisherAnalyticsController{
  public function index(Request $r,Access $access){
-  $access->requireOwner();
+  $access->requirePermission('analytics.view');
   $filters=$r->validate(['days'=>'nullable|integer|in:7,30,90,365','campaign'=>'nullable|string|max:100','campaign_status'=>'nullable|in:running,paused,scheduled,expired']);
   $days=(int)($filters['days']??30);$campaign=trim($filters['campaign']??'');$campaignStatus=$filters['campaign_status']??'';
   $now=now();$since=$now->copy()->subDays($days-1)->startOfDay();
@@ -32,7 +32,7 @@ final class PublisherAnalyticsController{
   ])->header('Cache-Control','private, no-store');
  }
  public function export(Access $access){
-  $access->requireOwner();
+  $access->requirePermission('analytics.view');
   // Stream callback executes after tenant middleware unwinds: restore exact context.
   $site=app(\App\Tenancy\CurrentSite::class)->get();
   return response()->streamDownload(fn()=>app(\App\Tenancy\CurrentSite::class)->run($site,function(){
