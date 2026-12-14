@@ -12,6 +12,7 @@
 <div class="workspace-actions">
 @if(in_array((int)$s->id,$newsroomOwners,true)&&$s->domain_verified_at)
 <a class="workspace-button" href="https://{{ $s->domain }}/newsroom/customer-sign-in">Open newsroom</a>
+<a class="workspace-button secondary" href="https://{{ $s->domain }}/newsroom/customer-sign-in?destination=management">Website &amp; hosting settings</a>
 @else
 <a class="workspace-button secondary" href="https://{{ $s->domain }}/newsroom">Newsroom sign-in</a>
 @endif
