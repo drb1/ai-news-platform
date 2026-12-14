@@ -87,8 +87,18 @@ class PlatformController {
    $r->merge(['kind'=>in_array($period,['monthly','annual'],true)?'subscription':$period,
     'ends_at'=>$period==='monthly'?now()->addMonthNoOverflow()->toDateString():($period==='annual'?now()->addYearNoOverflow()->toDateString():null)]);
   }
+  if($orderId){
+   $orderCustomer=\App\Models\CustomerAccount::findOrFail($order->customer_account_id);
+   if($r->filled('owner_email')&&strtolower(trim((string)$r->input('owner_email')))!==strtolower($orderCustomer->email))throw ValidationException::withMessages(['owner_email'=>'Use the approved customer email for this publisher.']);
+   $r->merge(['owner_email'=>$orderCustomer->email,'owner_name'=>$r->input('owner_name')?:$orderCustomer->name]);
+  }elseif($r->filled('owner_email')){
+   $r->merge(['owner_email'=>strtolower(trim((string)$r->input('owner_email')))]);
+  }
+  $ownerRules=OwnerAccounts::rules();
+  // Reuse of an existing owner is checked against its verified commercial ownership in the transaction.
+  if(!$r->filled('remote_server_id'))$ownerRules['owner_email']=str_replace('|unique:users,email','',$ownerRules['owner_email']);
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),(string)$r->input('slug'))]);
-  $d=$r->validate(['website_type'=>['sometimes','string',Rule::in(array_keys(\App\Cms\WebsiteTypes::LABELS))],'name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>$custom?['required',Rule::in(['custom'])]:['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...OwnerAccounts::rules(),...PublisherBranding::rules()]);
+  $d=$r->validate(['website_type'=>['sometimes','string',Rule::in(array_keys(\App\Cms\WebsiteTypes::LABELS))],'name'=>'required|string|max:255','slug'=>'required|alpha_dash:ascii|max:100|unique:organisations,slug','domain'=>$this->domainRules(),'plan_id'=>$custom?['required',Rule::in(['custom'])]:['required',Rule::exists('plans','id')->where('active',true)],'remote_server_id'=>'nullable|integer|exists:remote_servers,id','media_storage_mode'=>'nullable|in:default,local','ai_service'=>'nullable|in:disabled,byok,gateway','daily_units'=>'nullable|integer|min:0|max:100000','monthly_units'=>'nullable|integer|min:0|max:1000000','kind'=>'required|in:subscription,lifetime,complimentary','ends_at'=>'nullable|required_if:kind,subscription|prohibited_unless:kind,subscription|date|after:today',...$ownerRules,...PublisherBranding::rules()]);
   $brand=app(PublisherBranding::class);$site=null;$written=null;
   try{$org=DB::transaction(function()use($d,$r,$brand,$offer,$custom,$customHosting,$orderId,$orderInput,&$site,&$written){
    $linkedOrder=null;
@@ -131,17 +141,23 @@ class PlatformController {
    if($remote){$desired=array_filter(array_intersect_key($d,array_flip(['owner_name','owner_email','primary_color','secondary_color'])),fn($v)=>$v!==null&&$v!=='');
     if($written)$desired['logo_sha256']=app(CurrentSite::class)->run($site,fn()=>\App\Editorial\MediaObjects::withFile($written,fn($path)=>hash_file('sha256',$path)));
     if($desired)$remote->update(['desired_config'=>$desired,'operation_revision'=>1]);
-   }elseif(!empty($d['owner_email'])){$owner=app(OwnerAccounts::class)->create($site,$d);app(OwnerAccounts::class)->audit('owner.created',$site,$owner);}
+   }elseif(!empty($d['owner_email'])){
+    $ownerAccounts=app(\App\Commercial\PublisherCustomerAccounts::class);
+    $customerAccount=$ownerAccounts->assign($site,$d['owner_name'],$d['owner_email'],$linkedOrder?$customer:null);
+    $owner=$ownerAccounts->createOwner($site,$d,$customerAccount);
+    app(OwnerAccounts::class)->audit('owner.created',$site,$owner);
+   }
+   if($remote&&!empty($d['owner_email']))app(\App\Commercial\PublisherCustomerAccounts::class)->assign($site,$d['owner_name'],$d['owner_email'],$linkedOrder?$customer:null);
    if($custom)$this->audit('plan.custom_assigned',$plan,['organisation_id'=>$org->id,'features'=>$plan->features,'website_limit'=>$plan->website_limit,'editor_limit'=>$plan->editor_limit]);
    $this->audit('organisation.created',$org,['licence_id'=>$lic->id,'website_id'=>$site->id,'kind'=>$lic->kind,'plan_id'=>$plan->id,'initial_owner_id'=>$owner->id??null,'remote_server_id'=>$remote?->id]);
    if($linkedOrder){
-    DB::table('customer_organisations')->insert(['customer_account_id'=>$linkedOrder->customer_account_id,'organisation_id'=>$org->id]);
+    if(!DB::table('customer_organisations')->where('organisation_id',$org->id)->exists())DB::table('customer_organisations')->insert(['customer_account_id'=>$linkedOrder->customer_account_id,'organisation_id'=>$org->id]);
     DB::table('commercial_orders')->where('id',$linkedOrder->id)->update(['provisioned_organisation_id'=>$org->id,'updated_at'=>now()]);
     $this->audit('organisation.package_provisioned',$org,['order_id'=>$linkedOrder->id,'website_id'=>$site->id,'operator_confirmation'=>$orderInput['package_payment_note']]);
    }
    return $org;
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
-  return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':($offer?'Publisher created with the selected software and hosting terms. No payment was collected. Follow the setup checklist before launch.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.'));
+  return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':($offer?'Publisher created with the selected software and hosting terms. No payment was collected. Follow the setup checklist before launch.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. The owner can verify their customer email and use the customer dashboard; direct newsroom setup remains available. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.'));
  }
  public function requestWwwAlias(Request $request,Organisation $organisation,int $website){
   $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
@@ -156,7 +172,7 @@ class PlatformController {
   return back()->with('notice','WWW alias reserved. Configure DNS and ask the platform operator to verify HTTPS.');
  }
  public function organisation(Organisation $organisation){
-  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'wwwAliases'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('www_state')->get()->keyBy('website_id'),'activeCutovers'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('cutover_id')->get(['website_id','canonical_hostname'])->keyBy('website_id'),'domainOperations'=>DB::table('publisher_domain_operations')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'linkedCustomer'=>\App\Models\CustomerAccount::find(DB::table('customer_organisations')->where('organisation_id',$organisation->id)->value('customer_account_id')),'wwwAliases'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('www_state')->get()->keyBy('website_id'),'activeCutovers'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('cutover_id')->get(['website_id','canonical_hostname'])->keyBy('website_id'),'domainOperations'=>DB::table('publisher_domain_operations')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
  }
  public function domainOperation(Request $r,Organisation $organisation,int $website){
   abort_if(config('remote.mode'),404);
