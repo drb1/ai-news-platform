@@ -5,7 +5,7 @@ umask 077
 ID="${1:-}"
 MODE="${2:---preview}"
 [[ "$ID" =~ ^[1-9][0-9]{0,17}$ ]] || { echo "Specify a numeric website ID." >&2; exit 1; }
-[[ "$MODE" == --preview || "$MODE" == --apply || "$MODE" == --remove ]] || exit 1
+[[ "$MODE" == --preview || "$MODE" == --apply || "$MODE" == --remove || "$MODE" == --remove-if-obsolete ]] || exit 1
 BASE=/etc/dokploy/traefik
 DIR="$BASE/dynamic"
 KEY="news-pending-probe-$ID"
@@ -15,6 +15,22 @@ exec 9>/var/lock/news-domain-reconcile.lock
 flock -n 9 || { echo "Another reconciliation is running; retry." >&2; exit 1; }
 APP=$(docker ps --filter "name=$APP_SERVICE" --format '{{.ID}}' | head -n 1)
 [[ -n "$APP" ]] || exit 1
+if [[ "$MODE" == --remove-if-obsolete ]]; then
+    # Read fresh inventory while holding the existing host routing lock.
+    INVENTORY=$(docker exec "$APP" php artisan platform:pending-domain-inventory --no-ansi)
+    if ! python3 -c '
+import json,sys
+p=json.load(sys.stdin)
+assert p["mode"]=="read_only" and isinstance(p["domains"],list)
+rows=[r for r in p["domains"] if r["website_id"]==int(sys.argv[1])]
+assert len(rows)<=1
+sys.exit(0 if not rows or rows[0]["status"] in ("EXPIRED","INELIGIBLE") else 3)
+' "$ID" <<< "$INVENTORY"; then
+        echo "PROBE_CLEANUP_BLOCKED"
+        exit 1
+    fi
+    MODE=--remove
+fi
 if [[ "$MODE" == --remove ]]; then
     docker exec "$APP" php artisan platform:pending-domain-tls --website="$ID" --clear --no-ansi
     [[ ! -L "$FILE" ]] || exit 1
