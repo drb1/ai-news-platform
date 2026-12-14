@@ -2,8 +2,6 @@
 
 namespace App\Tenancy;
 
-use App\Models\Website;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 final class PendingDomainProbe
@@ -16,17 +14,16 @@ final class PendingDomainProbe
             return null;
         }
         $pending = DB::table('pending_publisher_domains')->where('hostname', $host)->first();
-        if (!$pending || !$pending->ownership_verified_at || !Carbon::parse($pending->expires_at)->isFuture()) {
+        if (!$pending || ExternalDomainReadiness::pendingBlocker((int) $pending->website_id, $pending) !== null) {
             return null;
         }
-        $site = Website::find($pending->website_id);
-        if (!$site || !$site->active || $site->remote_server_id || $site->domain !== $pending->original_hostname
-            || Website::whereRaw('LOWER(domain) = ?', [$host])->exists()) {
-            return null;
-        }
-        // Bind the response to this exact request without returning the TXT token.
-        // The digest is an identity marker, not an authentication credential.
-        return hash('sha256', 'news-platform-probe-v1|'.$pending->id.'|'.$host.'|'.$pending->verification_token);
+        return self::marker($pending);
+    }
+
+    /** Exact existing request digest; an identity marker, not authentication. */
+    public static function marker(object $pending): string
+    {
+        return hash('sha256', 'news-platform-probe-v1|'.$pending->id.'|'.$pending->hostname.'|'.$pending->verification_token);
     }
 
     public function plan(int $websiteId, string $origin, ?callable $resolver = null): array
