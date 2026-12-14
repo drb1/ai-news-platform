@@ -123,7 +123,7 @@ final class CustomerPortalController{
  }
  public function publisherDomainAction(Request $r,int $website){
   $this->central();
-  $d=$r->validate(['action'=>'required|in:connect,cancel,prepare_www,rollback,release,www_connect,www_disconnect,www_release,dismiss',
+  $d=$r->validate(['action'=>'required|in:connect,cancel,prepare_www,rollback,release,www_connect,www_disconnect,www_release,dismiss,indexing_enable,indexing_disable',
    'hostname'=>'nullable|string|max:253','target_id'=>'nullable|string|max:36','confirm_hostname'=>'nullable|string|max:253','confirm'=>'accepted']);
   DB::transaction(function()use($r,$website,$d){
    $account=CustomerAccount::lockForUpdate()->findOrFail($this->id());
@@ -143,7 +143,8 @@ final class CustomerPortalController{
     $ops->dismiss($site->id,$account->id,$d['target_id'],'customer');
    }else{
     if(empty($d['target_id'])||empty($d['hostname'])||($d['confirm_hostname']??null)!==$d['hostname'])throw ValidationException::withMessages(['domain_operation'=>'Confirm the exact hostname.']);
-    $ops->request($site->id,$account->id,$d['action'],$d['target_id'],$d['hostname'],'customer');
+    if(in_array($d['action'],['indexing_enable','indexing_disable'],true))$ops->indexing($site->id,$account->id,$d['hostname'],$d['action']==='indexing_enable','customer');
+    else $ops->request($site->id,$account->id,$d['action'],$d['target_id'],$d['hostname'],'customer');
    }
   },3);
   return redirect()->route('platform.customer.publisher.domains',$website)->with('notice','Domain settings updated. DNS and HTTPS verification run automatically; refresh this page for status.');
