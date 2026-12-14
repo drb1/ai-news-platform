@@ -12,7 +12,7 @@
 @if($connection->www_host)<tr><td>CNAME</td><td><code>{{ $connection->www_host }}</code></td><td><code>{{ $connection->hostname }}</code></td></tr>@endif
 </tbody></table>
 <p>Use DNS-only records and remove conflicting A or AAAA records for these hostnames. Keep mail records unchanged. The host reconciler provisions HTTPS and switches the canonical hostname only after successful certificate and routing probes. Refresh this page for status.</p>
-<p>Last DNS check: {{ $connection->checked_at?->format('Y-m-d H:i:s').' UTC' ?: 'Not checked' }}. TLS verified: {{ $connection->tls_verified_at?->format('Y-m-d H:i:s').' UTC' ?: 'Not yet verified' }}.</p>
+<p>Last DNS check: {{ $connection->checked_at ? $connection->checked_at->format('Y-m-d H:i:s').' UTC' : 'Not checked' }}. TLS verified: {{ $connection->tls_verified_at ? $connection->tls_verified_at->format('Y-m-d H:i:s').' UTC' : 'Not yet verified' }}.</p>
 <p class="muted">Once active, the original managed hostname and optional www hostname redirect to the custom domain. Indexing stays disabled until acceptance. Review OAuth callbacks, CAPTCHA allowed domains and email links before launch.</p>
 <form method="post" action="{{ route('platform.sites.customDomain.remove',[$organisation,$site->id],false) }}">@csrf
 <label class="check"><input type="checkbox" name="confirm" value="1" required> Cancel the request or restore the original managed hostname and remove the custom route</label><button class="secondary">Remove custom domain</button></form>
