@@ -1,7 +1,7 @@
 @if($launchBundles->isNotEmpty())
 <div class="catalogue-group">
 <h3 class="group-title">Managed publishing plans</h3>
-<p class="group-description">One website, bilingual publishing, managed local media storage, standard backups and daily AI allowances. Additional AI uses prepaid credits. Setup and taxes are separate where applicable.</p>
+<p class="group-description">One website, bilingual publishing, managed media storage, standard backups and daily AI allowances. Additional AI uses prepaid credits. Setup and taxes are separate where applicable.</p>
 <div class="pricing-grid plan-grid">
 @foreach($launchBundles as $bundle)
 <article class="pricing-card plan-card">
@@ -10,7 +10,7 @@
 <p class="price">£{{ number_format($bundle['monthly']/100,2) }} <small>/ month</small></p>
 <p>£{{ number_format($bundle['annual']/100,2) }} billed annually</p>
 <p>Regional Nepal quote: NPR {{ number_format($bundle['npr']) }}/month or NPR {{ number_format($bundle['npr_annual']) }}/year (reviewed setup; no NPR online checkout).</p>
-<ul class="plan-features"><li>{{ $bundle['plan']->editor_limit }} staff seats</li><li>{{ $bundle['storage'] }} GiB managed local media storage</li>
+<ul class="plan-features"><li>{{ $bundle['plan']->editor_limit }} staff seats</li><li>{{ $bundle['storage'] }} GiB managed {{ ($bundle['storage_type']??'local')==='cloud'?'cloud':'local' }} media storage</li>
 @foreach($bundle['plan']->included_ai_daily as $kind=>$count)
 @if($count>0)<li>{{ $count }} {{ str_replace('_',' ',$kind) }} operations/day</li>@endif
 @endforeach
