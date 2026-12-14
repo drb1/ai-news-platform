@@ -17,7 +17,7 @@ final class CustomDomains{
  }
  private function allowedExternal(string $host):bool{
   $base=PlatformDomains::baseDomain();
-  return PlatformDomains::validHost($host)&&!in_array($host,PlatformDomains::reservedHosts(),true)&&($base===''||($host!==$base&&!str_ends_with($host,'.'.$base)));
+  return PlatformDomains::validHost($host)&&filter_var($host,FILTER_VALIDATE_IP)===false&&!in_array($host,PlatformDomains::reservedHosts(),true)&&($base===''||($host!==$base&&!str_ends_with($host,'.'.$base)));
  }
  private function available(CustomDomainConnection $c):bool{
   foreach(array_filter([$c->hostname,$c->www_host,$c->previous_host]) as $host){
