@@ -113,6 +113,35 @@ final class PublisherCustomerAccessTest extends TestCase
         DB::transaction(fn () => app(PublisherCustomerAccounts::class)->linkExisting($site, $owner));
     }
 
+    public function test_same_email_without_commercial_link_does_not_grant_newsroom_access(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $customer = $this->customer('owner@example.org');
+        $this->owner($site, $customer->email);
+        $this->assertNull(app(PublisherOwnerSignIn::class)->owner($customer, $site));
+        $this->actingAs($customer, 'customer')->withSession([
+            'customer_id' => $customer->id, 'customer_version' => $customer->session_version,
+        ]);
+        $this->get('https://admin.example.org/platform-admin/customer/publishers/'.$site->id.'/newsroom-sign-in?challenge='.str_repeat('a',64))
+            ->assertNotFound();
+    }
+
+    public function test_superadmin_can_link_existing_owner_to_customer_from_publisher_page(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $owner = $this->owner($site, 'owner@example.org');
+        $existing = $this->customer($owner->email);
+        $admin = $this->admin();
+        $this->actingAs($admin, 'platform')->withSession([
+            'platform.session.user' => $admin->id, 'platform.session.version' => $admin->session_version,
+        ]);
+        $url = 'https://admin.example.org/platform-admin/organisations/'.$site->organisation_id.'/sites/'.$site->id.'/owners/'.$owner->id.'/customer';
+        $this->post($url, ['confirmed' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('customer_organisations', ['organisation_id' => $site->organisation_id, 'customer_account_id' => $existing->id]);
+        $this->assertDatabaseCount('customer_accounts', 1);
+        $this->assertSame($owner->id, app(PublisherOwnerSignIn::class)->owner($existing, $site)->id);
+    }
+
     public function test_customer_sso_is_one_use_and_bound_to_browser_site_and_current_authorization(): void
     {
         $plan = $this->configurePlatform();
