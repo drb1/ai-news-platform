@@ -12,6 +12,7 @@ final class RevisionController{
   \App\Models\Website::lockForUpdate()->findOrFail(app(\App\Tenancy\CurrentSite::class)->id());
   $a=Article::lockForUpdate()->findOrFail($article->id);abort_unless($r->integer('revision')===$a->revision,409,'Article changed.');
   $data=array_intersect_key($revision->snapshot,array_flip(ArticleRevision::FIELDS));$data=app(\App\Services\CategoryRetirement::class)->restoreCategories($data,$a);$data['source_language']=$data['source_language']??'ne';$data['body_format']=$data['body_format']??'plain';$data['is_short']=(bool)($data['is_short']??false);$data['featured']=(bool)($data['featured']??false);
+  $access=app(Access::class);if($access->custom()&&!$access->can('shorts.manage')){abort_if(!empty($data['is_short'])||(!empty($data['youtube_id'])&&Category::whereKey($data['category_id']??0)->whereIn('slug',['shorts','demo-shorts'])->exists()),403);}
   if(!empty($data['image_path'])&&!\App\Editorial\MediaObjects::exists($data['image_path']))abort(422,'The historical featured image is missing.');
   foreach($data['inline_media']??[] as $m){$asset=MediaAsset::findOrFail($m['asset_id']);abort_unless(\App\Editorial\MediaObjects::exists($asset->path),422,'A historical inline image is missing.');}
   if(($data['body_format']??'plain')==='html')$data['body']=ArticleText::sanitize($data['body']);
