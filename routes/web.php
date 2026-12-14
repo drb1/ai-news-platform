@@ -1,5 +1,6 @@
 <?php
 use App\Http\Controllers\NewsController;use App\Http\Controllers\NewsroomController;use App\Http\Controllers\LoginController;use Illuminate\Support\Facades\Route;
+Route::get('/.well-known/news-platform-domain/{token}',fn()=>abort(404))->where('token','[a-f0-9]{48}');
 Route::get('/',[NewsController::class,'home'])->name('home');
 Route::get('/shorts',[NewsController::class,'shorts'])->name('shorts');
 Route::get('/en/shorts',[NewsController::class,'shorts'])->name('shorts.en');
