@@ -28,7 +28,7 @@ final class PublisherPackageQuote{
   }
   $tier=LaunchCatalogue::managedTier($plan->code);
   if($tier!==null){
-   abort_unless($ai&&$hosting&&LaunchCatalogue::matchesHosting($tier,$hosting['name'],$hosting['storage_policy'])&&$hostingInterval===$price->period,422,'Choose the matching managed hosting tier and billing interval.');
+   abort_unless($ai&&$hosting&&is_array($hosting['storage_policy'])&&LaunchCatalogue::matchesHosting($tier,$hosting['name'],$hosting['storage_policy'])&&$hostingInterval===$price->period,422,'Choose the matching managed hosting tier and billing interval.');
   }
   return ['package'=>self::name($hosting!==null,$ai),'plan_id'=>(int)$plan->id,'plan_name'=>$plan->name,'price_id'=>(int)$price->id,'currency'=>$price->currency,'software_period'=>$price->period,'software_amount_minor'=>(int)$price->amount_minor,'features'=>array_values($plan->features??[]),'website_limit'=>(int)$plan->website_limit,'editor_limit'=>(int)$plan->editor_limit,'included_ai_daily'=>$plan->included_ai_daily,'hosting'=>$hosting];
  }
