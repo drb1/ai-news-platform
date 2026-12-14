@@ -1,40 +1,24 @@
 #!/usr/bin/env python3
 """Explicit root-only www alias routing; never modifies canonical publisher routes."""
 import argparse
-import fcntl
-import ipaddress
-import json
-import os
-from pathlib import Path
-import re
 import subprocess
-import tempfile
-import time
 
-BASE = Path("/etc/dokploy/traefik")
-DYNAMIC = BASE / "dynamic"
-APP_SERVICE = "news-platform-news-platform-lkjt1j"
+from news_domain_host import BASE, DYNAMIC, checked, atomic_write, wait_for
+import news_domain_host as host_ops
 WWW_PATH = "/.well-known/news-platform-www-proof"
 CANONICAL_PATH = "/.well-known/news-platform-cutover-proof"
-HOST = r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*"
-PROOF = r"[a-f0-9]{64}"
-
-
-def checked(args, timeout=30):
-    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout).stdout
 
 
 def artisan(app, website, *args):
-    return json.loads(checked(["docker", "exec", app, "php", "artisan", "platform:www-alias",
-                               str(website), "--no-ansi", *args], 60))
+    return host_ops.artisan(app, website, "platform:www-alias", *args, run=checked)
 
 
 def valid_host(host):
-    return isinstance(host, str) and len(host) <= 238 and bool(re.fullmatch(HOST, host))
+    return host_ops.valid_host(host, max_length=238)
 
 
 def valid_proof(proof):
-    return isinstance(proof, str) and bool(re.fullmatch(PROOF, proof))
+    return host_ops.valid_proof(proof)
 
 
 def validate_status(value, website):
@@ -66,62 +50,17 @@ def route_file(website):
 
 
 def route(website, host):
-    key = f"news-www-alias-{website}"
-    return f"""# Managed by news-www-alias; website={website}
-http:
-  routers:
-    {key}:
-      rule: "Host({chr(96)}{host}{chr(96)})"
-      entryPoints:
-        - websecure
-      service: {key}
-      tls:
-        certResolver: letsencrypt
-        domains:
-          - main: "{host}"
-    {key}-http:
-      rule: "Host({chr(96)}{host}{chr(96)})"
-      entryPoints:
-        - web
-      service: {key}
-      middlewares:
-        - {key}-https
-  middlewares:
-    {key}-https:
-      redirectScheme:
-        scheme: https
-        permanent: false
-  services:
-    {key}:
-      loadBalancer:
-        passHostHeader: true
-        servers:
-          - url: "http://{APP_SERVICE}:80"
-"""
+    return host_ops.full_host_route(website, host, "news-www-alias",
+                                    "news-www-alias")
 
 
 def inspect_routes(website, host, allow_owned=False):
     owned = route_file(website)
-    for path in DYNAMIC.rglob("*"):
-        if path.is_symlink():
-            raise ValueError("Routing symlink requires operator review")
-        if not path.is_file() or path.suffix.lower() not in {".yml", ".yaml", ".toml"}:
-            continue
-        text = path.read_text()
-        if path == owned:
-            if not allow_owned or text != route(website, host):
-                raise ValueError("Existing www route requires review")
-        elif host in text.lower():
-            raise ValueError("Existing hostname routing reference requires review")
-    for service in checked(["docker", "service", "ls", "--format", "{{.ID}}"]).splitlines():
-        labels = checked(["docker", "service", "inspect", service, "--format",
-                          "{{json .Spec.Labels}} {{json .Spec.TaskTemplate.ContainerSpec.Labels}}"])
-        if host in labels.lower():
-            raise ValueError("Existing service routing reference requires review")
-    for container in checked(["docker", "ps", "--format", "{{.ID}}"]).splitlines():
-        labels = checked(["docker", "inspect", container, "--format", "{{json .Config.Labels}}"])
-        if host in labels.lower():
-            raise ValueError("Existing container routing reference requires review")
+    if owned.is_symlink():
+        raise ValueError("Unsafe route path")
+    if owned.exists() and (not allow_owned or not owned.is_file() or owned.read_text() != route(website, host)):
+        raise ValueError("Existing www route requires review")
+    host_ops.inspect_routes(DYNAMIC, host, allowed=(owned,) if allow_owned else (), run=checked)
 
 
 def write_route(website, host):
@@ -133,65 +72,29 @@ def write_route(website, host):
         if not path.is_file() or path.read_text() != expected:
             raise ValueError("Existing route differs; review manually")
         return
-    temp = None
-    try:
-        with tempfile.NamedTemporaryFile(mode="w", dir=BASE, delete=False) as handle:
-            temp = Path(handle.name)
-            handle.write(expected)
-            handle.flush()
-            os.fsync(handle.fileno())
-        temp.chmod(0o644)
-        os.link(temp, path)
-    finally:
-        if temp:
-            temp.unlink(missing_ok=True)
+    atomic_write(path, expected, mode=0o644, exclusive=True, temp_dir=BASE)
 
 
 def remove_route(website, host):
-    path = route_file(website)
-    if path.is_symlink():
-        raise ValueError("Unsafe route path")
-    if path.exists():
-        if not path.is_file() or path.read_text() != route(website, host):
-            raise ValueError("Route changed; review manually")
-        path.unlink()
+    host_ops.remove_exact_route(route_file(website), route(website, host))
 
 
 def curl(host, ip, path, proof=False, scheme="https"):
-    port = 443 if scheme == "https" else 80
-    args = ["curl", "--disable", "--proto", "=" + scheme, "--silent", "--show-error",
-            "--noproxy", "*", "--max-time", "8", "--resolve", f"{host}:{port}:{ip}"]
-    if proof:
-        args += ["--max-filesize", "1024", "--write-out", "\n%{http_code}"]
-    else:
-        args += ["--output", "/dev/null", "--write-out", "%{http_code}\n%{redirect_url}"]
-    return checked(args + [f"{scheme}://{host}{path}"], 10)
+    return host_ops.curl(host, ip, path, proof=proof, scheme=scheme, run=checked)
 
 
 def identity(host, origin, path, proof):
-    return all(curl(host, ip, path, True) == proof + "\n200" for ip in ("127.0.0.1", origin))
+    return host_ops.identity(host, origin, path, proof, request=curl)
 
 
 def home(host, origin, status, destination="", scheme="https"):
-    return all(curl(host, ip, "/", scheme=scheme) == status + "\n" + destination
-               for ip in ("127.0.0.1", origin))
+    return host_ops.home(host, origin, status, destination, scheme=scheme, request=curl)
 
 
 def healthy(value, origin):
     canonical = value["canonical_hostname"]
     return (identity(canonical, origin, CANONICAL_PATH, value["canonical_proof"])
             and home(canonical, origin, "200"))
-
-
-def wait_for(check):
-    for _ in range(5):
-        try:
-            if check():
-                return True
-        except subprocess.SubprocessError:
-            pass
-        time.sleep(2)
-    return False
 
 
 def connect(app, website, origin, value, plan, confirmed, apply):
@@ -277,23 +180,7 @@ def main():
     modes.add_argument("--release", action="store_true")
     parser.add_argument("--confirm-host")
     args = parser.parse_args()
-    if os.geteuid() != 0 or not 0 < args.website < 10**18:
-        raise ValueError("Root and valid website ID required")
-    os.umask(0o077)
-    with open("/var/lock/news-domain-reconcile.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        origins = [line.split("=", 1)[1] for line in Path("/etc/news-domain-reconcile.env").read_text().splitlines()
-                   if line.startswith("NEWS_ORIGIN_IPV4=")]
-        if len(origins) != 1 or not ipaddress.IPv4Address(origins[0]).is_global:
-            raise ValueError("Verified public IPv4 required")
-        origin = origins[0]
-        addresses = checked(["ip", "-4", "-o", "addr", "show", "scope", "global"]).splitlines()
-        if not any(line.split()[3].split("/")[0] == origin for line in addresses):
-            raise ValueError("Origin is not assigned locally")
-        apps = checked(["docker", "ps", "--filter", f"name={APP_SERVICE}", "--format", "{{.ID}}"]).splitlines()
-        if not apps:
-            raise ValueError("Application unavailable")
-        app = apps[0]
+    with host_ops.host_context(args.website, run=checked) as (app, origin):
         value = validate_status(artisan(app, args.website), args.website)
         if args.disconnect or args.release:
             return disconnect(app, args.website, origin, value, args.confirm_host, args.release)
