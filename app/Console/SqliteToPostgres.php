@@ -28,7 +28,7 @@ final class SqliteToPostgres{
    if($sourceMigrations!==$targetMigrations)throw new RuntimeException('Source and target migration sets differ. Upgrade the source first and migrate an empty PostgreSQL database without seeding.');
    if(in_array('jobs',$sourceTables,true)&&(int)$sqlite->query('SELECT count(*) FROM jobs')->fetchColumn()>0)throw new RuntimeException('Source contains pending jobs. Drain the queue before taking a fresh backup.');
    if(in_array('ai_usages',$sourceTables,true)&&(int)$sqlite->query("SELECT count(*) FROM ai_usages WHERE status IN ('queued','started')")->fetchColumn()>0)throw new RuntimeException('Source has pending AI requests. Finish or recover them before transferring.');
-   if(in_array('publisher_domain_operations',$sourceTables,true)&&(int)$sqlite->query("SELECT count(*) FROM publisher_domain_operations WHERE state IN ('queued','running','review')")->fetchColumn()>0)throw new RuntimeException('Resolve local publisher domain operations before transferring.');
+   if(in_array('publisher_domain_operations',$sourceTables,true)&&(int)$sqlite->query("SELECT count(*) FROM publisher_domain_operations WHERE state IN ('waiting_dns','queued','running','review')")->fetchColumn()>0)throw new RuntimeException('Resolve local publisher domain operations before transferring.');
    $tables=array_values(array_diff($sourceTables,self::SKIP));
    $targetTables=array_map(fn($r)=>$r->table_name,$target->select("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"));
    $extra=array_diff($tables,$targetTables);$missing=array_diff($targetTables,$tables,self::SKIP);

@@ -28,7 +28,7 @@ return new class extends Migration {
 
     public function down(): void
     {
-        if (DB::table('publisher_domain_operations')->whereIn('state', ['queued', 'running', 'review'])->exists()) {
+        if (DB::table('publisher_domain_operations')->whereIn('state', ['waiting_dns', 'queued', 'running', 'review'])->exists()) {
             throw new RuntimeException('Resolve outstanding publisher domain operations before removing the queue.');
         }
         Schema::dropIfExists('publisher_domain_operations');

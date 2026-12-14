@@ -84,7 +84,7 @@ final class PendingPublisherDomains
             === 'OWNERSHIP_VERIFIED';
         return DB::transaction(function () use ($websiteId, $snapshot, $matched) {
             $site = $this->localActiveSite($websiteId);
-            PublisherDomainOperations::assertIdle($websiteId);
+            PublisherDomainOperations::assertIdle($websiteId, allowWaitingForDns: true);
             $current = DB::table('pending_publisher_domains')->where('website_id', $websiteId)->lockForUpdate()->first();
             if (!$current || (int) $current->id !== (int) $snapshot->id
                 || $current->hostname !== $snapshot->hostname

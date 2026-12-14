@@ -178,8 +178,12 @@ class PlatformController {
  public function preparePendingDomain(Request $r,Organisation $organisation,int $website){
   abort_if(config('remote.mode'),404);
   $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
-  $data=$r->validate(['hostname'=>'required|string|max:238','confirm'=>'accepted']);
+  $data=$r->validate(['hostname'=>'required|string|max:238','confirm'=>'accepted','auto_connect'=>'sometimes|accepted']);
   if(!$site->active||!$site->domain_verified_at||!PlatformDomains::managed($site->domain))throw ValidationException::withMessages(['hostname'=>'Start with an active, verified, platform-managed website.']);
+  if(!empty($data['auto_connect'])){
+   app(\App\Tenancy\PublisherDomainOperations::class)->connect($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),'platform',$data['hostname']);
+   return redirect()->route('platform.organisation',$organisation)->with('notice','Domain connection requested. Configure DNS; publication is automatic after verification.');
+  }
   $pending=app(\App\Tenancy\PendingPublisherDomains::class)->request($site->id,$data['hostname']);
   $this->audit('website.pending_domain_requested',$site,['hostname'=>$pending->hostname,'request_id'=>$pending->id]);
   return redirect()->route('platform.organisation',$organisation)->with('notice','Domain prepared. Configure the DNS records below; the current website remains active.');
@@ -195,7 +199,9 @@ class PlatformController {
   abort_if(config('remote.mode'),404);
   $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
   $data=$r->validate(['request_id'=>'required|integer|min:1','confirm'=>'accepted']);
-  if(!app(\App\Tenancy\PendingPublisherDomains::class)->cancel($site->id,(int)$data['request_id']))throw ValidationException::withMessages(['hostname'=>'The pending request changed. Reload before cancelling.']);
+  try{
+   app(\App\Tenancy\PublisherDomainOperations::class)->cancelConnection($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),'platform',(int)$data['request_id']);
+  }catch(ValidationException $e){throw ValidationException::withMessages(['hostname'=>'The pending request changed, started, or needs review. Reload before cancelling.']);}
   $this->audit('website.pending_domain_cancelled',$site,['request_id'=>(int)$data['request_id']]);
   return redirect()->route('platform.organisation',$organisation)->with('notice','Pending domain cancelled. The current website is unchanged.');
  }

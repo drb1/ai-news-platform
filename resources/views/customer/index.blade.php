@@ -9,7 +9,7 @@
 <form method="post" action="{{ route('platform.customer.publisher.domain.verify',$s->id) }}">@csrf<button>Verify DNS ownership</button></form><p>Routing and TLS must still be ready before launch.</p></details>
 @endif
 @if($s->active&&!$s->remote_server_id)
-<p><a href="https://{{ $s->domain }}/newsroom">Open newsroom</a> · <a href="https://{{ $s->domain }}">Visit website</a></p>
+<p><a href="https://{{ $s->domain }}/newsroom">Open newsroom</a> · <a href="https://{{ $s->domain }}">Visit website</a> · <a href="{{ route('platform.customer.publisher.domains',$s->id) }}">Manage domains</a></p>
 <form method="post" action="{{ route('platform.customer.publisher.setup',$s->id) }}">@csrf<button>Send newsroom password setup email</button></form>
 <details><summary>Manage logo and brand colours</summary><form method="post" enctype="multipart/form-data" action="{{ route('platform.customer.publisher.branding',$s->id) }}">@csrf<label>Logo<input type="file" name="logo_upload" accept="image/jpeg,image/png,image/webp"></label><label>Accent colour (optional)<input name="primary_color" placeholder="#de1c3e" pattern="#[0-9a-fA-F]{6}"></label><label>Header colour (optional)<input name="secondary_color" placeholder="#142539" pattern="#[0-9a-fA-F]{6}"></label><button>Save branding</button></form></details>
 @endif</article>@endforeach {{ $sites->links() }}</section>

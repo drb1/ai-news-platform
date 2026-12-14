@@ -2,17 +2,21 @@
 @php
     $domainService = app(\App\Tenancy\PublisherDomainOperations::class);
     $domainTargets = $domainService->targets($site);
-    $launchStatus = $domainService->launchStatus($site);
+    $isCustomerDomain = $customerDomain ?? false;
+    $domainActionUrl = $isCustomerDomain ? route('platform.customer.publisher.domains.action',$site->id,false) : route('platform.sites.domain.operation',[$organisation,$site->id],false);
+    $launchStatus = $isCustomerDomain ? ['import_in_progress'=>\App\Tenancy\PublisherDomainOperations::importInProgress($site->id)] : $domainService->launchStatus($site);
     $operationBusy = $domainOperation && in_array($domainOperation->state,\App\Tenancy\PublisherDomainOperations::BUSY,true);
     $operationLabels = ['activate'=>'Publish on custom domain','rollback'=>'Restore previous managed domain','release'=>'Release retired domain reservations','www_connect'=>'Connect and verify www','www_disconnect'=>'Disconnect www','www_release'=>'Release www reservation'];
 @endphp
 <details @if($domainOperation || $domainTargets || $errors->has('domain_operation')) open @endif>
-    <summary>Domain publication &amp; recovery</summary>
+    <summary>Domain status &amp; management</summary>
     <p>Current canonical website: <strong>{{ $site->domain }}</strong></p>
-    <p class="muted">Approve an operation here. The central host worker performs existing DNS, HTTPS, routing and recovery checks asynchronously. Refresh this page to see the result.</p>
+    <p class="muted">The platform handles DNS, HTTPS and routing automatically. Refresh this page to see the result.</p>
+    @unless($isCustomerDomain)
     <p>Content: {{ $launchStatus['published'] }} published / {{ $launchStatus['total'] }} total articles. WordPress import: {{ $launchStatus['import_in_progress']?'In progress — finish before publication':'No active import' }}.</p>
     <p>Most recent off-site-verified host backup: {{ $launchStatus['backup']?->captured_at ?? 'No verified backup recorded' }}. <a href="{{ route('platform.hosting.operations') }}">Review backup and hosting operations</a>.</p>
     @if($site->active)<p><a href="https://{{ $site->domain }}/newsroom/wordpress-import/transfer" target="_blank" rel="noopener">Open existing WordPress transfer wizard (publisher owner sign-in)</a>.</p>@endif
+    @endunless
     @if(!config('custom-domain-management.cutover_enabled'))
         <p class="muted">New domain publication is disabled in the installation configuration. Recovery remains available.</p>
     @elseif(!$domainOrigin)
@@ -20,18 +24,20 @@
     @endif
     @if($domainOperation)
         <p><strong>{{ $operationLabels[$domainOperation->action] ?? $domainOperation->action }}</strong> · {{ $domainOperation->hostname }}</p>
-        <p>Status: <strong>{{ ucfirst($domainOperation->state) }}</strong> @if($domainOperation->result) · {{ str_replace('_',' ',$domainOperation->result) }} @endif</p>
-        @if($domainOperation->state==='queued')
+        <p>Status: <strong>{{ $domainOperation->state==='waiting_dns'?'Waiting for DNS / HTTPS':ucfirst($domainOperation->state) }}</strong> @if($domainOperation->result) @unless($isCustomerDomain) · {{ str_replace('_',' ',$domainOperation->result) }} @endunless @endif</p>
+        @if($domainOperation->state==='waiting_dns')
+            <p class="muted">Waiting for DNS propagation and HTTPS verification. No additional approval is required.</p>
+        @elseif($domainOperation->state==='queued')
             <p class="muted">Awaiting the host worker. This approval expires at {{ $domainOperation->expires_at }}.</p>
         @elseif($domainOperation->state==='running')
             <p class="muted">Do not change domain records during this operation. An interrupted or ambiguous operation needs state reconciliation before retrying.</p>
         @elseif($domainOperation->state==='review')
-            <p class="muted">Verification failed or the operation changed. Inspect the current domain, DNS and HTTPS status before submitting a new approval. Uncertain recovery journals remain protected on the host.</p>
+            <p class="muted">Verification failed or the operation changed. {{ $isCustomerDomain?'Check the domain records. If the operation started, contact support before attempting another change.':'Inspect the current domain, DNS and HTTPS status before submitting a new approval. Uncertain recovery journals remain protected on the host.' }}</p>
         @elseif($domainOperation->state==='succeeded')
             <p class="muted">Host verification completed. Check the public site and integrations before announcing the launch.</p>
         @endif
-        @if(in_array($domainOperation->state,['queued','review'],true))
-            <form method="post" action="{{ route('platform.sites.domain.operation',[$organisation,$site->id],false) }}">
+        @if(in_array($domainOperation->state,['queued','review'],true) && (!$isCustomerDomain || $domainOperation->state==='queued' || !$domainOperation->started_at))
+            <form method="post" action="{{ $domainActionUrl }}">
                 @csrf
                 <input type="hidden" name="action" value="dismiss">
                 <input type="hidden" name="target_id" value="{{ $domainOperation->operation_key }}">
@@ -41,8 +47,8 @@
         @endif
     @endif
     @unless($operationBusy)
-        @forelse($domainTargets as $action=>$target)
-            <form method="post" action="{{ route('platform.sites.domain.operation',[$organisation,$site->id],false) }}">
+        @forelse(array_diff_key($domainTargets,['activate'=>true]) as $action=>$target)
+            <form method="post" action="{{ $domainActionUrl }}">
                 @csrf
                 <input type="hidden" name="action" value="{{ $action }}">
                 <input type="hidden" name="target_id" value="{{ $target['target_id'] }}">
@@ -50,21 +56,19 @@
                 <label>{{ $operationLabels[$action] }} — {{ $target['hostname'] }}
                     <input name="confirm_hostname" required maxlength="253" autocomplete="off" placeholder="{{ $target['hostname'] }}">
                 </label>
-                @if($action==='activate')
-                    <p class="muted">Confirm the final content sync, verified backup, maintenance window, DNS destination and rollback plan first. Activation is refused unless fresh host checks pass. Search indexing stays disabled until reviewed.</p>
-                @elseif($action==='rollback')
+                @if($action==='rollback')
                     <p class="muted">Restore the previous managed hostname and disable external redirects. Retain reservations until safe cleanup.</p>
                 @endif
                 <label class="check"><input type="checkbox" name="confirm" value="1" required> Approve this exact operation</label>
                 <button type="submit">{{ $operationLabels[$action] }}</button>
             </form>
         @empty
-            <p class="muted">No domain operation is available for the current state. Prepare and verify an external hostname first.</p>
+            <p class="muted">Connect a custom domain above. Normal connections activate automatically.</p>
         @endforelse
         @if(isset($domainTargets['rollback']))
             <p>Search indexing: {{ $site->search_indexing?'Enabled':'Disabled' }}. {{ config('lnn.deployment_role')!=='production'?'This installation is not in production indexing mode.':'' }}</p>
             @if($site->search_indexing || (config('lnn.deployment_role')==='production' && app()->environment('production') && $domainOperation?->state==='succeeded' && !$launchStatus['import_in_progress']))
-                <form method="post" action="{{ route('platform.sites.domain.operation',[$organisation,$site->id],false) }}">
+                <form method="post" action="{{ $domainActionUrl }}">
                     @csrf
                     <input type="hidden" name="action" value="{{ $site->search_indexing?'indexing_disable':'indexing_enable' }}">
                     <input type="hidden" name="target_id" value="indexing">

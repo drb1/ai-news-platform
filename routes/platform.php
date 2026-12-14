@@ -39,6 +39,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
    Route::get('/notifications',[\App\Http\Controllers\CommercialBusinessController::class,'notices'])->name('notifications');
    Route::get('/invoices',[\App\Http\Controllers\CommercialInvoiceController::class,'customer'])->name('invoices');
    Route::get('/invoices/{document}/pdf',[\App\Http\Controllers\CommercialInvoiceController::class,'pdf'])->whereNumber('document')->name('invoice.pdf');
+   Route::get('/publishers/{website}/domains',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomains'])->whereNumber('website')->name('publisher.domains');
+   Route::post('/publishers/{website}/domains',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomainAction'])->whereNumber('website')->middleware('throttle:5,1,customer-domain-action:')->name('publisher.domains.action');
    Route::post('/publishers/{website}/verify-domain',[\App\Http\Controllers\CustomerPortalController::class,'publisherDomainVerify'])->whereNumber('website')->middleware('throttle:5,1,customer-domain-verify:')->name('publisher.domain.verify');
    Route::post('/publishers/{website}/setup',[\App\Http\Controllers\CustomerPortalController::class,'publisherSetup'])->whereNumber('website')->middleware('throttle:3,1,customer-publisher-setup:')->name('publisher.setup');
    Route::post('/publishers/{website}/branding',[\App\Http\Controllers\CustomerPortalController::class,'publisherBranding'])->whereNumber('website')->middleware('throttle:5,1,customer-publisher-brand:')->name('publisher.branding');
