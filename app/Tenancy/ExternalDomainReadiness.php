@@ -2,6 +2,7 @@
 
 namespace App\Tenancy;
 
+use App\Editorial\DomainVerification;
 use App\Models\Website;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -32,40 +33,10 @@ final class ExternalDomainReadiness
         if ($status = $this->blocker($websiteId, $pending)) {
             return array_replace($result, ['status' => $status]);
         }
-        $resolver ??= static fn (string $name, int $type) => @dns_get_record($name, $type);
-        $txt = $resolver('_news-platform.'.$pending->hostname.'.', DNS_TXT);
-        if (!is_array($txt)) {
-            return array_replace($result, ['status' => 'DNS_LOOKUP_FAILED']);
-        }
-        $matched = false;
-        foreach ($txt as $row) {
-            if (hash_equals('news-platform='.$pending->verification_token, (string) ($row['txt'] ?? ''))) {
-                $matched = true;
-                break;
-            }
-        }
-        if (!$matched) {
-            return array_replace($result, ['status' => 'OWNERSHIP_TXT_MISSING']);
-        }
-        $a = $resolver($pending->hostname.'.', DNS_A);
-        $aaaa = $resolver($pending->hostname.'.', DNS_AAAA);
-        if (!is_array($a) || !is_array($aaaa)) {
-            return array_replace($result, ['status' => 'DNS_LOOKUP_FAILED']);
-        }
-        $ipv4 = array_values(array_unique(array_column($a, 'ip')));
-        $ipv6 = array_values(array_unique(array_column($aaaa, 'ipv6')));
-        sort($ipv4);
-        sort($ipv6);
-        $result['ipv4'] = $ipv4;
-        $result['ipv6'] = $ipv6;
-        if (!$ipv4) {
-            return array_replace($result, ['status' => 'IPV4_MISSING']);
-        }
-        if ($ipv6) {
-            return array_replace($result, ['status' => 'IPV6_REVIEW_REQUIRED']);
-        }
-        if ($ipv4 !== [$origin]) {
-            return array_replace($result, ['status' => 'ORIGIN_MISMATCH']);
+        $dns = self::inspectDns($pending->hostname, $pending->verification_token, $origin, $resolver);
+        $result = array_replace($result, $dns);
+        if ($dns['status'] !== 'DNS_READY') {
+            return $result;
         }
         // DNS checks happen outside DB locks. Refuse a changed request or site.
         $current = DB::table('pending_publisher_domains')->where('website_id', $websiteId)->first();
@@ -79,6 +50,44 @@ final class ExternalDomainReadiness
             return array_replace($result, ['status' => $status]);
         }
         return array_replace($result, ['status' => 'DNS_READY']);
+    }
+
+    /** Shared DNS policy; no database writes, routing changes or token disclosure. */
+    public static function inspectDns(string $host, string $token, string $origin, ?callable $resolver = null): array
+    {
+        if (!self::validOrigin($origin)) {
+            throw new InvalidArgumentException('An explicitly configured public origin IPv4 address is required.');
+        }
+        if (!PendingPublisherDomains::validExternalHost($host)) {
+            return ['status' => 'INVALID_HOSTNAME'];
+        }
+        $resolver ??= static fn (string $name, int $type) => @dns_get_record($name, $type);
+        $ownership = DomainVerification::ownershipStatus($host, $token, $resolver);
+        if ($ownership !== 'OWNERSHIP_VERIFIED') {
+            return ['status' => $ownership];
+        }
+        $a = $resolver($host.'.', DNS_A);
+        $aaaa = $resolver($host.'.', DNS_AAAA);
+        if (!is_array($a) || !is_array($aaaa)) {
+            return ['status' => 'DNS_LOOKUP_FAILED'];
+        }
+        $ipv4 = array_values(array_unique(array_column($a, 'ip')));
+        $ipv6 = array_values(array_unique(array_column($aaaa, 'ipv6')));
+        sort($ipv4);
+        sort($ipv6);
+        $result = ['ipv4' => $ipv4, 'ipv6' => $ipv6];
+        if (!$ipv4) {
+            return $result + ['status' => 'IPV4_MISSING'];
+        }
+        // Direct IPv4 only. Unexplained AAAA responses (including CNAMEs)
+        // require review, preserving the stricter existing www policy.
+        if ($aaaa !== []) {
+            return $result + ['status' => 'IPV6_REVIEW_REQUIRED'];
+        }
+        if ($ipv4 !== [$origin]) {
+            return $result + ['status' => 'ORIGIN_MISMATCH'];
+        }
+        return $result + ['status' => 'DNS_READY'];
     }
 
     private function blocker(int $websiteId, object $pending): ?string
