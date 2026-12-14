@@ -72,7 +72,7 @@ cat > "$TMP" <<YAML
 http:
   routers:
     $KEY:
-      rule: "Host(`$HOST`) && Path(`/.well-known/news-platform-domain-probe`)"
+      rule: "Host(\`$HOST\`) && Path(\`/.well-known/news-platform-domain-probe\`)"
       entryPoints:
         - websecure
       service: $KEY
@@ -107,7 +107,9 @@ probe() {
     local actual
     actual=$(curl --disable --proto '=https' --silent --show-error --fail --noproxy '*' --max-time 12 --write-out '\n%{http_code}' \
         --resolve "$HOST:443:$1" "https://$HOST/.well-known/news-platform-domain-probe") || return 1
-    [[ "$actual" == "$PROOF"
+    local expected
+    expected=$(printf '%s\n200' "$PROOF")
+    [[ "$actual" == "$expected" ]]
 }
 if probe 127.0.0.1 && probe "$ORIGIN"; then
     # Recheck the exact request and DNS before declaring success.
@@ -118,22 +120,6 @@ p=json.load(open(sys.argv[1]))
 assert p["status"]=="DNS_READY" and p["hostname"]==sys.argv[2] and p["expected_proof"]==sys.argv[3]
 PY
     docker exec "$APP" php artisan platform:pending-domain-tls --website="$ID" --origin-ip="$ORIGIN" --record="$PROOF" --no-ansi
-    echo "TLS_PROBE=PASS"
-else
-    echo "TLS_PROBE=PENDING_OR_FAILED; retry after checking ACME logs"
-    exit 2
-fi
-echo "Canonical domain unchanged. No activation performed."
-\n200' ]]
-}
-if probe 127.0.0.1 && probe "$ORIGIN"; then
-    # Recheck the exact request and DNS before declaring success.
-    docker exec "$APP" php artisan platform:pending-domain-probe "$ID" --origin-ip="$ORIGIN" --no-ansi > "$PLAN"
-    python3 - "$PLAN" "$HOST" "$PROOF" <<'PY'
-import json, sys
-p=json.load(open(sys.argv[1]))
-assert p["status"]=="DNS_READY" and p["hostname"]==sys.argv[2] and p["expected_proof"]==sys.argv[3]
-PY
     echo "TLS_PROBE=PASS"
 else
     echo "TLS_PROBE=PENDING_OR_FAILED; retry after checking ACME logs"
