@@ -56,7 +56,7 @@ final class TransactionalDomainCutover
             $snapshot = Crypt::encryptString(json_encode([
                 'domain_token' => $site->domain_token,
                 'domain_verified_at' => $site->getRawOriginal('domain_verified_at'),
-                'search_indexing' => $site->getRawOriginal('search_indexing'),
+                'search_indexing' => $site->search_indexing,
             ], JSON_THROW_ON_ERROR));
             // The derived hostname claim triggers atomically transfer both reservations.
             // No model mass-assignment bypass is exposed to any web request.
