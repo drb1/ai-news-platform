@@ -3,6 +3,7 @@
 namespace App\Tenancy;
 
 use App\Models\Website;
+use Illuminate\Support\Facades\DB;
 
 final class DomainRoutePreparation
 {
@@ -38,6 +39,13 @@ final class DomainRoutePreparation
         if (!$old || !$new) {
             return array_replace($report, ['status' => 'REQUEST_CHANGED']);
         }
-        return $report + ['probe_path' => self::PATH, 'current_proof' => $old, 'pending_proof' => $new];
+        $row = DB::table('pending_publisher_domains')->where('website_id', $id)->first();
+        if (!$row || $row->hostname !== $report['pending_hostname'] || $row->original_hostname !== $report['current_hostname']
+            || !hash_equals($new, hash('sha256', 'news-platform-cutover-pending-v1|'.hash('sha256', 'news-platform-probe-v1|'.$row->id.'|'.$row->hostname.'|'.$row->verification_token)))) {
+            return array_replace($report, ['status' => 'REQUEST_CHANGED']);
+        }
+        return $report + ['probe_path' => self::PATH, 'current_proof' => $old, 'pending_proof' => $new,
+            'request_id' => (int) $row->id,
+            'expected_canonical_proof' => hash('sha256', 'news-platform-cutover-canonical-v1|'.$id.'|'.$row->hostname.'|'.$row->verification_token)];
     }
 }

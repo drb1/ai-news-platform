@@ -15,6 +15,7 @@ final class TransactionalDomainCutoverCommand extends Command
         {--origin-ip= : Verified origin IPv4}
         {--current-proof= : Trusted host verified old proof}
         {--pending-proof= : Trusted host verified new proof}
+        {--cutover-id= : Exact host coordinator generated cutover UUID}
         {--confirm : Explicit operator approval}';
     protected $description = 'Operator-only transactional domain cutover database engine (disabled by default)';
 
@@ -34,7 +35,11 @@ final class TransactionalDomainCutoverCommand extends Command
                 if (!ExternalDomainReadiness::validOrigin($origin)) {
                     throw new RuntimeException('Verified origin IPv4 required.');
                 }
-                $report = $engine->activate($id, $origin, (string) $this->option('current-proof'), (string) $this->option('pending-proof'));
+                $cutover = (string) $this->option('cutover-id');
+                if (!\Illuminate\Support\Str::isUuid($cutover)) {
+                    throw new RuntimeException('Exact coordinator cutover UUID required.');
+                }
+                $report = $engine->activate($id, $origin, (string) $this->option('current-proof'), (string) $this->option('pending-proof'), null, $cutover);
             } elseif ($rollback !== null) {
                 $report = $engine->rollback($id, (string) $rollback);
             } else {

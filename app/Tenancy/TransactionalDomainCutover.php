@@ -15,8 +15,11 @@ use RuntimeException;
  */
 final class TransactionalDomainCutover
 {
-    public function activate(int $id, string $origin, string $oldProof, string $newProof, ?callable $resolver = null): array
+    public function activate(int $id, string $origin, string $oldProof, string $newProof, ?callable $resolver = null, ?string $cutoverId = null): array
     {
+        if ($cutoverId !== null && !Str::isUuid($cutoverId)) {
+            throw new RuntimeException('Invalid cutover identity.');
+        }
         if (config('remote.mode') || !config('custom-domain-management.cutover_enabled')) {
             throw new RuntimeException('Domain activation is disabled.');
         }
@@ -27,7 +30,7 @@ final class TransactionalDomainCutover
             || !hash_equals($plan['current_proof'], $oldProof) || !hash_equals($plan['pending_proof'], $newProof)) {
             throw new RuntimeException('Fresh DNS, TLS and matching host proofs required.');
         }
-        return DB::transaction(function () use ($id, $origin, $pending, $before, $plan, $oldProof, $newProof) {
+        return DB::transaction(function () use ($id, $origin, $pending, $before, $plan, $oldProof, $newProof, $cutoverId) {
             $site = Website::whereKey($id)->lockForUpdate()->firstOrFail();
             $row = DB::table('pending_publisher_domains')->where('website_id', $id)->lockForUpdate()->first();
             $licence = $site->organisation->licence()->lockForUpdate()->first();
@@ -50,7 +53,7 @@ final class TransactionalDomainCutover
                 || !hash_equals($newProof, $probe->proof($row->hostname) ?? '')) {
                 throw new RuntimeException('Host identity changed.');
             }
-            $cutover = (string) Str::uuid();
+            $cutover = $cutoverId ?? (string) Str::uuid();
             $old = $site->domain;
             $new = $row->hostname;
             $snapshot = Crypt::encryptString(json_encode([
