@@ -7,7 +7,7 @@ use PDO;
 use RuntimeException;
 
 final class SqliteToPostgres{
- private const SKIP=['migrations','sessions','jobs','failed_jobs','password_reset_tokens','cache','cache_locks','job_batches','news_vectors'];
+ private const SKIP=['migrations','sessions','jobs','failed_jobs','password_reset_tokens','cache','cache_locks','job_batches','news_vectors','publisher_hostname_claims'];
  private function identifier(string $name):string{
   if(!preg_match('/^[a-z_][a-z0-9_]*$/D',$name))throw new RuntimeException('Unexpected table or column name.');
   return '"'.$name.'"';
@@ -32,6 +32,8 @@ final class SqliteToPostgres{
    $targetTables=array_map(fn($r)=>$r->table_name,$target->select("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'"));
    $extra=array_diff($tables,$targetTables);$missing=array_diff($targetTables,$tables,self::SKIP);
    if($extra||$missing)throw new RuntimeException('Source and target table sets differ: '.implode(', ',array_merge($extra,$missing)));
+   // Shared hostname claims are derived by destination database triggers, not copied.
+   if(in_array('publisher_hostname_claims',$targetTables,true)&&$target->table('publisher_hostname_claims')->exists())throw new RuntimeException('Target hostname claims are not empty.');
    $columns=[];$types=[];$counts=[];
    foreach($tables as $table){
     $columns[$table]=array_column($sqlite->query('PRAGMA table_info('.$this->identifier($table).')')->fetchAll(),'name');
@@ -91,6 +93,10 @@ final class SqliteToPostgres{
      $flush();$cursor->closeCursor();
      if($restored!==$resellerLinks||$target->table('customer_accounts')->whereNotNull('commercial_reseller_id')->count()!==$resellerLinks)throw new RuntimeException('Customer reseller assignment count mismatch.');
      $report('Verified customer reseller assignments: '.$restored.' rows');
+    }
+    if(\Illuminate\Support\Facades\Schema::hasTable('publisher_hostname_claims')){
+     $expected=$target->table('websites')->count()+$target->table('pending_publisher_domains')->count()+$target->table('publisher_domain_aliases')->count();
+     if($target->table('publisher_hostname_claims')->count()!==$expected)throw new RuntimeException('Rebuilt publisher hostname claim count mismatch.');
     }
    });
    $report('Transfer committed. Original SQLite backup is unchanged. Re-login and rebuild vector indexes after cutover.');
