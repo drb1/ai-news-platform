@@ -33,7 +33,29 @@ class ResolveWebsite {
    if($request->is('robots.txt'))return response("User-agent: *\nDisallow: /platform-admin/\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);
    abort(404);
   }
-  $site=Website::where('domain',$host)->whereNull('remote_server_id')->where('active',true)->firstOrFail();
+  $site=Website::where('domain',$host)->whereNull('remote_server_id')->where('active',true)->first();
+  if(config('custom-domains.enabled')&&!config('remote.mode')){
+   $connection=\App\Models\CustomDomainConnection::forHost($host)->first();
+   if($connection){
+    $target=$connection->website;
+    abort_unless($target&&$target->active&&!$target->remote_server_id&&(!$site||$site->id===$target->id),404);
+    $external=$host===$connection->hostname||$host===$connection->www_host;
+    if($external&&in_array($connection->status,['waiting_tls','active'],true)&&$request->isMethod('GET')&&$request->path()==='.well-known/news-platform-domain/'.$connection->token){
+     return response('news-platform-domain:'.$connection->id.':'.$connection->token,200,['Content-Type'=>'text/plain; charset=UTF-8','Cache-Control'=>'no-store','X-Robots-Tag'=>'noindex, nofollow']);
+    }
+    if($connection->status==='active'){
+     abort_unless($target->domain===$connection->hostname,404);
+     if($host!==$connection->hostname){
+      abort_unless($request->isMethodSafe(),409,'Use the canonical publisher domain.');
+      return redirect()->away('https://'.$connection->hostname.$request->getRequestUri(),301,['Cache-Control'=>'no-store']);
+     }
+     $site=$target;
+    }elseif($external){
+     abort(503,'Custom domain setup is in progress. Please use the existing website.');
+    }
+   }
+  }
+  abort_unless($site,404);
   $start=microtime(true);
   $mapping=['google_client_id'=>'services.google.client_id','google_client_secret'=>'services.google.client_secret','facebook_client_id'=>'services.facebook.client_id','facebook_client_secret'=>'services.facebook.client_secret','recaptcha_site_key'=>'reader.captcha_site_key','recaptcha_secret_key'=>'reader.captcha_secret'];
   $previous=[];$secrets=$site->integration_secrets??[];
