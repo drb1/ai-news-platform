@@ -89,24 +89,12 @@ final class VerifiedWwwAlias
         }
         $result = ['website_id' => $id, 'alias_id' => (int) $alias->id, 'hostname' => $alias->hostname,
             'canonical_hostname' => $site->domain, 'state' => $alias->www_state];
-        $resolver ??= static fn (string $name, int $type) => @dns_get_record($name, $type);
-        $txt = $resolver('_news-platform.'.$alias->hostname.'.', DNS_TXT);
-        $a = $resolver($alias->hostname.'.', DNS_A);
-        $aaaa = $resolver($alias->hostname.'.', DNS_AAAA);
-        if (!is_array($txt) || !is_array($a) || !is_array($aaaa)) {
-            return $result + ['status' => 'DNS_LOOKUP_FAILED'];
-        }
-        $matched = false;
-        foreach ($txt as $record) {
-            if (hash_equals('news-platform='.$alias->www_token, (string) ($record['txt'] ?? ''))) {
-                $matched = true;
-            }
-        }
-        if (!$matched) {
-            return $result + ['status' => 'OWNERSHIP_TXT_MISSING'];
-        }
-        if (array_values(array_unique(array_column($a, 'ip'))) !== [$origin] || $aaaa !== []) {
-            return $result + ['status' => 'ORIGIN_MISMATCH'];
+        $dns = ExternalDomainReadiness::inspectDns($alias->hostname, $alias->www_token, $origin, $resolver);
+        if ($dns['status'] !== 'DNS_READY') {
+            // Preserve the existing www command's public status contract.
+            $status = in_array($dns['status'], ['IPV4_MISSING', 'IPV6_REVIEW_REQUIRED'], true)
+                ? 'ORIGIN_MISMATCH' : $dns['status'];
+            return $result + ['status' => $status];
         }
         $latest = $this->row($id);
         $proof = $this->proof($alias->hostname);
