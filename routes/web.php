@@ -96,8 +96,8 @@ Route::get('/newsroom/articles/{article}/ai-jobs',[NewsroomController::class,'ai
 Route::prefix('newsroom')->middleware(['auth','editor','throttle:30,1'])->group(function(){
  Route::post('/editor/upload',[\App\Http\Controllers\EditorRecoveryController::class,'upload'])->name('admin.editorUpload');
  Route::get('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'recover'])->name('admin.autosave');
- Route::post('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'save']);
- Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard']);
+ Route::post('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'save'])->name('admin.autosave.save');
+ Route::delete('/editor/autosave',[\App\Http\Controllers\EditorRecoveryController::class,'discard'])->name('admin.autosave.discard');
 });
 
 Route::prefix('')->name('')->group(function(){
