@@ -51,10 +51,11 @@ final class PublisherDomainOperations
         ];
     }
 
-    public function indexing(int $website, int $actor, string $host, bool $enabled): void
+    public function indexing(int $website, int $actor, string $host, bool $enabled, string $kind = 'platform'): void
     {
-        DB::transaction(function () use ($website, $actor, $host, $enabled) {
+        DB::transaction(function () use ($website, $actor, $host, $enabled, $kind) {
             $site = Website::whereKey($website)->lockForUpdate()->firstOrFail();
+            $this->requireActor($actor, $kind, $site);
             self::assertIdle($website);
             if (config('remote.mode') || !$site->active || $site->remote_server_id !== null
                 || $site->domain !== $host || !$site->domain_verified_at
@@ -67,7 +68,7 @@ final class PublisherDomainOperations
                 throw ValidationException::withMessages(['domain_operation' => 'Indexing requires a verified production publication with completed content import.']);
             }
             $site->update(['search_indexing' => $enabled]);
-            $this->audit($actor, $website, 'website.search_indexing_updated', ['hostname' => $host, 'enabled' => $enabled]);
+            $this->audit($actor, $website, 'website.search_indexing_updated', ['hostname' => $host, 'enabled' => $enabled], $kind);
         }, 3);
     }
 
