@@ -144,7 +144,31 @@ class PlatformController {
   return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':($offer?'Publisher created with the selected software and hosting terms. No payment was collected. Follow the setup checklist before launch.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.'));
  }
  public function organisation(Organisation $organisation){
-  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+ }
+ public function preparePendingDomain(Request $r,Organisation $organisation,int $website){
+  abort_if(config('remote.mode'),404);
+  $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
+  $data=$r->validate(['hostname'=>'required|string|max:238','confirm'=>'accepted']);
+  if(!$site->active||!$site->domain_verified_at||!PlatformDomains::managed($site->domain))throw ValidationException::withMessages(['hostname'=>'Start with an active, verified, platform-managed website.']);
+  $pending=app(\App\Tenancy\PendingPublisherDomains::class)->request($site->id,$data['hostname']);
+  $this->audit('website.pending_domain_requested',$site,['hostname'=>$pending->hostname,'request_id'=>$pending->id]);
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Domain prepared. Configure the DNS records below; the current website remains active.');
+ }
+ public function verifyPendingDomain(Organisation $organisation,int $website){
+  abort_if(config('remote.mode'),404);
+  $site=$organisation->websites()->whereNull('remote_server_id')->where('active',true)->findOrFail($website);
+  $ok=app(\App\Tenancy\PendingPublisherDomains::class)->verify($site->id);
+  $this->audit('website.pending_domain_verified',$site,['verified'=>$ok]);
+  return redirect()->route('platform.organisation',$organisation)->with('notice',$ok?'TXT ownership verified. HTTPS provisioning is handled by the central host.':'TXT verification is not yet successful.');
+ }
+ public function cancelPendingDomain(Request $r,Organisation $organisation,int $website){
+  abort_if(config('remote.mode'),404);
+  $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
+  $data=$r->validate(['request_id'=>'required|integer|min:1','confirm'=>'accepted']);
+  if(!app(\App\Tenancy\PendingPublisherDomains::class)->cancel($site->id,(int)$data['request_id']))throw ValidationException::withMessages(['hostname'=>'The pending request changed. Reload before cancelling.']);
+  $this->audit('website.pending_domain_cancelled',$site,['request_id'=>(int)$data['request_id']]);
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Pending domain cancelled. The current website is unchanged.');
  }
  public function renameOrganisation(Request $r,Organisation $organisation){
   $d=$r->validate(['name'=>'required|string|max:255']);
