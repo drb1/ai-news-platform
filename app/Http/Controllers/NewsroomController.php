@@ -145,6 +145,7 @@ class NewsroomController {
    $data['category_id']=$category->id;
   }
   if(array_key_exists('additional_category_ids',$data)||!empty($data['additional_categories_present']))$data['additional_category_ids']=array_values(array_diff(array_unique(array_map('intval',$data['additional_category_ids']??[])),[(int)($data['category_id']??0)]));
+  if($this->access()->custom()&&!$this->access()->can('shorts.manage')&&!empty($data['youtube_id']))abort_if(Category::whereKey($data['category_id']??0)->whereIn('slug',['shorts','demo-shorts'])->exists(),403);
   unset($data['new_category_name'],$data['new_category_english'],$data['additional_categories_present']);return $data;
  }
  public function aiJobs(Request $r,Article $article){
@@ -206,14 +207,14 @@ class NewsroomController {
   $translated=$language!==$article->sourceLanguage();
   $output=$translated?$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->first():null;
   // Contributors may preview their own source article, but AI outputs remain editorial-only.
-  if($translated){$this->access()->requirePublisher();abort_unless($output,404,'Translation is not available yet.');}
+  if($translated){$this->access()->requirePublisher();$this->access()->requirePermission('articles.ai');abort_unless($output,404,'Translation is not available yet.');}
   $payload=$output?->pending_payload??$output?->payload??[];
   $title=$translated?($payload['title']??''):$article->title;
   $body=$translated?($payload['body_html']??$payload['body']??''):$article->body;
   $format=$translated?(isset($payload['body_html'])?'html':'plain'):($article->body_format??'plain');
   $summary=$translated?($payload['summary_points']??[]):($article->outputs()->where('kind','summary')->where('source_hash',$article->sourceHash())->first()?->payload['points']??[]);
-  if(!$this->access()->publisher())$summary=[];
-  $hasTranslation=$this->access()->publisher()&&$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->exists();
+  if(!$this->access()->publisher()||!$this->access()->can('articles.ai'))$summary=[];
+  $hasTranslation=$this->access()->publisher()&&$this->access()->can('articles.ai')&&$article->outputs()->where('kind','translation')->where('source_hash',$article->sourceHash())->exists();
   return response()->view('admin.article-preview',compact('article','language','title','body','format','summary','hasTranslation'))->header('Cache-Control','private, no-store')->header('X-Robots-Tag','noindex, nofollow');
  }
  public function previewImage(Article $article){$this->access()->article($article);$path=$article->image_path;abort_unless($path,404);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($path,$width);return \App\Editorial\MediaObjects::response($path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
