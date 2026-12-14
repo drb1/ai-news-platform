@@ -1,4 +1,8 @@
-@if(!config('remote.mode') && !$site->remote_server_id && ($wwwAlias || ($activeCutover && $site->active && $site->domain_verified_at && $activeCutover->canonical_hostname === $site->domain && !str_starts_with($site->domain,'www.'))))
+@php
+    $isCustomerDomain = $customerDomain ?? false;
+    $wwwEligible = $isCustomerDomain ? isset($domainTargets['rollback']) : ($activeCutover && $activeCutover->canonical_hostname === $site->domain);
+@endphp
+@if(!config('remote.mode') && !$site->remote_server_id && ($wwwAlias || ($wwwEligible && $site->active && $site->domain_verified_at && !str_starts_with($site->domain,'www.'))))
 <details @if($wwwAlias || $errors->has('www_alias')) open @endif>
     <summary>Optional www alias</summary>
     <p class="muted">Connect the www hostname as a public redirect to the verified external canonical website. The canonical domain does not change.</p>
@@ -13,12 +17,13 @@
                 <label>A record name<input readonly value="{{ $wwwAlias->hostname }}"></label>
                 <label>A record value<input readonly value="{{ $domainOrigin ?: 'Ask the platform operator for the verified origin IPv4' }}"></label>
             </div>
-            <p class="muted">Use DNS-only IPv4. Approve Connect and verify www in Domain publication &amp; recovery after DNS is ready.</p>
+            <p class="muted">Use DNS-only IPv4. Approve Connect and verify www in Domain status &amp; management after DNS is ready.</p>
         @endif
-        <p class="muted">Disconnection and reservation release are available in Domain publication &amp; recovery. Emergency primary-domain rollback disables this redirect automatically and retains the reservation until the operator verifies route cleanup.</p>
+        <p class="muted">Disconnection and reservation release are available in Domain status &amp; management. Emergency primary-domain rollback disables this redirect automatically and retains the reservation until the operator verifies route cleanup.</p>
     @else
-        <form method="post" action="{{ route('platform.sites.www.request',[$organisation,$site->id],false) }}">
+        <form method="post" action="{{ $isCustomerDomain ? route('platform.customer.publisher.domains.action',$site->id,false) : route('platform.sites.www.request',[$organisation,$site->id],false) }}">
             @csrf
+            @if($isCustomerDomain)<input type="hidden" name="action" value="prepare_www">@endif
             <label class="check"><input type="checkbox" name="confirm" value="1" required> Reserve www.{{ $site->domain }} as an optional redirect</label>
             <button type="submit">Prepare www alias</button>
         </form>
