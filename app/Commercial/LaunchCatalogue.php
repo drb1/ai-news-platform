@@ -83,7 +83,7 @@ final class LaunchCatalogue
             $prices=PlanPrice::where('plan_id',$plan->id)->where('currency','GBP')->whereIn('period',['monthly','annual'])->where('amount_minor','>',0)->get()->keyBy('period');
             if(!$prices->has('monthly')||!$prices->has('annual'))continue;
             $storage=\App\Hosting\StoragePolicy::decode($host->storage_policy);
-            if(!self::matchesHosting($key,$host->name,$storage))continue;
+            if(!is_array($storage)||!self::matchesHosting($key,$host->name,$storage))continue;
             $storageType=$storage['type'];
             $rows->push(['tier'=>$key,'name'=>$tier['name'],'plan'=>$plan,'hosting'=>$host,'storage'=>(int)$storage[$storageType==='cloud'?'cloud_gib':'local_gib'],'storage_type'=>$storageType,'prices'=>$prices,
                 'monthly'=>(int)$prices['monthly']->amount_minor+(int)$host->price_pence,
