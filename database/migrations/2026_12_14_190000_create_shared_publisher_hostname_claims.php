@@ -38,8 +38,9 @@ return new class extends Migration {
                 SELECT LOWER($column), '$type', id FROM $table");
         }
         if ($driver === 'pgsql') {
+            // migrate:fresh drops tables and triggers, but PostgreSQL functions can survive.
             DB::unprepared(<<<'SQL'
-CREATE FUNCTION sync_publisher_hostname_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+CREATE OR REPLACE FUNCTION sync_publisher_hostname_claim() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE old_host text; new_host text;
 BEGIN
     IF TG_OP <> 'INSERT' THEN
