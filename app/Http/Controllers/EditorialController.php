@@ -49,7 +49,7 @@ class EditorialController {
   if($r->expectsJson()){$r->session()->flash('notice',$notice);return response()->json(['uploaded'=>true,'asset_id'=>$asset->id,'redirect'=>route('editorial.media',[],false),'message'=>$notice],201);}
   return back()->with('notice',$notice);
  }
- public function mediaImage(MediaAsset $asset,Access $access){abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&$access->can('notices.manage')),403);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function mediaImage(MediaAsset $asset,Access $access){abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&($access->can('notices.manage')||$access->can('cms.content'))),403);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Request $r,Access $access){
   $access->requirePermission('ads.manage');
   $filter=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:running,scheduled,paused,expired','placement'=>'nullable|string|max:50']);
@@ -78,7 +78,7 @@ class EditorialController {
   return response()->view('admin.ad-campaign',compact('ad','placements','enabled','selected','optimisation'))->header('Cache-Control','private, no-store');
  }
  public function editorMedia(Request $r,Access $access){
-  abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&$access->can('notices.manage')),403);
+  abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&($access->can('notices.manage')||$access->can('cms.content'))),403);
   $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000','ids'=>'nullable|array|list|max:50','ids.*'=>'integer|min:1|distinct']);
   $query=MediaAsset::query()->select(['id','name','alt_text']);
   if(isset($d['ids'])){
