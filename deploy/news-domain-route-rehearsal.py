@@ -1,24 +1,13 @@
 #!/usr/bin/env python3
 """Explicit root-operated, reversible full-route rehearsal. Never activates a domain."""
 import argparse
-import fcntl
-import ipaddress
-import json
-import os
 from pathlib import Path
-import re
 import subprocess
-import tempfile
 import time
 
-BASE = Path("/etc/dokploy/traefik")
-DYNAMIC = BASE / "dynamic"
-APP_SERVICE = "news-platform-news-platform-lkjt1j"
+from news_domain_host import BASE, DYNAMIC, checked, atomic_write
+import news_domain_host as host_ops
 PROOF_PATH = "/.well-known/news-platform-cutover-proof"
-
-
-def checked(args, timeout=30):
-    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout).stdout
 
 
 def validate_plan(plan, website):
@@ -27,66 +16,30 @@ def validate_plan(plan, website):
         raise ValueError("Cutover preflight is not ready")
     for field in ("current_hostname", "pending_hostname"):
         host = plan[field]
-        if len(host) > 253 or not re.fullmatch(
-                r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]*", host):
+        if not host_ops.valid_host(host):
             raise ValueError("Invalid hostname")
     if plan["current_hostname"] == plan["pending_hostname"]:
         raise ValueError("Hostnames must differ")
     for field in ("current_proof", "pending_proof"):
-        if not re.fullmatch(r"[a-f0-9]{64}", plan[field]):
+        if not host_ops.valid_proof(plan[field]):
             raise ValueError("Invalid route identity")
     return plan
 
 
 def route(website, host):
-    key = f"news-cutover-rehearsal-{website}"
-    return f"""# Managed by news-domain-route-rehearsal; website={website}
-http:
-  routers:
-    {key}:
-      rule: "Host({chr(96)}{host}{chr(96)})"
-      entryPoints:
-        - websecure
-      service: {key}
-      tls:
-        certResolver: letsencrypt
-        domains:
-          - main: "{host}"
-  services:
-    {key}:
-      loadBalancer:
-        passHostHeader: true
-        servers:
-          - url: "http://{APP_SERVICE}:80"
-"""
+    return host_ops.full_host_route(website, host, "news-cutover-rehearsal",
+                                    "news-domain-route-rehearsal", http_redirect=False)
 
 
 def check_conflicts(website, host):
-    existing = DYNAMIC / f"news-pending-probe-{website}.yml"
-    if existing.is_symlink() or not existing.is_file():
-        raise ValueError("Restricted probe route must exist first")
-    text = existing.read_text()
-    if (not text.startswith(f"# Managed by news-pending-domain-probe; website={website}\n")
-            or f'Host({chr(96)}{host}{chr(96)}) && Path(' not in text):
-        raise ValueError("Restricted route does not match this request")
-    for path in DYNAMIC.iterdir():
-        if path == existing or path.suffix not in {".yml", ".yaml", ".toml"}:
-            continue
-        if path.is_symlink():
-            raise ValueError("Routing symlink requires operator review")
-        if path.is_file() and host in path.read_text().lower():
-            raise ValueError("Existing external hostname route requires review")
-    for service in checked(["docker", "service", "ls", "--format", "{{.ID}}"]).splitlines():
-        labels = checked(["docker", "service", "inspect", service, "--format",
-                          "{{json .Spec.Labels}} {{json .Spec.TaskTemplate.ContainerSpec.Labels}}"])
-        if host in labels.lower():
-            raise ValueError("Existing service hostname requires review")
+    probe = host_ops.restricted_probe(DYNAMIC, website, host)
+    host_ops.inspect_routes(DYNAMIC, host, allowed=(probe,), run=checked)
 
 
 def request(host, ip, path):
-    return checked(["curl", "--disable", "--proto", "=https", "--silent", "--show-error",
-                    "--noproxy", "*", "--max-time", "8", "--resolve", f"{host}:443:{ip}",
-                    "--write-out", "\n%{http_code}", f"https://{host}{path}"], 10)
+    if path == PROOF_PATH:
+        return host_ops.curl(host, ip, path, proof=True, run=checked)
+    return "\n" + host_ops.curl(host, ip, path, run=checked).split("\n", 1)[0]
 
 
 def verify(host, ip, proof):
@@ -111,17 +64,9 @@ def rehearse(website, plan, origin, app, apply):
     for ip in ("127.0.0.1", origin):
         if request(host, ip, PROOF_PATH).rsplit("\n", 1)[-1] != "404":
             raise ValueError("Pending host already has broader routing; review manually")
-    temp = None
     created = False
     try:
-        with tempfile.NamedTemporaryFile(mode="w", dir=BASE, delete=False) as handle:
-            temp = Path(handle.name)
-            handle.write(yaml)
-            handle.flush()
-            os.fsync(handle.fileno())
-        temp.chmod(0o644)
-        # The shared routing lock prevents our own workers from modifying this file.
-        os.link(temp, filename)
+        atomic_write(filename, yaml, mode=0o644, exclusive=True, temp_dir=BASE)
         created = True
         for _ in range(5):
             if all(verify(host, ip, plan["pending_proof"]) for ip in ("127.0.0.1", origin)):
@@ -140,12 +85,8 @@ def rehearse(website, plan, origin, app, apply):
             raise ValueError("Pending request changed during rehearsal")
         print("FULL_ROUTE_REHEARSAL=PASS")
     finally:
-        if temp:
-            temp.unlink(missing_ok=True)
         if created:
-            if filename.is_symlink() or not filename.is_file() or filename.read_text() != yaml:
-                raise ValueError("Rehearsal file changed; operator cleanup required")
-            filename.unlink()
+            host_ops.remove_exact_route(filename, yaml, missing_ok=False)
             print("REHEARSAL_ROUTE_REMOVED")
     for _ in range(5):
         if all(request(host, ip, PROOF_PATH).rsplit("\n", 1)[-1] == "404"
@@ -157,9 +98,8 @@ def rehearse(website, plan, origin, app, apply):
 
 
 def get_plan(app, website, origin):
-    return validate_plan(json.loads(checked(["docker", "exec", app, "php", "artisan",
-                         "platform:domain-route-preparation", str(website), "--origin-ip=" + origin,
-                         "--no-ansi"], 45)), website)
+    return validate_plan(host_ops.artisan(app, website, "platform:domain-route-preparation",
+                                         "--origin-ip=" + origin, run=checked, timeout=45), website)
 
 
 def main():
@@ -169,26 +109,7 @@ def main():
     modes.add_argument("--preview", action="store_true")
     modes.add_argument("--rehearse", action="store_true")
     args = parser.parse_args()
-    if not 0 < args.website < 10**18:
-        raise ValueError("Invalid website ID")
-    os.umask(0o077)
-    with open("/var/lock/news-domain-reconcile.lock", "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        lines = Path("/etc/news-domain-reconcile.env").read_text().splitlines()
-        origins = [line.split("=", 1)[1] for line in lines if line.startswith("NEWS_ORIGIN_IPV4=")]
-        if len(origins) != 1:
-            raise ValueError("Exactly one verified origin required")
-        origin = origins[0]
-        if not ipaddress.IPv4Address(origin).is_global:
-            raise ValueError("Invalid public IPv4")
-        addresses = checked(["ip", "-4", "-o", "addr", "show", "scope", "global"]).splitlines()
-        if not any(line.split()[3].split("/")[0] == origin for line in addresses):
-            raise ValueError("Origin not assigned locally")
-        apps = checked(["docker", "ps", "--filter", f"name={APP_SERVICE}",
-                        "--format", "{{.ID}}"]).splitlines()
-        if not apps:
-            raise ValueError("Application unavailable")
-        app = apps[0]
+    with host_ops.host_context(args.website, run=checked) as (app, origin):
         return rehearse(args.website, get_plan(app, args.website, origin), origin, app, args.rehearse)
 
 
