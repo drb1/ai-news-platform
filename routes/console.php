@@ -205,9 +205,12 @@ Artisan::command('platform:release-check',function(){
  return $errors?1:0;
 })->purpose('Check release-critical configuration without exposing secrets');
 
-Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--recover-untitled} {--min-free-mb=15360}',function(){
+Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--recover-untitled} {--min-free-mb=15360} {--production-incremental : Enable insert-only production catch-up} {--confirm-domain= : Exact target hostname} {--baseline-id= : Original source high-water legacy ID} {--fallback-category= : Existing category slug for review drafts}',function(){
  try{
   foreach(['domain','owner','source-id','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
+  $productionMode=(bool)$this->option('production-incremental');
+  if(!$productionMode&&($this->option('confirm-domain')!==null||$this->option('baseline-id')!==null||$this->option('fallback-category')!==null))throw new \RuntimeException('Production options require --production-incremental.');
+  if($productionMode&&(!$this->option('incremental')||!$this->option('resilient')||$this->option('source')!=='wordpress'||$this->option('preflight')||$this->option('recover-untitled')||(int)$this->option('only-id')!==0))throw new \RuntimeException('Production catch-up requires --incremental --resilient and a WordPress database source.');
   $prefix=$this->option('prefix');
   if($this->option('source')==='wordpress'){
    $dsn=getenv('WP_MIGRATION_DSN');$user=getenv('WP_MIGRATION_USER');$password=getenv('WP_MIGRATION_PASSWORD');
@@ -222,7 +225,14 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
   }else throw new \RuntimeException('Supported source adapters: wordpress and portable.');
   $site=Website::where('domain',strtolower($this->option('domain')))->firstOrFail();
   $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
-  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'),(bool)($this->option('resilient')||$this->option('preflight')),(bool)$this->option('preflight'),(int)$this->option('only-id'),(int)$this->option('min-free-mb'));
+  $production=null;
+  if($productionMode){
+   $baseline=(string)$this->option('baseline-id');
+   if(!ctype_digit($baseline)||filter_var($baseline,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])===false)throw new \RuntimeException('Supply the reviewed original source high-water ID.');
+   $production=\App\Import\ProductionIncremental::options($site,$owner->id,$this->option('confirm-domain'),(int)$baseline,$this->option('fallback-category'));
+   $this->info('Production insert-only reconciliation: '.$site->domain.'; historical IDs <= '.$baseline.' are review-only if missing; '.($this->option('publish')?'clean new posts may publish':'all new posts become drafts').'.');
+  }
+  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'),(bool)($this->option('resilient')||$this->option('preflight')),(bool)$this->option('preflight'),(int)$this->option('only-id'),(int)$this->option('min-free-mb'),$production);
   return 0;
  }catch(\PDOException $e){$this->error('Database connection or query failed. Check access, schema and server logs.');return 1;}
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
