@@ -71,6 +71,17 @@ SQL);
         } else {
             foreach (self::SOURCES as $table => [$column, $type]) {
                 $name = 'sync_hostname_'.$type;
+                // Explicit abort protects the invariant even under SQLite INSERT OR IGNORE.
+                DB::unprepared("CREATE TRIGGER {$name}_guard_insert BEFORE INSERT ON $table
+                    WHEN EXISTS (SELECT 1 FROM publisher_hostname_claims WHERE hostname=LOWER(NEW.$column)) BEGIN
+                    SELECT RAISE(ABORT, 'publisher_hostname_claims conflict');
+                    END");
+                DB::unprepared("CREATE TRIGGER {$name}_guard_update BEFORE UPDATE OF $column, id ON $table
+                    WHEN LOWER(OLD.$column) <> LOWER(NEW.$column) OR OLD.id <> NEW.id BEGIN
+                    SELECT CASE WHEN EXISTS (SELECT 1 FROM publisher_hostname_claims WHERE hostname=LOWER(NEW.$column)
+                        AND NOT (claim_type='$type' AND claim_id=OLD.id))
+                        THEN RAISE(ABORT, 'publisher_hostname_claims conflict') END;
+                    END");
                 DB::unprepared("CREATE TRIGGER {$name}_insert AFTER INSERT ON $table BEGIN
                     INSERT INTO publisher_hostname_claims (hostname, claim_type, claim_id) VALUES (LOWER(NEW.$column), '$type', NEW.id);
                     END");
@@ -92,7 +103,7 @@ SQL);
             if (DB::getDriverName() === 'pgsql') {
                 DB::unprepared("DROP TRIGGER IF EXISTS sync_hostname_claim ON $table");
             } else {
-                foreach (['insert', 'update', 'delete'] as $event) {
+                foreach (['insert', 'update', 'delete', 'guard_insert', 'guard_update'] as $event) {
                     DB::unprepared("DROP TRIGGER IF EXISTS sync_hostname_{$type}_{$event}");
                 }
             }
