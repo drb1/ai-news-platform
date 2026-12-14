@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+"""Central host only. Reconcile restricted verification routes, never live domains."""
+import argparse
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import time
+
+DYNAMIC = Path("/etc/dokploy/traefik/dynamic")
+STATE_DIR = Path("/var/lib/news-external-domain-reconcile")
+PROBE = "/usr/local/sbin/news-pending-domain-probe"
+SERVICE = "news-platform-news-platform-lkjt1j"
+LIMIT = 3
+RETRY_SECONDS = 900
+REFRESH_SECONDS = 300
+STATUSES = {"ELIGIBLE", "OWNERSHIP_PENDING", "EXPIRED", "INELIGIBLE"}
+
+
+def run(args, timeout=30):
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
+
+
+def checked(args, timeout=30):
+    result = run(args, timeout)
+    if result.returncode:
+        raise RuntimeError("Command failed: " + args[0])
+    return result.stdout
+
+
+def inventory(app):
+    payload = json.loads(checked(["docker", "exec", app, "php", "artisan",
+                                  "platform:pending-domain-inventory", "--no-ansi"]))
+    if payload.get("mode") != "read_only" or not isinstance(payload.get("domains"), list):
+        raise ValueError("Invalid inventory")
+    rows = {}
+    for row in payload["domains"]:
+        site, request = row["website_id"], row["request_id"]
+        if (type(site) is not int or type(request) is not int or not 0 < site < 10**18
+                or request < 1 or site in rows or row["status"] not in STATUSES
+                or not isinstance(row["hostname"], str)):
+            raise ValueError("Invalid inventory entry")
+        rows[site] = row
+    return rows
+
+
+def candidates(rows, state, now):
+    eligible = []
+    for site, row in rows.items():
+        if row["status"] not in {"ELIGIBLE", "OWNERSHIP_PENDING"}:
+            continue
+        previous = state.get(str(row["request_id"]), {})
+        due = previous.get("due", 0)
+        if due <= now:
+            eligible.append((due, site))
+    return [site for _, site in sorted(eligible)[:LIMIT]]
+
+
+def obsolete_routes(rows, directory):
+    obsolete = []
+    for path in sorted(directory.glob("news-pending-probe-*.yml")):
+        match = re.fullmatch(r"news-pending-probe-([1-9][0-9]{0,17})\.yml", path.name)
+        if not match or path.is_symlink() or not path.is_file():
+            continue
+        site = int(match.group(1))
+        with path.open() as handle:
+            if handle.readline().strip() != f"# Managed by news-pending-domain-probe; website={site}":
+                continue
+        if site not in rows or rows[site]["status"] in {"EXPIRED", "INELIGIBLE"}:
+            obsolete.append(site)
+    return obsolete[:LIMIT]
+
+
+def save_state(state):
+    with tempfile.NamedTemporaryFile(mode="w", dir=STATE_DIR, delete=False) as handle:
+        temp = Path(handle.name)
+        json.dump(state, handle)
+        handle.flush()
+        os.fsync(handle.fileno())
+    try:
+        os.replace(temp, STATE_DIR / "retry.json")
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+def attempt(app, row):
+    site = str(row["website_id"])
+    if row["status"] == "OWNERSHIP_PENDING":
+        result = run(["docker", "exec", app, "php", "artisan",
+                      "platform:pending-domain", site, "--verify", "--no-ansi"], 30)
+        if result.returncode:
+            return "OWNERSHIP_PENDING", RETRY_SECONDS
+        # Only proceed with the same request; the host probe independently checks DNS again.
+        current = inventory(app).get(int(site))
+        if not current or current["request_id"] != row["request_id"] or current["status"] != "ELIGIBLE":
+            return "REQUEST_CHANGED", RETRY_SECONDS
+    result = run([PROBE, site, "--apply"], 120)
+    if result.returncode == 0 and "TLS_PROBE=PASS" in result.stdout.splitlines():
+        return "TLS_READY", REFRESH_SECONDS
+    return "PROBE_RETRY_REQUIRED", RETRY_SECONDS
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--preview", action="store_true")
+    group.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    os.umask(0o077)
+    # A separate worker lock; the probe itself takes the shared routing lock.
+    with open("/var/lock/news-external-domain-reconcile.lock", "a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("EXTERNAL_RECONCILIATION_ALREADY_RUNNING")
+            return 0
+        apps = checked(["docker", "ps", "--filter", f"name={SERVICE}",
+                        "--format", "{{.ID}}"]).splitlines()
+        if not apps:
+            raise RuntimeError("Application unavailable")
+        app = apps[0]
+        rows = inventory(app)
+        state_path = STATE_DIR / "retry.json"
+        state = json.loads(state_path.read_text()) if state_path.exists() else {}
+        if not isinstance(state, dict):
+            raise ValueError("Invalid retry state")
+        now = int(time.time())
+        cleanup = obsolete_routes(rows, DYNAMIC)
+        due = candidates(rows, state, now)
+        print(json.dumps({"mode": "apply" if args.apply else "preview",
+                          "total": len(rows), "due_website_ids": due,
+                          "obsolete_probe_website_ids": cleanup}))
+        if not args.apply:
+            return 0
+        STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        live = {str(row["request_id"]) for row in rows.values()
+                if row["status"] in {"ELIGIBLE", "OWNERSHIP_PENDING"}}
+        state = {key: value for key, value in state.items() if key in live}
+        failed = False
+        for site in cleanup:
+            try:
+                result = run([PROBE, str(site), "--remove-if-obsolete"], 45)
+                print(f"website={site} cleanup={'REMOVED' if result.returncode == 0 else 'BLOCKED'}")
+                failed |= result.returncode != 0
+            except subprocess.TimeoutExpired:
+                print(f"website={site} cleanup=TIMEOUT")
+                failed = True
+        for site in due:
+            row = rows[site]
+            key = str(row["request_id"])
+            # Persist cooldown before executing so interruptions cannot cause rapid retries.
+            state[key] = {"due": int(time.time()) + RETRY_SECONDS}
+            save_state(state)
+            try:
+                status, delay = attempt(app, row)
+            except (RuntimeError, ValueError, subprocess.TimeoutExpired):
+                status, delay = "RETRY_REQUIRED", RETRY_SECONDS
+            state[key] = {"due": int(time.time()) + delay}
+            save_state(state)
+            print(f"website={site} status={status}")
+        save_state(state)
+        return int(failed)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (RuntimeError, ValueError, OSError, KeyError, TypeError, subprocess.TimeoutExpired) as error:
+        print("EXTERNAL_RECONCILIATION_FAILED: " + type(error).__name__)
+        raise SystemExit(1)
