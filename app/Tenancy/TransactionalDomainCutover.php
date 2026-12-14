@@ -106,6 +106,7 @@ final class TransactionalDomainCutover
             ]);
             DB::table('publisher_domain_aliases')->insert([
                 'website_id' => $id, 'hostname' => $external, 'canonical_hostname' => $old,
+                'rolled_back_cutover_id' => $cutover,
                 'created_at' => now(), 'updated_at' => now(),
             ]);
             return ['status' => 'ROLLED_BACK', 'website_id' => $id, 'cutover_id' => $cutover,
@@ -113,11 +114,41 @@ final class TransactionalDomainCutover
         }, 3);
     }
 
+    /** Trusted host attestation: only call after routing removal and origin verification. */
+    public function release(int $id, string $host, string $cutover, string $currentProof): array
+    {
+        if (config('remote.mode') || !Str::isUuid($cutover)
+            || !PendingPublisherDomains::validExternalHost($host)
+            || !preg_match('/^[a-f0-9]{64}$/D', $currentProof)) {
+            throw new RuntimeException('Exact rollback identity and managed host proof required.');
+        }
+        return DB::transaction(function () use ($id, $host, $cutover, $currentProof) {
+            $site = Website::whereKey($id)->lockForUpdate()->firstOrFail();
+            $alias = DB::table('publisher_domain_aliases')->where('website_id', $id)
+                ->where('hostname', $host)->where('rolled_back_cutover_id', $cutover)->lockForUpdate()->first();
+            if (!$alias || $alias->cutover_id !== null || $alias->rollback_snapshot !== null
+                || !$site->active || $site->remote_server_id !== null || !$site->domain_verified_at
+                || !PlatformDomains::managed($site->domain) || $site->domain !== $alias->canonical_hostname
+                || DB::table('pending_publisher_domains')->where('website_id', $id)->exists()
+                || DB::table('websites')->whereRaw('LOWER(domain) = ?', [$host])->exists()
+                || !hash_equals($currentProof, app(DomainRoutePreparation::class)->proof($site->domain) ?? '')) {
+                throw new RuntimeException('Rollback reservation changed; release refused.');
+            }
+            $claim = DB::table('publisher_hostname_claims')->where('hostname', $host)->lockForUpdate()->first();
+            if (!$claim || $claim->claim_type !== 'alias' || (int) $claim->claim_id !== (int) $alias->id) {
+                throw new RuntimeException('Hostname reservation identity changed.');
+            }
+            DB::table('publisher_domain_aliases')->where('id', $alias->id)->delete();
+            return ['status' => 'RELEASED', 'website_id' => $id, 'cutover_id' => $cutover,
+                'released_hostname' => $host, 'current_hostname' => $site->domain];
+        }, 3);
+    }
+
     public function status(int $id): array
     {
         $site = Website::findOrFail($id);
         $aliases = DB::table('publisher_domain_aliases')->where('website_id', $id)->get([
-            'hostname', 'canonical_hostname', 'cutover_id',
+            'hostname', 'canonical_hostname', 'cutover_id', 'rolled_back_cutover_id',
         ]);
         return ['website_id' => $id, 'current_hostname' => $site->domain,
             'active' => $site->active, 'aliases' => $aliases->all(),
