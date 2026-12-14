@@ -3,6 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Licence;
+use App\Models\CustomerAccount;
+use App\Tenancy\PendingDomainProbe;
+use App\Tenancy\PendingDomainTlsReadiness;
 use App\Models\Organisation;
 use App\Models\Plan;
 use App\Models\User;
@@ -71,6 +74,102 @@ final class SuperadminDomainOperationTest extends TestCase
         $this->assertNull($ops->claim());
         $ops->dismiss($site->id, $admin->id, $job['operation_key']);
         $this->assertDatabaseHas('publisher_domain_operations', ['operation_key' => $job['operation_key'], 'state' => 'dismissed']);
+    }
+
+    private function customer(Website $site, string $email = 'owner@example.org', bool $linked = true): CustomerAccount
+    {
+        $account = CustomerAccount::create(['name' => 'Customer', 'email' => $email,
+            'password' => 'TestPassword123!'])->fresh();
+        if ($linked) {
+            DB::table('customer_organisations')->insert([
+                'customer_account_id' => $account->id, 'organisation_id' => $site->organisation_id,
+            ]);
+        }
+        return $account;
+    }
+
+    private function attest(Website $site, object $pending): void
+    {
+        $this->travel(2)->seconds();
+        $domains = app(PendingPublisherDomains::class);
+        $this->assertTrue($domains->verify($site->id, fn () => [['txt' => 'news-platform='.$pending->verification_token]]));
+        $resolver = fn ($name, $type) => match ($type) {
+            DNS_TXT => [['txt' => 'news-platform='.$pending->verification_token]],
+            DNS_A => [['ip' => '8.8.8.8']],
+            DNS_AAAA => [],
+        };
+        $this->assertTrue(app(PendingDomainTlsReadiness::class)->record($site->id, '8.8.8.8',
+            app(PendingDomainProbe::class)->proof($pending->hostname), $resolver));
+    }
+
+    public function test_customer_connection_waits_for_fresh_tls_without_second_approval(): void
+    {
+        [$site, $pending] = $this->fixture();
+        $account = $this->customer($site);
+        $ops = app(PublisherDomainOperations::class);
+        $url = 'https://admin.example.com/platform-admin/customer/publishers/'.$site->id.'/domains';
+        $this->actingAs($account, 'customer')->withSession([
+            'customer_id' => $account->id, 'customer_version' => $account->session_version,
+        ]);
+        $this->get($url)->assertOk()->assertSee('Connect a custom domain');
+        $this->post($url, ['action' => 'connect', 'hostname' => $pending->hostname, 'confirm' => '1'])->assertRedirect();
+        $row = DB::table('publisher_domain_operations')->where('website_id', $site->id)->first();
+        $this->assertSame('waiting_dns', $row->state);
+        $this->assertSame('customer', $row->actor_kind);
+        $this->assertNull($ops->claim());
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+        $this->attest($site, $pending);
+        $job = $ops->claim();
+        $this->assertSame($row->operation_key, $job['operation_key']);
+        $this->assertTrue($job['automatic']);
+        $this->assertSame((string) $pending->id, $job['target_id']);
+        $this->assertTrue($ops->finish($job['operation_key'], 'retry_dns'));
+        $this->assertNull($ops->claim(), 'Do not retry without a new host attestation.');
+        $this->attest($site, $pending);
+        $this->assertSame($row->operation_key, $ops->claim()['operation_key']);
+        $this->assertTrue($ops->finish($row->operation_key, 'verification_failed'));
+        $this->assertNull($ops->claim(), 'Never replay an uncertain cutover automatically.');
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+    }
+
+    public function test_customer_cannot_manage_another_publishers_hostname_or_operation(): void
+    {
+        [$site, $pending] = $this->fixture();
+        $account = $this->customer($site, 'unlinked@example.org', false);
+        $url = 'https://admin.example.com/platform-admin/customer/publishers/'.$site->id.'/domains';
+        $this->actingAs($account, 'customer')->withSession([
+            'customer_id' => $account->id, 'customer_version' => $account->session_version,
+        ]);
+        $this->get($url)->assertNotFound();
+        $this->post($url, ['action' => 'connect', 'hostname' => $pending->hostname, 'confirm' => '1'])->assertNotFound();
+        $this->assertDatabaseCount('publisher_domain_operations', 0);
+    }
+
+    public function test_revoked_customer_cannot_trigger_waiting_connection(): void
+    {
+        [$site, $pending] = $this->fixture();
+        $account = $this->customer($site);
+        $ops = app(PublisherDomainOperations::class);
+        $approval = $ops->connect($site->id, $account->id, 'customer', $pending->hostname);
+        DB::table('customer_organisations')->where('customer_account_id', $account->id)->delete();
+        $this->attest($site, $pending);
+        $this->assertNull($ops->claim());
+        $this->assertDatabaseHas('publisher_domain_operations', ['operation_key' => $approval->operation_key, 'state' => 'review']);
+    }
+
+    public function test_superadmin_uses_same_waiting_connection_and_can_cancel_before_activation(): void
+    {
+        [$site, $pending, $admin] = $this->fixture();
+        $this->actingAs($admin, 'platform')->withSession([
+            'platform.session.user' => $admin->id, 'platform.session.version' => $admin->session_version,
+        ]);
+        $url = 'https://admin.example.com/platform-admin/organisations/'.$site->organisation_id.'/sites/'.$site->id.'/pending-domain';
+        $this->post($url, ['hostname' => $pending->hostname, 'auto_connect' => '1', 'confirm' => '1'])->assertRedirect();
+        $this->assertDatabaseHas('publisher_domain_operations', ['website_id' => $site->id, 'state' => 'waiting_dns', 'actor_kind' => 'platform']);
+        $this->post($url.'/cancel', ['request_id' => $pending->id, 'confirm' => '1'])->assertRedirect();
+        $this->assertDatabaseMissing('pending_publisher_domains', ['id' => $pending->id]);
+        $this->assertDatabaseHas('publisher_domain_operations', ['website_id' => $site->id, 'state' => 'dismissed']);
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
     }
 
     public function test_queued_approval_blocks_conflicting_pending_request_cancellation(): void
