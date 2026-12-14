@@ -11,7 +11,7 @@ final class WordPressMigration{
  public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false,?array $production=null):WordPressImport{
   if($production!==null){
    $site=app(CurrentSite::class)->get();
-   if(!$bulkKey||!$compare||!$allowMissing||ProductionIncremental::options($site,$owner,$production['domain'],$production['baseline'],$production['fallback'])!==$production)throw new \RuntimeException('Invalid production incremental job.');
+   if(!$bulkKey||!$compare||!$allowMissing||ProductionIncremental::options($site,$owner,$production['domain'],$production['baseline'],$production['fallback'])!=$production)throw new \RuntimeException('Invalid production incremental job.');
   }elseif($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
   $report=$this->inspect($source,$zip,$compare);
   if($production!==null)$report['production_incremental']=$production;
@@ -86,9 +86,9 @@ final class WordPressMigration{
      if($job->status==='completed'||$job->status==='cancelled')return true;
      if((int)$job->user_id!==$owner)throw new \RuntimeException('Only the owner who previewed this migration can continue it.');
      $jobProduction=$job->report['production_incremental']??null;
-     if($jobProduction!==$production)throw new \RuntimeException('Production incremental jobs must be resumed with the original CLI options.');
+     if($jobProduction!=$production)throw new \RuntimeException('Production incremental jobs must be resumed with the original CLI options.');
      if($production!==null){
-      if(!$job->bulk_key||!($job->report['compare']??false)||!$job->allow_missing_media||ProductionIncremental::options(app(CurrentSite::class)->get(),$owner,$production['domain'],$production['baseline'],$production['fallback'])!==$production)throw new \RuntimeException('Invalid production incremental job.');
+      if(!$job->bulk_key||!($job->report['compare']??false)||!$job->allow_missing_media||ProductionIncremental::options(app(CurrentSite::class)->get(),$owner,$production['domain'],$production['baseline'],$production['fallback'])!=$production)throw new \RuntimeException('Invalid production incremental job.');
      }elseif($job->publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports require staging.');
      if($job->report['missing_media']>0&&!$job->allow_missing_media)throw new \RuntimeException('Upload the missing media or preview again with missing media permitted.');
      if($job->report['conflicts']>0)throw new \RuntimeException('Resolve existing article ID or slug conflicts before importing.');
