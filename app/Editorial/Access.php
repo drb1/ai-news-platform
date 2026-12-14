@@ -83,21 +83,24 @@ final class Access
         if (in_array($route, ['admin.generate','admin.applySuggestion','admin.approve','admin.revoke','admin.previewThumbnail','admin.previewAudio','admin.aiStatus','admin.aiJobs','admin.translationEdit','admin.translationSave'], true)) {
             return $this->publisher() && $this->can('articles.ai');
         }
-        if ($route === 'editorial.categories.delete') return $this->can('categories.delete');
-        if ($route === 'editorial.categories' || str_starts_with((string)$route, 'editorial.categories.')) return $this->can('categories.manage');
-        if ($route === 'editorial.media.editor-picker' || $route === 'editorial.media.image') return $this->publisher() || $this->can('media.manage') || $this->can('notices.manage');
-        if ($route === 'editorial.media' || str_starts_with((string)$route, 'editorial.media.')) return $this->can('media.manage');
-        if (in_array($route, ['reader.moderate','reader.screen','reader.decide'], true)) return $this->can('comments.moderate');
-        foreach ([
-            'publisher.shorts' => 'shorts.manage', 'editorial.notices' => 'notices.manage',
-            'editorial.ads' => 'ads.manage', 'editorial.sponsorship' => 'ads.manage',
-            'editorial.analytics' => 'analytics.view', 'publisher.readerSettings' => 'newsletter.manage',
-            'admin.automation' => 'ai.automation', 'cms.' => 'cms.content',
-        ] as $prefix => $permission) {
-            if ($route === $prefix || str_starts_with((string)$route, rtrim($prefix,'.').'.')) {
-                if (in_array($route, ['editorial.sponsorship.settings','cms.settings','cms.enquiries','cms.enquiry.status'], true)) return false;
-                return $this->can($permission);
-            }
+        if (in_array($route, ['editorial.media.editor-picker','editorial.media.image'], true)) {
+            return $this->publisher() || $this->can('media.manage') || $this->can('notices.manage') || $this->can('cms.content');
+        }
+        $groups = [
+            'categories.delete' => ['editorial.categories.delete'],
+            'categories.manage' => ['editorial.categories','editorial.categories.create','editorial.categories.update'],
+            'media.manage' => ['editorial.media','editorial.media.upload','editorial.media.update','editorial.media.download'],
+            'comments.moderate' => ['reader.moderate','reader.screen','reader.decide'],
+            'shorts.manage' => ['publisher.shorts','publisher.shorts.save','publisher.shorts.edit'],
+            'notices.manage' => ['editorial.notices','editorial.notices.new','editorial.notices.edit','editorial.notices.store','editorial.notices.update','editorial.notices.delete'],
+            'ads.manage' => ['editorial.ads','editorial.ads.new','editorial.ads.media','editorial.ads.edit','editorial.ads.create','editorial.ads.update','editorial.ads.optimisation','editorial.ads.status','editorial.sponsorship.articles','editorial.sponsorship.article.save','editorial.sponsorship.report','editorial.sponsorship.share','editorial.sponsorship.csv'],
+            'analytics.view' => ['editorial.analytics','editorial.analytics.export'],
+            'newsletter.manage' => ['publisher.readerSettings','publisher.readerSettings.save'],
+            'ai.automation' => ['admin.automation','admin.automation.save'],
+            'cms.content' => ['cms.index','cms.create','cms.store','cms.edit','cms.save','cms.translate','cms.ai.draft'],
+        ];
+        foreach ($groups as $permission => $routes) {
+            if (in_array($route, $routes, true)) return $this->can($permission);
         }
         return false;
     }
