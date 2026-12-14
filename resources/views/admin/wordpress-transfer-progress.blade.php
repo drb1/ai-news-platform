@@ -1,6 +1,7 @@
 <div data-transfer-content data-state="{{ $transfer->status }}" data-expired="{{ $transfer->expires_at->isPast()?1:0 }}">
 <section class="card"><div data-transfer-metrics><h2>2. Transfer #{{ $transfer->id }} · {{ str_replace('_',' ',$transfer->status) }}</h2>
 <p>Source: {{ $transfer->source_url??'Waiting for connector' }} · Token expires {{ $transfer->expires_at->format('Y-m-d H:i') }}</p>
+@if($transfer->incremental_baseline!==null)<p><strong>Incremental transfer</strong> · protected historical IDs through {{ $transfer->incremental_baseline }} · fallback category {{ $transfer->incremental_fallback }}. Historical records are compared only; new records become drafts until released.</p>@endif
 <p>Preflight {{ $transfer->audited }} / {{ $transfer->total }} · Import {{ $transfer->processed }} / {{ $transfer->total }}</p>
 @if(in_array($transfer->status,['importing','completed'],true))<p>Drafts created: {{ (int)($importCounts['imported_ready']??0)+(int)($importCounts['imported_held']??0) }} · Ready drafts {{ $importCounts['imported_ready']??0 }} · Held drafts {{ $importCounts['imported_held']??0 }} · Other records accounted for {{ max(0,$transfer->processed-(int)($importCounts['imported_ready']??0)-(int)($importCounts['imported_held']??0)) }}</p>@endif
 <progress aria-label="Preflight progress" max="{{ max(1,$transfer->total) }}" value="{{ $transfer->audited }}" style="width:100%"></progress>
@@ -14,7 +15,7 @@
 <form method="post" action="{{ route('publisher.wordpress.transferApprove',$transfer) }}">@csrf
 <label><input type="checkbox" name="confirm" value="1" required> I have reviewed the preflight report and authorise importing the listed source records as drafts.</label>
 <button class="button" type="submit">Approve import</button></form>
-<p>Connector v1.1 waits for approval and resumes automatically if running. With an older or paused connector, return to WordPress → Tools → News Platform Migration and click Start / Resume. A changed article or image still blocks import.</p>
+<p>Connector v1.2 waits for approval and resumes automatically if running. With an older or paused connector, return to WordPress → Tools → News Platform Migration and click Start / Resume. A changed article or image still blocks import.</p>
 @endif
 @if(in_array($transfer->status,['created','preflight','awaiting_approval','importing'],true))
 <p>An unfinished transfer already exists. Continue with your saved token, or renew it if lost or expired. Renewing the token does not restart the preflight or import.</p>
