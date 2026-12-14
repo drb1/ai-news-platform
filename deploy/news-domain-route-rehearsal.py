@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Explicit root-operated, reversible full-route rehearsal. Never activates a domain."""
 import argparse
-from pathlib import Path
 import subprocess
-import time
 
-from news_domain_host import BASE, DYNAMIC, checked, atomic_write
+from news_domain_host import BASE, DYNAMIC, checked, atomic_write, wait_for
 import news_domain_host as host_ops
 PROOF_PATH = "/.well-known/news-platform-cutover-proof"
 
@@ -68,11 +66,8 @@ def rehearse(website, plan, origin, app, apply):
     try:
         atomic_write(filename, yaml, mode=0o644, exclusive=True, temp_dir=BASE)
         created = True
-        for _ in range(5):
-            if all(verify(host, ip, plan["pending_proof"]) for ip in ("127.0.0.1", origin)):
-                break
-            time.sleep(2)
-        else:
+        if not wait_for(lambda: all(verify(host, ip, plan["pending_proof"])
+                                    for ip in ("127.0.0.1", origin))):
             raise ValueError("New full-route identity probe failed")
         for ip in ("127.0.0.1", origin):
             if request(host, ip, "/").rsplit("\n", 1)[-1] != "404":
@@ -88,13 +83,11 @@ def rehearse(website, plan, origin, app, apply):
         if created:
             host_ops.remove_exact_route(filename, yaml, missing_ok=False)
             print("REHEARSAL_ROUTE_REMOVED")
-    for _ in range(5):
-        if all(request(host, ip, PROOF_PATH).rsplit("\n", 1)[-1] == "404"
-               for ip in ("127.0.0.1", origin)):
-            print("RESTRICTED_ROUTING_RESTORED")
-            return 0
-        time.sleep(2)
-    raise ValueError("Full route removal has not been confirmed")
+    if not wait_for(lambda: all(request(host, ip, PROOF_PATH).rsplit("\n", 1)[-1] == "404"
+                                for ip in ("127.0.0.1", origin))):
+        raise ValueError("Full route removal has not been confirmed")
+    print("RESTRICTED_ROUTING_RESTORED")
+    return 0
 
 
 def get_plan(app, website, origin):
