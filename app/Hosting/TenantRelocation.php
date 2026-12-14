@@ -19,7 +19,7 @@ final class TenantRelocation{
  // Historical classification records contain UUID and embedded source identities.
  // Do not drop or silently transfer them until their remapping is implemented.
  // Pending custom-domain challenges must be cancelled, not exported to another installation.
- private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries','pending_publisher_domains','publisher_domain_aliases','publisher_domain_operations'];
+ private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries','pending_publisher_domains','publisher_domain_aliases','publisher_domain_operations','website_editorial_roles'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
