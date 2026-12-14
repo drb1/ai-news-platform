@@ -55,8 +55,12 @@ final class PublisherCustomerAccounts
         if ($account->active && $account->setup_hash === null && !CustomerSecurity::verified($account)) {
             $id = $account->id;
             DB::afterCommit(function () use ($id) {
-                if ($fresh = CustomerAccount::find($id)) {
-                    app(CustomerSecurity::class)->issue($fresh, 'verify');
+                try {
+                    if ($fresh = CustomerAccount::find($id)) {
+                        app(CustomerSecurity::class)->issue($fresh, 'verify');
+                    }
+                } catch (\Throwable $error) {
+                    \Illuminate\Support\Facades\Log::warning('Customer verification invitation needs retry', ['customer_id' => $id, 'exception' => get_class($error)]);
                 }
             });
         }
@@ -101,8 +105,12 @@ final class PublisherCustomerAccounts
             'email_verified_at' => null, 'session_version' => $account->session_version + 1])->save();
         $id = $account->id;
         DB::afterCommit(function () use ($id) {
-            if ($fresh = CustomerAccount::find($id)) {
-                app(CustomerSecurity::class)->issue($fresh, 'verify');
+            try {
+                if ($fresh = CustomerAccount::find($id)) {
+                    app(CustomerSecurity::class)->issue($fresh, 'verify');
+                }
+            } catch (\Throwable $error) {
+                \Illuminate\Support\Facades\Log::warning('Customer verification invitation needs retry', ['customer_id' => $id, 'exception' => get_class($error)]);
             }
         });
     }
