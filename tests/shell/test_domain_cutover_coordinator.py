@@ -40,7 +40,8 @@ class CoordinatorTest(unittest.TestCase):
                     host = NEW
                     aliases = [{"hostname": OLD, "canonical_hostname": NEW, "cutover_id": state["uuid"]}]
                 elif state["phase"] == "rolled_back":
-                    aliases = [{"hostname": NEW, "canonical_hostname": OLD, "cutover_id": None}]
+                    aliases = [{"hostname": NEW, "canonical_hostname": OLD, "cutover_id": None,
+                                "rolled_back_cutover_id": state["uuid"]}]
                 return {"website_id": website, "active": True, "current_hostname": host,
                         "aliases": aliases, "activation_enabled": outcome != "disabled"}
 
@@ -114,6 +115,48 @@ class CoordinatorTest(unittest.TestCase):
 
     def test_disabled_activation_never_writes_route(self):
         self.exercise("disabled")
+
+    def test_release_requires_route_absence_and_archives_exact_journal(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dynamic = root / "dynamic"
+            dynamic.mkdir()
+            cutover = "00000000-0000-4000-8000-000000000001"
+            state = {"website_id": 4, "active": True, "current_hostname": OLD,
+                     "aliases": [{"hostname": NEW, "canonical_hostname": OLD, "cutover_id": None,
+                                  "rolled_back_cutover_id": cutover}]}
+            response = {"status": "RELEASED", "website_id": 4, "cutover_id": cutover,
+                        "released_hostname": NEW, "current_hostname": OLD}
+            with patch.object(worker, "STATE_DIR", root / "state"), \
+                    patch.object(worker, "DYNAMIC", dynamic), \
+                    patch.object(worker, "status", return_value=state), \
+                    patch.object(worker, "identity", return_value=True), \
+                    patch.object(worker, "home", return_value=True), \
+                    patch.object(worker, "http_not_found", return_value=True), \
+                    patch.object(worker, "checked", return_value=""), \
+                    patch.object(worker, "artisan", return_value=response) as artisan:
+                worker.save(4, PLAN, "rolled_back", cutover)
+                journal = worker.load(4)
+                probe = dynamic / "news-pending-probe-4.yml"
+                probe.write_text("still present")
+                with self.assertRaisesRegex(ValueError, "cleanup not complete"):
+                    worker.release("app", 4, "8.8.8.8", journal, NEW, True)
+                artisan.assert_not_called()
+                probe.unlink()
+                foreign = dynamic / "another.yml"
+                foreign.write_text(NEW)
+                with self.assertRaisesRegex(ValueError, "still referenced"):
+                    worker.release("app", 4, "8.8.8.8", journal, NEW, True)
+                foreign.unlink()
+                with self.assertRaises(ValueError):
+                    worker.release("app", 4, "8.8.8.8", journal, OLD, True)
+                self.assertEqual(worker.release("app", 4, "8.8.8.8", journal, NEW, False), 0)
+                artisan.assert_not_called()
+                self.assertEqual(worker.release("app", 4, "8.8.8.8", journal, NEW, True), 0)
+                artisan.assert_called_once()
+                self.assertFalse(worker.journal_file(4).exists())
+                archived = root / "state" / "archive" / f"4-{cutover}.json"
+                self.assertEqual(json.loads(archived.read_text())["phase"], "released")
 
     def test_plan_and_route_are_bound_to_exact_pending_hostname(self):
         self.assertEqual(worker.validate_plan(PLAN, 4), PLAN)

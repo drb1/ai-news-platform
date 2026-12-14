@@ -42,6 +42,9 @@ final class PendingPublisherDomains
         }
         return DB::transaction(function () use ($websiteId, $host) {
             $site = $this->localActiveSite($websiteId);
+            if (DB::table('publisher_domain_aliases')->where('website_id', $websiteId)->exists()) {
+                throw ValidationException::withMessages(['domain' => 'Resolve the existing domain cutover or rollback reservation before preparing another hostname.']);
+            }
             $this->assertAvailable($host);
             $existing = DB::table('pending_publisher_domains')->where('website_id', $websiteId)->lockForUpdate()->first();
             if ($existing) {
