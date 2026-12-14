@@ -10,7 +10,10 @@ use Illuminate\Support\Str;
 
 final class PlatformOwnerController {
  public function create(Request $r,Organisation $organisation,int $website,OwnerAccounts $accounts){
-  $d=$r->validate(OwnerAccounts::rules(true));
+  $r->merge(['owner_email'=>strtolower(trim((string)$r->input('owner_email')))]);
+  $rules=OwnerAccounts::rules(true);
+  if(!config('remote.mode'))$rules['owner_email']=str_replace('|unique:users,email','',$rules['owner_email']);
+  $d=$r->validate($rules);
   [$site,$owner]=DB::transaction(function()use($organisation,$website,$d,$accounts){
    $org=Organisation::lockForUpdate()->findOrFail($organisation->id);
    $site=$org->websites()->findOrFail($website);
@@ -18,11 +21,27 @@ final class PlatformOwnerController {
    $lic=$org->licence()->with('plan')->lockForUpdate()->firstOrFail();
    $count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$org->id)->count();
    if(!$lic->isActive()||$count>=$lic->plan->editor_limit)throw ValidationException::withMessages(['owner_email'=>'Licence inactive or editor seat limit reached.']);
-   $owner=$accounts->create($site,$d);$accounts->audit('owner.created',$site,$owner);return [$site,$owner];
+   if(!config('remote.mode')&&!$site->remote_server_id){
+    $commercial=app(\App\Commercial\PublisherCustomerAccounts::class);
+    $customer=$commercial->assign($site,$d['owner_name'],$d['owner_email']);
+    $owner=$commercial->createOwner($site,$d,$customer);
+   }else $owner=$accounts->create($site,$d);
+   $accounts->audit('owner.created',$site,$owner);return [$site,$owner];
   });
-  $notice='Owner created.';
+  $notice='Owner created. For central hosting, the matching customer account is linked; use the customer dashboard to open the newsroom.';
   if($owner->password_setup_pending){$sent=$accounts->sendSetup($site,$owner);$notice.=$sent?' Setup email sent.':' Setup email pending: activate the website and configure SMTP, then resend.';}
   return redirect()->route('platform.organisation',$organisation)->with('notice',$notice);
+ }
+ public function linkCustomer(Request $r,Organisation $organisation,int $website,int $owner){
+  abort_if(config('remote.mode'),404);
+  $r->validate(['confirmed'=>'accepted']);
+  DB::transaction(function()use($organisation,$website,$owner){
+   $org=Organisation::lockForUpdate()->findOrFail($organisation->id);
+   $site=$org->websites()->whereNull('remote_server_id')->findOrFail($website);
+   $member=$site->members()->wherePivot('role','owner')->where('users.id',$owner)->whereNull('users.suspended_at')->firstOrFail();
+   app(\App\Commercial\PublisherCustomerAccounts::class)->linkExisting($site,$member);
+  },3);
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Existing owner linked to the matching customer account. No website or newsroom credentials were changed. New accounts must verify their email.');
  }
  public function editProfile(Request $r,Organisation $organisation,int $website,int $owner,OwnerAccounts $accounts){
   $site=$organisation->websites()->findOrFail($website);
@@ -38,6 +57,7 @@ final class PlatformOwnerController {
    if(User::whereRaw('LOWER(email) = ?',[$d['owner_email']])->where('id','!=',$user->id)->exists())throw ValidationException::withMessages(['owner_email'=>'This email address is already in use.']);
    $changed=$user->email!==$d['owner_email'];
    if($changed){
+    if(!config('remote.mode')&&($linked=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site))&&strtolower($linked->email)===strtolower($user->email))throw ValidationException::withMessages(['owner_email'=>'This is the linked customer owner. Changing the commercial identity requires verified ownership transfer, not a newsroom profile edit.']);
     // Invalidate old-email tokens before changing the identity. Do not allow the previous mailbox/password to retain access.
     $accounts->revoke($user);
     $user->forceFill(['email'=>$d['owner_email'],'password'=>Str::random(64),'password_setup_pending'=>true,'must_change_password'=>false]);
