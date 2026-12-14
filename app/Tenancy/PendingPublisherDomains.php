@@ -2,6 +2,7 @@
 
 namespace App\Tenancy;
 
+use App\Editorial\DomainVerification;
 use App\Models\Website;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -78,16 +79,8 @@ final class PendingPublisherDomains
             || !Carbon::parse($snapshot->expires_at)->isFuture()) {
             return false;
         }
-        $resolver ??= static fn (string $name) => @dns_get_record($name, DNS_TXT);
-        $rows = $resolver('_news-platform.'.$snapshot->hostname.'.');
-        $expected = 'news-platform='.$snapshot->verification_token;
-        $matched = false;
-        foreach (is_array($rows) ? $rows : [] as $row) {
-            if (hash_equals($expected, (string) ($row['txt'] ?? ''))) {
-                $matched = true;
-                break;
-            }
-        }
+        $matched = DomainVerification::ownershipStatus($snapshot->hostname, $snapshot->verification_token, $resolver)
+            === 'OWNERSHIP_VERIFIED';
         return DB::transaction(function () use ($websiteId, $snapshot, $matched) {
             $site = $this->localActiveSite($websiteId);
             $current = DB::table('pending_publisher_domains')->where('website_id', $websiteId)->lockForUpdate()->first();

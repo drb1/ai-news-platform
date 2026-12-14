@@ -173,6 +173,12 @@ final class TransactionalDomainCutoverTest extends TestCase
             DNS_A => [['ip' => '8.8.8.8']],
             DNS_AAAA => [],
         };
+        $this->assertSame('ORIGIN_MISMATCH', $aliases->plan($site->id, '8.8.8.8',
+            fn ($name, $type) => $type === DNS_AAAA ? [['ipv6' => '2001:4860:4860::8888']] : $wwwResolver($name, $type)
+        )['status']);
+        $this->assertSame('DNS_LOOKUP_FAILED', $aliases->plan($site->id, '8.8.8.8',
+            fn ($name, $type) => $type === DNS_A ? false : $wwwResolver($name, $type)
+        )['status']);
         $plan = $aliases->plan($site->id, '8.8.8.8', $wwwResolver);
         $this->assertSame('DNS_READY', $plan['status']);
         $this->assertSame($proof, $plan['expected_proof']);

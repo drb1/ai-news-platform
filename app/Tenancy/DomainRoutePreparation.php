@@ -18,14 +18,24 @@ final class DomainRoutePreparation
             $site = Website::where('domain', $host)->whereNull('remote_server_id')
                 ->where('active', true)->whereNotNull('domain_verified_at')->first();
             if ($site) {
-                return hash('sha256', 'news-platform-cutover-canonical-v1|'.$site->id.'|'.$host.'|'.$site->domain_token);
+                return self::canonicalMarker((int) $site->id, $host, $site->domain_token);
             }
         }
         if (PlatformDomains::managed($host)) {
             return null;
         }
         $pending = app(PendingDomainProbe::class)->proof($host);
-        return $pending ? hash('sha256', 'news-platform-cutover-pending-v1|'.$pending) : null;
+        return $pending ? self::pendingMarker($pending) : null;
+    }
+
+    private static function canonicalMarker(int $id, string $host, ?string $token): string
+    {
+        return hash('sha256', 'news-platform-cutover-canonical-v1|'.$id.'|'.$host.'|'.$token);
+    }
+
+    private static function pendingMarker(string $proof): string
+    {
+        return hash('sha256', 'news-platform-cutover-pending-v1|'.$proof);
     }
 
     public function plan(int $id, string $origin, ?callable $resolver = null): array
@@ -41,11 +51,11 @@ final class DomainRoutePreparation
         }
         $row = DB::table('pending_publisher_domains')->where('website_id', $id)->first();
         if (!$row || $row->hostname !== $report['pending_hostname'] || $row->original_hostname !== $report['current_hostname']
-            || !hash_equals($new, hash('sha256', 'news-platform-cutover-pending-v1|'.hash('sha256', 'news-platform-probe-v1|'.$row->id.'|'.$row->hostname.'|'.$row->verification_token)))) {
+            || !hash_equals($new, self::pendingMarker(PendingDomainProbe::marker($row)))) {
             return array_replace($report, ['status' => 'REQUEST_CHANGED']);
         }
         return $report + ['probe_path' => self::PATH, 'current_proof' => $old, 'pending_proof' => $new,
             'request_id' => (int) $row->id,
-            'expected_canonical_proof' => hash('sha256', 'news-platform-cutover-canonical-v1|'.$id.'|'.$row->hostname.'|'.$row->verification_token)];
+            'expected_canonical_proof' => self::canonicalMarker($id, $row->hostname, $row->verification_token)];
     }
 }
