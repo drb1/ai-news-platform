@@ -36,6 +36,18 @@ final class LaunchCatalogue
         return 'Shared '.self::TIERS[$tier]['name'].' (2026)';
     }
 
+    public static function cloudHostingName(string $tier):string
+    {
+        return 'Cloud '.self::TIERS[$tier]['name'].' (2026)';
+    }
+
+    public static function matchesHosting(string $tier,?string $name,?array $policy=null):bool
+    {
+        if($name===self::hostingName($tier))return $policy===null||($policy['type']??null)==='local';
+        if($name===self::cloudHostingName($tier))return $policy===null||($policy['type']??null)==='cloud';
+        return false;
+    }
+
     public static function managedTier(string $code): ?string
     {
         foreach([self::PREFIX,self::LEGACY_PREFIX] as $version){
@@ -61,16 +73,19 @@ final class LaunchCatalogue
         if(config('remote.mode'))return collect();
         $version=Plan::where('code',self::PREFIX.'managed-professional')->where('active',true)->exists()?self::PREFIX:self::LEGACY_PREFIX;
         $legacyNpr=['starter'=>[1999,19990],'professional'=>[3999,39990],'business'=>[7999,79990]];
+        $cloud=DB::table('hosting_packages')->whereIn('name',array_map(fn($key)=>self::cloudHostingName($key),array_keys(self::TIERS)))->where('active',true)->get();
+        $useCloud=$cloud->count()===3&&$cloud->every(fn($h)=>(\App\Hosting\StoragePolicy::decode($h->storage_policy)['type']??null)==='cloud'&&$h->price_pence>0);
         $rows=collect();
         foreach(self::TIERS as $key=>$tier){
             $plan=Plan::where('code',$version.'managed-'.$key)->where('active',true)->first();
-            $host=DB::table('hosting_packages')->where('name',self::hostingName($key))->where('active',true)->first();
+            $host=DB::table('hosting_packages')->where('name',$useCloud?self::cloudHostingName($key):self::hostingName($key))->where('active',true)->first();
             if(!$plan||!$host||$host->price_pence<=0||$plan->included_ai_daily===null)continue;
             $prices=PlanPrice::where('plan_id',$plan->id)->where('currency','GBP')->whereIn('period',['monthly','annual'])->where('amount_minor','>',0)->get()->keyBy('period');
             if(!$prices->has('monthly')||!$prices->has('annual'))continue;
             $storage=\App\Hosting\StoragePolicy::decode($host->storage_policy);
-            if(($storage['type']??null)!=='local')continue;
-            $rows->push(['tier'=>$key,'name'=>$tier['name'],'plan'=>$plan,'hosting'=>$host,'storage'=>(int)$storage['local_gib'],'prices'=>$prices,
+            if(!self::matchesHosting($key,$host->name,$storage))continue;
+            $storageType=$storage['type'];
+            $rows->push(['tier'=>$key,'name'=>$tier['name'],'plan'=>$plan,'hosting'=>$host,'storage'=>(int)$storage[$storageType==='cloud'?'cloud_gib':'local_gib'],'storage_type'=>$storageType,'prices'=>$prices,
                 'monthly'=>(int)$prices['monthly']->amount_minor+(int)$host->price_pence,
                 'annual'=>(int)$prices['annual']->amount_minor+12*(int)$host->price_pence,
                 'npr'=>$version===self::PREFIX?$tier['npr']:$legacyNpr[$key][0],'npr_annual'=>$version===self::PREFIX?$tier['npr_annual']:$legacyNpr[$key][1]]);
