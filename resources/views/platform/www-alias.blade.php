@@ -13,9 +13,9 @@
                 <label>A record name<input readonly value="{{ $wwwAlias->hostname }}"></label>
                 <label>A record value<input readonly value="{{ $domainOrigin ?: 'Ask the platform operator for the verified origin IPv4' }}"></label>
             </div>
-            <p class="muted">Use DNS-only IPv4. The operator must verify HTTPS before enabling the redirect.</p>
+            <p class="muted">Use DNS-only IPv4. Approve Connect and verify www in Domain publication &amp; recovery after DNS is ready.</p>
         @endif
-        <p class="muted">Disconnection and reservation release require the platform operator. Emergency primary-domain rollback disables this redirect automatically and retains the reservation until the operator verifies route cleanup.</p>
+        <p class="muted">Disconnection and reservation release are available in Domain publication &amp; recovery. Emergency primary-domain rollback disables this redirect automatically and retains the reservation until the operator verifies route cleanup.</p>
     @else
         <form method="post" action="{{ route('platform.sites.www.request',[$organisation,$site->id],false) }}">
             @csrf
