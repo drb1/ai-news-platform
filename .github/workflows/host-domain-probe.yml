@@ -15,3 +15,4 @@ jobs:
           bash -n deploy/news-pending-domain-probe.sh
           python3 tests/shell/test_pending_domain_probe.py
           python3 tests/shell/test_external_domain_reconcile.py
+          python3 tests/shell/test_domain_route_rehearsal.py
