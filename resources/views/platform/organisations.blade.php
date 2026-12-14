@@ -130,7 +130,8 @@
             @endforeach
         </fieldset>
         <details @if($errors->any()) open @endif>
-            <summary>3. Owner account (optional)</summary>
+            <summary>3. Customer and publisher owner (optional)</summary>
+            @if($packageOrder)<p class="muted">The approved order's customer email is the owner email; it is filled automatically if left blank.</p>@endif
             @include('platform.owner-fields',['optional'=>true])
         </details>
         <details @if($errors->any()) open @endif>
