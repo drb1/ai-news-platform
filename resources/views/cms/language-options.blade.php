@@ -1,0 +1,1 @@
+<datalist id="cms-language-codes">@foreach(['en','ne','hi','fr','es','de','it','pt','ja','ko','ar','ur','bn','ta','zh-hans','zh-hant','ru','uk','sw','id','tr','th','vi','he'] as $language)<option value="{{ $language }}">{{ \App\Cms\ContentLanguage::name($language) }}</option>@endforeach</datalist>
