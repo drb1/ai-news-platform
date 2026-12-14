@@ -1,0 +1,16 @@
+name: Host domain probe smoke test
+on:
+  pull_request:
+  push:
+    branches: [staging, main]
+permissions:
+  contents: read
+jobs:
+  probe-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bash syntax and isolated domain probe tests
+        run: |
+          bash -n deploy/news-pending-domain-probe.sh
+          python3 tests/shell/test_pending_domain_probe.py
