@@ -119,6 +119,9 @@
                     <span>@yield('title','Newsroom')</span>
                 </div>
                 <div class="newsroom-account">
+                    @if($role==='owner'&&!config('remote.mode'))
+                        <a href="https://{{ config('lnn.platform_host') }}/platform-admin/customer">Customer dashboard</a>
+                    @endif
                     <a href="{{ route('home') }}" target="_blank" rel="noopener">View website ↗</a>
                     <span class="newsroom-user">{{ auth()->user()?->name }}</span>
                     <form method="post" action="{{ route('logout') }}">
