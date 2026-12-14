@@ -153,7 +153,7 @@ final class TransactionalDomainCutoverTest extends TestCase
         $this->assertSame($pending->original_hostname, $site->fresh()->domain);
     }
 
-    public function test_optional_www_alias_is_reserved_verified_and_disconnected_before_rollback(): void
+    public function test_optional_www_alias_is_verified_and_emergency_rollback_retains_both_claims(): void
     {
         [$site, $pending, $resolver, $report] = $this->fixture();
         config(['custom-domain-management.cutover_enabled' => true]);
@@ -187,20 +187,24 @@ final class TransactionalDomainCutoverTest extends TestCase
             ->assertRedirect('https://'.$pending->hostname.'/news/story?edition=en');
         $this->get('https://'.$host.'/newsroom')->assertNotFound();
         $this->assertSame($pending->hostname, $site->fresh()->domain);
-        try {
-            $engine->rollback($site->id, $result['cutover_id']);
-            $this->fail('Primary rollback accepted while www alias is reserved.');
-        } catch (RuntimeException $e) {
-            $this->assertStringContainsString('rollback refused', $e->getMessage());
-        }
-        $this->assertSame('DISABLED', $aliases->disable($site->id, $row->id)['status']);
+        config(['custom-domain-management.cutover_enabled' => false]);
+        $this->assertSame('ROLLED_BACK', $engine->rollback($site->id, $result['cutover_id'])['status']);
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+        $this->assertTrue($site->fresh()->active);
+        $this->assertDatabaseHas('publisher_domain_aliases', [
+            'id' => $row->id, 'www_state' => 'disabled', 'www_verified_at' => null,
+        ]);
         $this->get('https://'.$host.'/')->assertNotFound();
         $this->get('https://'.$host.\App\Tenancy\VerifiedWwwAlias::PATH)->assertNotFound();
         $this->assertDatabaseHas('publisher_hostname_claims', ['hostname' => $host, 'claim_type' => 'alias']);
-        $this->assertSame('RELEASED', $aliases->release($site->id, $row->id, $host, $plan['canonical_proof'])['status']);
+        $this->assertDatabaseHas('publisher_hostname_claims', ['hostname' => $pending->hostname, 'claim_type' => 'alias']);
+        $this->get('https://'.$pending->original_hostname.DomainRoutePreparation::PATH)
+            ->assertOk()->assertContent($report['current_proof']);
+        $this->assertSame('RELEASED', $engine->release($site->id, $pending->hostname,
+            $result['cutover_id'], $report['current_proof'])['status']);
         $this->assertDatabaseMissing('publisher_hostname_claims', ['hostname' => $host]);
-        $this->assertSame('ROLLED_BACK', $engine->rollback($site->id, $result['cutover_id'])['status']);
-        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+        $this->assertDatabaseMissing('publisher_hostname_claims', ['hostname' => $pending->hostname]);
+        $this->assertDatabaseHas('publisher_hostname_claims', ['hostname' => $pending->original_hostname, 'claim_type' => 'canonical']);
     }
 
     public function test_stale_tls_refuses_activation(): void
