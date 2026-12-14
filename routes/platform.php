@@ -140,6 +140,7 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/organisations/{organisation}/sites/{website}/branding',[PlatformController::class,'updateBranding'])->whereNumber('website')->name('sites.branding');
   Route::get('/organisations/{organisation}/sites/{website}/branding/logo',[PlatformController::class,'brandingLogo'])->whereNumber('website')->name('sites.brandingLogo');
   Route::post('/organisations/{organisation}/sites/{website}/domain',[PlatformController::class,'changeDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-sites-domain:')->name('sites.domain');
+  Route::post('/organisations/{organisation}/sites/{website}/www-alias',[PlatformController::class,'requestWwwAlias'])->whereNumber('website')->middleware('throttle:5,1,platform-www-alias:')->name('sites.www.request');
   Route::post('/organisations/{organisation}/sites/{website}/pending-domain',[PlatformController::class,'preparePendingDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-pending-domain:')->name('sites.pending.request');
   Route::post('/organisations/{organisation}/sites/{website}/pending-domain/verify',[PlatformController::class,'verifyPendingDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-pending-domain:')->name('sites.pending.verify');
   Route::post('/organisations/{organisation}/sites/{website}/pending-domain/cancel',[PlatformController::class,'cancelPendingDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-pending-domain:')->name('sites.pending.cancel');
