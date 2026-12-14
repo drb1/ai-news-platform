@@ -180,9 +180,12 @@ def main():
     modes.add_argument("--disconnect", action="store_true")
     modes.add_argument("--release", action="store_true")
     parser.add_argument("--confirm-host")
+    parser.add_argument("--expected-target", help="Exact approved request, cutover or alias identity")
     args = parser.parse_args()
     with host_ops.host_context(args.website, run=checked) as (app, origin):
         value = validate_status(artisan(app, args.website), args.website)
+        if args.expected_target and str(value["alias"]["alias_id"]) != args.expected_target:
+            raise ValueError("Approved www alias identity changed")
         if args.disconnect or args.release:
             return disconnect(app, args.website, origin, value, args.confirm_host, args.release)
         plan = artisan(app, args.website, "--plan", "--origin-ip=" + origin)
