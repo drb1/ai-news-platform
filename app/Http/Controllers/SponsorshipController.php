@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{DB,URL};
 
 final class SponsorshipController{
  public function diagnostics(Access $access){
-  $access->requirePermission('ads.manage');$site=app(CurrentSite::class)->get();
+  $access->requireOwner();$site=app(CurrentSite::class)->get();
   $slots=app(PublicAdvertisements::class)->enabledSlots(app(Design::class)->current());
   $ads=Advertisement::with('media')->latest('id')->paginate(25);
   $states=[];
