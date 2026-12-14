@@ -10,7 +10,7 @@ final class EnforcePublisherAccount {
   $user=Auth::guard('web')->user();
   if(!$user)return $next($r);
   $sso=$r->session()->get('publisher_customer_sso');
-  $ssoValid=is_array($sso)&&($sso['user_id']??null)===$user->id&&app(\App\Commercial\PublisherOwnerSignIn::class)->validSession($sso,app(\App\Tenancy\CurrentSite::class)->get());
+  $ssoValid=is_array($sso)&&($sso['user_id']??null)===$user->id&&($sso['hostname']??null)===strtolower($r->getHost())&&app(\App\Commercial\PublisherOwnerSignIn::class)->validSession($sso,app(\App\Tenancy\CurrentSite::class)->get());
   if(($sso!==null&&!$ssoValid)||$user->suspended_at||($user->password_setup_pending&&!$ssoValid)||(int)$r->session()->get('publisher_session_version',0)!==(int)$user->session_version){
    Auth::guard('web')->logout();$r->session()->invalidate();$r->session()->regenerateToken();
    if($r->expectsJson())return response()->json(['message'=>'Sign in again.'],401);
