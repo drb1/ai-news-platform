@@ -87,5 +87,24 @@ class ReconcileTest(unittest.TestCase):
                 worker.validate_operation(invalid)
 
 
+    def test_automatic_approval_retries_only_before_cutover_invocation(self):
+        job = {"operation_key": "00000000-0000-4000-8000-000000000001",
+               "website_id": 4, "action": "activate", "target_id": "15",
+               "hostname": "publisher.example.org", "automatic": True}
+        with patch.object(worker, "checked", side_effect=[json.dumps({"operation": job}), ""]) as cli, \
+                patch.object(worker, "run", return_value=subprocess.CompletedProcess([], 2, "TLS_PROBE=PENDING\n", "")) as runner:
+            self.assertTrue(worker.process_approved_operation("app"))
+            runner.assert_called_once()
+            self.assertIn("--result=retry_dns", cli.call_args_list[1].args[0])
+        with patch.object(worker, "checked", side_effect=[json.dumps({"operation": job}), ""]) as cli, \
+                patch.object(worker, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, "TLS_PROBE=PASS\n", ""),
+                    subprocess.CompletedProcess([], 1, "CUTOVER_FAILED\n", ""),
+                ]) as runner:
+            self.assertTrue(worker.process_approved_operation("app"))
+            self.assertEqual(runner.call_count, 2)
+            self.assertIn("--result=verification_failed", cli.call_args_list[1].args[0])
+
+
 if __name__ == "__main__":
     unittest.main()
