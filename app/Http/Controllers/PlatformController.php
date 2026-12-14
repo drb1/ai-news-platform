@@ -158,6 +158,7 @@ class PlatformController {
  }
  public function changeDomain(Request $r,Organisation $organisation,int $website){
   $site=$organisation->websites()->findOrFail($website);
+  if(\App\Models\CustomDomainConnection::where('website_id',$site->id)->exists())throw ValidationException::withMessages(['domain'=>'Remove the automated custom domain connection first.']);
   $r->merge(['domain'=>PlatformDomains::domainFor((string)$r->input('domain'),$organisation->slug)]);
   $d=$r->validate(['domain'=>$this->domainRules($site),'confirm_domain_change'=>'accepted']);
   DB::transaction(function()use($organisation,$website,$d){
@@ -171,6 +172,21 @@ class PlatformController {
    $this->audit('website.domain_changed',$site,['from'=>$old,'to'=>$site->domain]);
   });
   return redirect()->route('platform.organisation',$organisation)->with('notice','Domain saved. Verify DNS and configure TLS before reactivating. Update OAuth callbacks and any external integrations.');
+ }
+ public function connectCustomDomain(Request $r,Organisation $organisation,int $website){
+  $site=$organisation->websites()->findOrFail($website);
+  $d=$r->validate(['hostname'=>'required|string|max:253','www'=>'nullable|boolean','confirm'=>'accepted']);
+  try{$c=app(\App\Tenancy\CustomDomains::class)->request($site,$d['hostname'],$r->boolean('www'));}
+  catch(\RuntimeException $e){throw ValidationException::withMessages(['hostname'=>$e->getMessage()]);}
+  $this->audit('website.custom_domain_requested',$site,['hostname'=>$c->hostname,'www'=>$c->www_host]);
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Domain registered. Add the DNS records below; routing and HTTPS verification are automatic.');
+ }
+ public function removeCustomDomain(Request $r,Organisation $organisation,int $website){
+  $r->validate(['confirm'=>'accepted']);$site=$organisation->websites()->findOrFail($website);
+  try{app(\App\Tenancy\CustomDomains::class)->remove($site);}
+  catch(\RuntimeException $e){throw ValidationException::withMessages(['hostname'=>$e->getMessage()]);}
+  $this->audit('website.custom_domain_removed',$site);
+  return redirect()->route('platform.organisation',$organisation)->with('notice','Custom domain removed; the original managed domain is retained. The route is removed on the next host reconciliation.');
  }
  public function addSite(Request $r,Organisation $organisation){
   if(config('remote.mode')||$organisation->websites()->whereNotNull('remote_server_id')->exists())throw ValidationException::withMessages(['domain'=>'A dedicated remote installation supports one publisher website.']);
