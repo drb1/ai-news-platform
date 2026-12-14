@@ -12,7 +12,7 @@ class RequireEditor {
   $access=app(Access::class);
   abort_unless($request->user()&&$access->member()&&$access->permitsCustomRoute($request->route()?->getName()),403);
   app(Entitlements::class)->require('cms');
-  if($access->custom()&&($article=$request->route('article'))!==null){
+  if($access->custom()&&!$request->routeIs('editorial.sponsorship.article.save')&&($article=$request->route('article'))!==null){
    if(!$article instanceof Article)$article=Article::findOrFail($article);
    $access->article($article);
   }
