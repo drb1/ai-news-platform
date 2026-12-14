@@ -39,7 +39,7 @@ final class PreviousDomainRedirect
             return null;
         }
         // Use the database-approved host, never a request-supplied redirect destination.
-        // Preserve the encoded path and query without carrying credentials or fragments.
+        // Preserve the encoded public path and query; private routes are excluded above.
         $uri = $request->getRequestUri();
         if (!str_starts_with($uri, '/') || str_starts_with($uri, '//')
             || preg_match('/[\x00-\x1f\x7f\\\\]/', $uri)) {
