@@ -143,8 +143,20 @@ class PlatformController {
   });}catch(\Throwable $e){$brand->cleanup($site,$written);throw $e;}
   return redirect()->route('platform.organisation',$org)->with('notice',!empty($d['remote_server_id'])?'Remote publisher registered. Initialize the assigned installation, configure its DNS/TLS and owner locally.':($offer?'Publisher created with the selected software and hosting terms. No payment was collected. Follow the setup checklist before launch.':'Publisher created. Configure DNS and TLS before activation. Manage the owner account below. Email setup requires activation and SMTP. AI access follows the selected mode; dedicated buckets can be verified on the publisher detail page.'));
  }
+ public function requestWwwAlias(Request $request,Organisation $organisation,int $website){
+  $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
+  abort_if(config('remote.mode'),404);
+  $request->validate(['confirm'=>'accepted']);
+  try{
+   $alias=app(\App\Tenancy\VerifiedWwwAlias::class)->request($site->id);
+  }catch(\RuntimeException $e){
+   return back()->withErrors(['www_alias'=>'Unable to prepare www alias. Verify the active external cutover and hostname availability.']);
+  }
+  $this->audit('website.www_alias_requested',$site,['hostname'=>$alias->hostname,'alias_id'=>$alias->id]);
+  return back()->with('notice','WWW alias reserved. Configure DNS and ask the platform operator to verify HTTPS.');
+ }
  public function organisation(Organisation $organisation){
-  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'wwwAliases'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('www_state')->get()->keyBy('website_id'),'activeCutovers'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('cutover_id')->get(['website_id','canonical_hostname'])->keyBy('website_id'),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
  }
  public function preparePendingDomain(Request $r,Organisation $organisation,int $website){
   abort_if(config('remote.mode'),404);
