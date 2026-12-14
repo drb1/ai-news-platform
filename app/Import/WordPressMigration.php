@@ -8,12 +8,17 @@ use Illuminate\Support\Facades\{DB,Storage,Log};
 use Illuminate\Support\Str;
 
 final class WordPressMigration{
- public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false,?array $production=null):WordPressImport{
+ public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false,?array $production=null,?int $connector=null):WordPressImport{
   if($production!==null){
    $site=app(CurrentSite::class)->get();
    if(!$bulkKey||!$compare||!$allowMissing||ProductionIncremental::options($site,$owner,$production['domain'],$production['baseline'],$production['fallback'])!=$production)throw new \RuntimeException('Invalid production incremental job.');
   }elseif($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
+  if($connector!==null){
+   if($production!==null||$publish||!$compare||!$allowMissing||count($source['articles'])!==1)throw new \RuntimeException('Connector incremental jobs must be single-record drafts.');
+   ConnectorIncremental::plan(ConnectorIncremental::transfer($connector,$owner),$source['articles'][0]);
+  }
   $report=$this->inspect($source,$zip,$compare);
+  if($connector!==null)$report['incremental_connector']=$connector;
   if($production!==null)$report['production_incremental']=$production;
   return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip,'bulk_key'=>$bulkKey])->refresh();
  }
@@ -75,16 +80,22 @@ final class WordPressMigration{
   [$bytes,$ext]=$image;$path=\App\Editorial\MediaObjects::newPath('articles','wp-'.Str::uuid().'.'.$ext);
   $written[]=$path;\App\Editorial\MediaObjects::put($path,$bytes);return $path;
  }
- public function advance(int $jobId,int $owner,int $batch=5,?array $production=null):WordPressImport{
+ public function advance(int $jobId,int $owner,int $batch=5,?array $production=null,?int $connector=null):WordPressImport{
   // Each article and its associated progress update commit together; a later
   // request can resume a partially completed import without duplicate rows.
   for($i=0;$i<max(1,min(20,$batch));$i++){
    $written=[];
    try{
-    $done=DB::transaction(function()use($jobId,$owner,&$written,$production){
+    $done=DB::transaction(function()use($jobId,$owner,&$written,$production,$connector){
      $job=WordPressImport::lockForUpdate()->findOrFail($jobId);
      if($job->status==='completed'||$job->status==='cancelled')return true;
      if((int)$job->user_id!==$owner)throw new \RuntimeException('Only the owner who previewed this migration can continue it.');
+     $connectorTransfer=null;
+     if(($job->report['incremental_connector']??null)!=$connector)throw new \RuntimeException('Incremental connector jobs must be resumed through their transfer.');
+     if($connector!==null){
+      if($production!==null||$job->publish||!$job->allow_missing_media||!($job->report['compare']??false))throw new \RuntimeException('Invalid connector incremental job.');
+      $connectorTransfer=ConnectorIncremental::transfer($connector,$owner,$jobId);
+     }
      $jobProduction=$job->report['production_incremental']??null;
      if($jobProduction!=$production)throw new \RuntimeException('Production incremental jobs must be resumed with the original CLI options.');
      if($production!==null){
@@ -95,6 +106,7 @@ final class WordPressMigration{
      $row=$job->payload[$job->processed]??null;if(!$row)throw new \RuntimeException('Import payload unavailable.');
      $site=app(CurrentSite::class)->get();$lockedSite=Website::lockForUpdate()->findOrFail($site->id);
      if($production!==null){ProductionIncremental::assertTarget($lockedSite,$owner);if($lockedSite->domain!==$production['domain'])throw new \RuntimeException('Target domain changed; stop this import.');}
+     if($connectorTransfer)ConnectorIncremental::eligible($lockedSite,$owner);
      $existing=Article::where('legacy_id',$row['legacy_id'])->first();
      if($existing){
       if($existing->slug!==$row['slug']||($existing->legacy_data['source']??null)!==($row['legacy_data']['source']??'wordpress'))throw new \RuntimeException('Article ID collision.');
@@ -109,9 +121,14 @@ final class WordPressMigration{
        // Do not automatically charge the publisher for translations during catch-up.
        $row['defer_translation']=true;
       }
+      if($connectorTransfer){
+       $categoryPlan=ConnectorIncremental::plan($connectorTransfer,$row);
+       $row['migration_issues']=array_values(array_unique(array_merge($row['migration_issues']??[],$categoryPlan['issues'])));
+       $row['defer_translation']=true;
+      }
       $zip=$this->openZip($job->media_zip);
       try{
-       if($production!==null){
+       if($production!==null||$connectorTransfer){
         $missing=(int)($row['unresolved_inline']??0);
         if(($row['has_image']??false)&&!$row['image'])$missing++;
         if($row['image']&&!$this->image($zip,$row['image']))$missing++;

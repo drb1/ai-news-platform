@@ -153,4 +153,64 @@ final class WordPressTransferTest extends TestCase{
   $previous()->post($host.'/newsroom/wordpress-import/recovery/placeholder',['asset_id'=>'bad'])->assertRedirect($host.'/newsroom/wordpress-import/recovery')->assertSessionHasErrors('asset_id');
   $previous()->post($host.'/newsroom/wordpress-import/recovery/placeholder',[])->assertRedirect($host.'/newsroom/wordpress-import/recovery')->assertSessionHas('notice');
  }
+
+ public function test_incremental_connector_uses_completed_baseline_and_never_restores_or_overwrites_history():void{
+  [$site,$owner,$previous,$unused,$host]=$this->fixtures();
+  config(['lnn.deployment_role'=>'production']);
+  $index=$host.'/newsroom/wordpress-import/transfer';
+  $endpoint=$host.'/migration/wordpress/receive';
+  $historical=$this->row(383);
+  $before=app(CurrentSite::class)->run($site,function()use($previous,$owner,$historical){
+   \App\Models\Category::firstOrCreate(['slug'=>'incremental-known'],['name_en'=>'Known','name_ne'=>'Known']);
+   $source=app(\App\Import\WordPressExport::class)->readRows([$historical['article']],'en');
+   $migration=app(\App\Import\WordPressMigration::class);
+   $job=$migration->preview($source,null,true,false,$owner->id);
+   $migration->advance($job->id,$owner->id);
+   $a=Article::where('legacy_id',383)->sole();
+   $a->update(['title'=>'Local editorial correction','status'=>'published','revision'=>2]);
+   $previous->update(['status'=>'completed','source_url'=>'https://old.example/','through'=>384,'total'=>2,'audited'=>2,'processed'=>2,'audit_cursor'=>384,'import_cursor'=>384,'quarantined'=>1]);
+   return $a->fresh()->getRawOriginal();
+  });
+  $this->actingAs($owner)->get($index)->assertOk()->assertSee('Incremental — new articles only');
+  $response=$this->post($index,['mode'=>'incremental','language'=>'ne','fallback_category'=>'incremental-known'])->assertOk();
+  $token=$response->viewData('token');
+  $this->assertIsString($token);
+  $t=app(CurrentSite::class)->run($site,fn()=>WordPressTransfer::latest('id')->firstOrFail());
+  $this->assertSame(384,$t->incremental_baseline);$this->assertSame('en',$t->language);
+  $push=fn($d)=>$this->postJson($endpoint,$d,['Authorization'=>'Bearer '.$token]);
+  $push(['op'=>'begin','source_url'=>'https://old.example/','through'=>386,'total'=>4])->assertStatus(422);
+  $push(['op'=>'begin','incremental_protocol'=>1,'source_url'=>'https://wrong.example/','through'=>386,'total'=>4])->assertStatus(409);
+  $push(['op'=>'begin','incremental_protocol'=>1,'source_url'=>'https://old.example/','through'=>386,'total'=>4])->assertOk()->assertJsonPath('incremental_baseline',384);
+  $changed=$this->row(383,'Changed at source');
+  $missingHistorical=$this->row(384);
+  $clean=$this->row(385);
+  $clean['article']['categories_and_tags']=[['id'=>1,'name'=>'Known','slug'=>'incremental-known','taxonomy'=>'category','parent'=>0]];
+  $held=$this->row(386);
+  $held['article']['categories_and_tags']=[['id'=>2,'name'=>'Unknown','slug'=>'incremental-unknown','taxonomy'=>'category','parent'=>0]];
+  foreach([$changed,$missingHistorical,$clean,$held] as $row)$push($row)->assertOk();
+  $push(['op'=>'finish'])->assertOk()->assertJsonPath('status','awaiting_approval')->assertJsonPath('existing',1)->assertJsonPath('quarantined',1)->assertJsonPath('ready',1)->assertJsonPath('held',1);
+  $this->assertDatabaseMissing('articles',['website_id'=>$site->id,'legacy_id'=>385]);
+  $this->post($index.'/'.$t->id.'/approve',['confirm'=>1])->assertRedirect();
+  foreach([$changed,$missingHistorical,$clean,$held] as $row)$push($row)->assertOk();
+  $push(['op'=>'finish'])->assertOk()->assertJsonPath('status','completed');
+  $items=app(CurrentSite::class)->run($site,fn()=>WordPressTransferItem::where('wordpress_transfer_id',$t->id)->get()->keyBy('legacy_id'));
+  $this->assertSame('existing',$items->get(383)->state);
+  $this->assertStringContainsString('Source changed',$items->get(383)->report['details']);
+  $this->assertSame('quarantined',$items->get(384)->state);
+  $this->assertSame('imported_ready',$items->get(385)->state);
+  $this->assertSame('imported_held',$items->get(386)->state);
+  app(CurrentSite::class)->run($site,function()use($before){
+   $this->assertSame($before,Article::where('legacy_id',383)->sole()->getRawOriginal());
+   $this->assertFalse(Article::where('legacy_id',384)->exists());
+   $this->assertFalse(\App\Models\Category::where('slug','incremental-unknown')->exists());
+   $new=Article::where('legacy_id',385)->sole();$this->assertSame('draft',$new->status);$this->assertFalse($new->import_translation);
+   $held=Article::where('legacy_id',386)->sole();$this->assertSame('draft',$held->status);$this->assertSame('incremental-known',$held->category->slug);
+  });
+  $this->post($index.'/'.$t->id.'/release',['items'=>[$items->get(385)->id,$items->get(386)->id],'confirm'=>1])->assertRedirect();
+  $this->assertDatabaseHas('articles',['website_id'=>$site->id,'legacy_id'=>385,'status'=>'published']);
+  $this->assertDatabaseHas('articles',['website_id'=>$site->id,'legacy_id'=>386,'status'=>'draft']);
+  $this->post($index,['mode'=>'incremental','language'=>'en','fallback_category'=>'incremental-known'])->assertOk();
+  $next=app(CurrentSite::class)->run($site,fn()=>WordPressTransfer::latest('id')->firstOrFail());
+  $this->assertSame(386,$next->incremental_baseline);
+ }
 }

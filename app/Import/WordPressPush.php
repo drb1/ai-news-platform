@@ -25,11 +25,15 @@ final class WordPressPush{
   app(Entitlements::class)->require('cms');return $t;
  }
  public function status(WordPressTransfer $t):array{
-  return $t->only(['id','status','source_url','through','total','audit_cursor','import_cursor','audited','processed','media_bytes','ready','held','quarantined','existing']);
+  return $t->only(['id','status','source_url','through','total','audit_cursor','import_cursor','audited','processed','media_bytes','ready','held','quarantined','existing','incremental_baseline']);
  }
  public function begin(WordPressTransfer $t,array $d):array{
   $url=$d['source_url']??null;$through=$d['through']??null;$total=$d['total']??null;
   abort_unless(is_string($url)&&strlen($url)<=500&&filter_var($url,FILTER_VALIDATE_URL)&&in_array(parse_url($url,PHP_URL_SCHEME),['http','https'],true)&&!parse_url($url,PHP_URL_USER)&&!parse_url($url,PHP_URL_PASS)&&is_int($through)&&$through>0&&is_int($total)&&$total>0&&$total<=1000000&&$total<=$through,422,'Invalid source manifest.');
+  if($t->incremental_baseline!==null){
+   abort_unless(($d['incremental_protocol']??null)===1,422,'Install migration connector v1.2 or newer for incremental transfers.');
+   abort_unless($t->source_url===$url&&$through>=$t->incremental_baseline,409,'Source differs from the completed transfer or its archive is behind the reviewed baseline.');
+  }
   if($t->status==='created')$t->update(['source_url'=>$url,'through'=>$through,'total'=>$total,'status'=>'preflight']);
   else abort_unless($t->source_url===$url&&$t->through===$through&&$t->total===$total,409,'Source manifest changed; create a new transfer.');
   return $this->status($t);
@@ -82,9 +86,18 @@ final class WordPressPush{
     $source=app(WordPressExport::class)->readRowsResilient([$row],$t->language);
     $quarantine=$source['quarantine']??[];$state='quarantined';$report=$quarantine[0]??[];
     if($source['articles']){
-     [$zip,$bytes]=$this->archive($source,$media,$t->id);
+     if($t->incremental_baseline===null||$id>$t->incremental_baseline)[$zip,$bytes]=$this->archive($source,$media,$t->id);
      $preview=$migration->inspect($source,$zip,true);$report=$preview['preview'][0];$r=$source['articles'][0];
      $state=match($report['status']){'Conflict'=>'quarantined','Existing','Review'=>'existing',default=>($report['missing']||!empty($r['migration_issues'])?'held':'ready')};
+     if($t->incremental_baseline!==null){
+      if($report['status']==='Review')$report['details']='Source changed or comparison baseline unavailable; existing editorial record retained.';
+      if($report['status']==='New'&&$id<=$t->incremental_baseline){
+       $state='quarantined';$report['details']='Missing historical ID at or below completed transfer baseline; no automatic restoration.';$report['missing']=0;
+      }elseif($report['status']==='New'){
+       $plan=ConnectorIncremental::plan($t,$r);
+       if($plan['issues']){$state='held';$report['details']=trim(implode('; ',array_filter([$report['details']??'',implode('; ',$plan['issues'])])));}
+      }
+     }
     }
     DB::transaction(function()use($t,$id,$digest,$state,$report,$bytes){
      WordPressTransferItem::create(['wordpress_transfer_id'=>$t->id,'legacy_id'=>$id,'digest'=>$digest,'state'=>$state,'report'=>$report]);
@@ -97,14 +110,19 @@ final class WordPressPush{
       [$zip,$bytes]=$this->archive($source,$media,$t->id);$preview=$migration->inspect($source,$zip,true);$p=$preview['preview'][0];
       abort_if($p['status']==='Conflict',409,'Target article conflicts; review manually.');
       if($p['missing'])$source['articles'][0]['migration_issues'][]='Missing or unsupported media: '.$p['details'];
+      if($t->incremental_baseline!==null){
+       $plan=ConnectorIncremental::plan($t,$source['articles'][0]);
+       $source['articles'][0]['migration_issues']=array_values(array_unique(array_merge($source['articles'][0]['migration_issues']??[],$plan['issues'])));
+       if($item->state==='held')$source['articles'][0]['migration_issues'][]='Preflight requires editorial review.';
+      }
       // No paid translation before explicit release, even on production.
       $source['articles'][0]['defer_translation']=true;
-      DB::transaction(function()use($item,$migration,$source,$zip,$t){$job=$migration->preview($source,$zip,true,false,$t->user_id,null,true);$item->update(['job_id'=>$job->id]);});
+      DB::transaction(function()use($item,$migration,$source,$zip,$t){$job=$migration->preview($source,$zip,true,false,$t->user_id,null,true,null,$t->incremental_baseline!==null?$t->id:null);$item->update(['job_id'=>$job->id]);});
       $zip=null;
      }
      $job=WordPressImport::findOrFail($item->job_id);
      abort_unless((int)$job->user_id===(int)$t->user_id&&in_array($job->status,['ready','running','completed'],true),409,'Pending import cannot resume.');
-     $job=$migration->advance($job->id,$t->user_id,1);abort_unless($job->status==='completed',409,'Import remains pending.');
+     $job=$migration->advance($job->id,$t->user_id,1,null,$t->incremental_baseline!==null?$t->id:null);abort_unless($job->status==='completed',409,'Import remains pending.');
      $result=$job->report['results'][0]??[];$a=Article::find($result['article_id']??0);
      $item->article_id=$a?->id;$item->article_revision=$a?->revision;
      $item->state=$job->imported?($result['status']==='held_draft'?'imported_held':'imported_ready'):'existing';

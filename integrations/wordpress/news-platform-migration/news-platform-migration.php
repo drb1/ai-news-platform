@@ -2,7 +2,7 @@
 /**
  * Plugin Name: News Platform Migration
  * Description: Push public WordPress articles and referenced local media to a publisher's News Platform migration wizard.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires at least: 6.2
  * Requires PHP: 8.0
  * License: GPL-2.0-or-later
@@ -117,7 +117,7 @@ final class News_Platform_Migration {
   if(strlen($path)>500||preg_match('/[\x00-\x1f\\\\]/',$path)||preg_match('~(?:^|/)\.\.?(?:/|$)~',$path)||!preg_match('~\.(?:jpe?g|png|webp|gif|bmp)$~iD',$path))return null;
   return $path;
  }
- private static function article(int $id):array{
+ private static function article(int $id,bool $includeMedia=true):array{
   global $wpdb;
   $p=get_post($id,ARRAY_A,'raw');
   if(!$p||$p['post_type']!=='post'||$p['post_status']!=='publish'||$p['post_password']!=='')throw new RuntimeException('Source post changed during transfer.');
@@ -144,6 +144,7 @@ final class News_Platform_Migration {
   $row['featured_image']=$thumb?(string)wp_get_attachment_url($thumb):null;
   $attached=$thumb?get_post_meta($thumb,'_wp_attached_file',true):null;
   $row['featured_image_path']=is_string($attached)&&$attached!==''?$attached:null;
+  if(!$includeMedia)return ['op'=>'article','article'=>$row,'media'=>[]];
   $uploads=wp_get_upload_dir();$root=realpath($uploads['basedir']);$paths=[];
   if($row['featured_image_path']||$row['featured_image']){
    $path=self::path((string)($row['featured_image_path']?:$row['featured_image']),$uploads);if($path)$paths[$path]=true;
@@ -183,13 +184,13 @@ final class News_Platform_Migration {
    $s=self::call(['op'=>'status']);
    if($s['status']==='created'){
     $m=self::manifest();if(!$m['total'])throw new RuntimeException('No eligible public WordPress posts found.');
-    $s=self::call(['op'=>'begin']+$m);
+    $s=self::call(['op'=>'begin','incremental_protocol'=>1]+$m);
    }
    if(in_array($s['status'],['preflight','importing'],true)){
     if($s['source_url']!==home_url('/'))throw new RuntimeException('Source URL changed. Reconnect with a new transfer.');
     $cursor=(int)($s['status']==='preflight'?$s['audit_cursor']:$s['import_cursor']);$through=(int)$s['through'];
     $id=self::next($cursor,$through);
-    if($id)$s=self::call(self::article($id));
+    if($id)$s=self::call(self::article($id,$id>(int)($s['incremental_baseline']??0)));
     else{
      if(self::manifest($through)['total']!==(int)$s['total'])throw new RuntimeException('Source post count changed; create a new transfer.');
      $s=self::call(['op'=>'finish']);
@@ -237,7 +238,7 @@ final class News_Platform_Migration {
     <p><button class="button button-primary">Save connection</button> <button class="button" name="disconnect" value="1" formnovalidate>Disconnect locally</button></p>
    </form>
    <hr><h2>Preflight and import</h2>
-   <p>Start the full preflight, review and approve it in the target publisher wizard. The connector waits for approval and automatically starts importing when approved (keep this page open or enable working WP-Cron). If previously paused, click Start / Resume once. The import creates drafts. Keep the old site available and avoid editing historical articles during both passes. New posts beyond the starting ID can be transferred separately.</p>
+   <p>Start the preflight, review and approve it in the target publisher wizard. Incremental mode is selected in the receiving CMS: historical articles are checked without uploading their images again. The connector waits for approval and automatically starts importing when approved (keep this page open or enable working WP-Cron). If previously paused, click Start / Resume once. The import creates drafts. Keep the old site available and avoid editing historical articles during both passes. New posts beyond the starting ID can be transferred separately.</p>
    <p>Individual images up to 10 MiB, total media up to 12 MiB per article. Missing, unsupported or over-limit images are reported by the receiver. External images are not downloaded. Large archives can use browser-run mode or WP-Cron; if your host disables WP-Cron, keep this page open or configure real cron.</p>
    <p><button type="button" class="button button-primary" id="npm-start">Start / Resume</button> <button type="button" class="button" id="npm-pause">Pause</button></p>
    <pre id="npm-status" style="white-space:pre-wrap"><?php echo esc_html(wp_json_encode($last,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)); ?></pre>
