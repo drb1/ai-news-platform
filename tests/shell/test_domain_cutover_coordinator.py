@@ -1,4 +1,5 @@
 import importlib.util
+import sys
 import json
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 source = Path(__file__).resolve().parents[2] / "deploy/news-domain-cutover.py"
+sys.path.insert(0, str(source.parent))
 spec = importlib.util.spec_from_file_location("coordinator", source)
 worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
