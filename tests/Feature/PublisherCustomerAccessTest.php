@@ -187,7 +187,7 @@ final class PublisherCustomerAccessTest extends TestCase
         $this->get($callback)->assertRedirect('https://'.$site->domain.'/newsroom');
         $this->assertAuthenticatedAs($owner, 'web');
         $this->assertTrue($owner->fresh()->password_setup_pending);
-        $this->assertSessionHas('publisher_customer_sso.customer_id', $customer->id);
+        $this->assertSame($customer->id, session('publisher_customer_sso.customer_id'));
         $this->get($callback)->assertForbidden();
         $customer->update(['session_version' => $customer->session_version + 1]);
         $this->get('https://'.$site->domain.'/newsroom/customer-sign-in')->assertRedirect();
