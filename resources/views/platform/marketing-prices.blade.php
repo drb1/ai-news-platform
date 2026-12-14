@@ -25,8 +25,8 @@
    @endforeach
   @endforeach
   </div>
-  <div class="plan-numbers"><div><strong>{{ $bundle['plan']->editor_limit }}</strong><small>staff seats</small></div><div><strong>{{ $bundle['storage'] }} GiB</strong><small>media storage</small></div></div>
-  <ul class="plan-features"><li>One bilingual news website</li><li>Structured editorial CMS</li><li>Managed hosting, HTTPS and backups</li><li>Reader engagement and advertising</li></ul>
+  <div class="plan-numbers"><div><strong>{{ $bundle['plan']->editor_limit }}</strong><small>staff seats</small></div><div><strong>{{ $bundle['storage'] }} GiB</strong><small>{{ ($bundle['storage_type']??'local')==='cloud'?'cloud':'local' }} media storage</small></div></div>
+  <ul class="plan-features"><li>One managed website</li><li>Structured content management</li><li>Managed hosting, HTTPS and backups</li><li>Industry features according to website category</li></ul>
   <details class="allowance-details"><summary>Daily included AI operations <span aria-hidden="true">+</span></summary><dl>@foreach($bundle['plan']->included_ai_daily as $kind=>$count)@if($count>0)<div><dt>{{ ucfirst(str_replace('_',' ',$kind)) }}</dt><dd>{{ $count }}</dd></div>@endif @endforeach</dl></details>
   @if($central)<a class="button {{ $bundle['tier']==='professional'?'':'secondary' }}" data-plan-link href="{{ route('platform.apply',[],false) }}?bundle={{ $bundle['tier'] }}">Choose {{ $bundle['name'] }} <span aria-hidden="true">↗</span></a>@endif
  </article>
