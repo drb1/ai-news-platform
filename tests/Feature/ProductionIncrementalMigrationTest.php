@@ -44,12 +44,15 @@ final class ProductionIncrementalMigrationTest extends TestCase{
    $this->assertSame('completed',$result->status);
    $this->assertSame(2,$result->imported);$this->assertSame(1,$result->skipped);
    $this->assertSame($before,$existing->fresh()->getRawOriginal());
-   $this->assertSame('review',$result->report['results'][0]['status']);
+   $results=collect($result->report['results'])->keyBy('id');
+   $this->assertCount(3,$results);
+   $this->assertSame('review',$results->get(100)['status']);
+   $this->assertSame('imported',$results->get(101)['status']);
    $new=Article::where('legacy_id',101)->sole();
    $this->assertSame('published',$new->status);$this->assertFalse($new->import_translation);
    $held=Article::where('legacy_id',102)->sole();
    $this->assertSame('draft',$held->status);$this->assertSame('news',$held->category->slug);
-   $this->assertSame('held_draft',$result->report['results'][2]['status']);
+   $this->assertSame('held_draft',$results->get(102)['status']);
    $this->assertFalse(Category::where('slug','unknown-category')->exists());
    $retry=$migration->preview($source,null,true,true,$owner->id,str_repeat('a',64),true,$production);
    $this->assertSame(0,$migration->advance($retry->id,$owner->id,5,$production)->imported);
