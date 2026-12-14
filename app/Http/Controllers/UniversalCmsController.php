@@ -1,7 +1,7 @@
 <?php
 namespace App\Http\Controllers;
 use App\Billing\Entitlements;
-use App\Cms\{EntryData,WebsiteTypes};
+use App\Cms\{ContentLanguage,ContentTranslation,EntryData,WebsiteTypes};
 use App\Editorial\Access;
 use App\Models\{CmsEntry,CmsEnquiry,MediaAsset,Website};
 use App\Tenancy\CurrentSite;
@@ -36,7 +36,7 @@ final class UniversalCmsController{
  public function edit(int $entry){$site=$this->staff();return $this->form(CmsEntry::findOrFail($entry),$site);}
  public function save(Request $r,?int $entry=null){
   $site=$this->staff();
-  $d=$r->validate(['type'=>['required',Rule::in(WebsiteTypes::modules($site))],'locale'=>'required|in:en,ne','slug'=>'required|string|max:120|regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D','revision'=>'required|integer|min:1','action'=>'required|in:draft,publish,unpublish']);
+  $d=$r->validate(['type'=>['required',Rule::in(WebsiteTypes::modules($site))],'locale'=>ContentLanguage::rules(),'slug'=>'required|string|max:120|regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D','revision'=>'required|integer|min:1','action'=>'required|in:draft,publish,unpublish']);
   $payload=EntryData::validate($site,$d['type'],$r->all());
   $saved=DB::transaction(function()use($site,$entry,$d,$payload){
    Website::lockForUpdate()->findOrFail($site->id);
@@ -54,8 +54,17 @@ final class UniversalCmsController{
   },3);
   return redirect()->route('cms.edit',$saved->id)->with('notice',match($d['action']){'publish'=>'Published successfully.','unpublish'=>'Removed from public view.',default=>'Draft saved. Published content is unchanged.'});
  }
+ public function translate(Request $r,int $entry){
+  $site=$this->staff();$d=$r->validate(['target_locale'=>ContentLanguage::rules(),'revision'=>'required|integer|min:1']);
+  $source=CmsEntry::findOrFail($entry);
+  abort_unless($source->revision===(int)$d['revision'],409,'Reload the saved source before translating.');
+  abort_if(CmsEntry::where('type',$source->type)->where('slug',$source->slug)->where('locale',$d['target_locale'])->exists(),422,'This language edition already exists. Edit it separately.');
+  $data=app(ContentTranslation::class)->suggest($source,$d['target_locale']);
+  $entry=new CmsEntry(['type'=>$source->type,'locale'=>$d['target_locale'],'slug'=>$source->slug,'revision'=>1,'draft'=>$data]);
+  return $this->form($entry,$site);
+ }
  public function aiDraft(Request $r){
-  $this->staff();$d=$r->validate(['brief'=>'required|string|max:2500','locale'=>'required|in:en,ne']);
+  $this->staff();$d=$r->validate(['brief'=>'required|string|max:2500','locale'=>ContentLanguage::rules()]);
   $draft=app(\App\Cms\PageDraftAssistant::class)->suggest($d['brief'],$d['locale']);
   return response()->view('cms.ai-draft',['draft'=>$draft,'locale'=>$d['locale']])->header('Cache-Control','private, no-store');
  }

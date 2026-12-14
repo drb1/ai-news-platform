@@ -757,3 +757,46 @@ Artisan::command('platform:cdn-dns-queue',function(){if(config('remote.mode')||!
 Artisan::command('platform:cdn-health',function(){if(config('remote.mode')||!\Illuminate\Support\Facades\Schema::hasTable('cdn_settings'))return 0;$result=app(\App\Hosting\CdnOperations::class)->health();$this->info($result===null?'Not configured':($result?'Reachable':'Unreachable'));return $result===false?1:0;});
 \Illuminate\Support\Facades\Schedule::command('platform:cdn-dns-queue')->everyMinute()->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('platform:cdn-health')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('platform:seed-cloud-hosting {--execute} {--publish}',function(){
+ if(config('remote.mode')){$this->error('Central platform only.');return 1;}
+ $this->table(['Tier','Cloud GiB','Hosting monthly pence'],collect(\App\Commercial\LaunchCatalogue::TIERS)->map(fn($t)=>[$t['name'],$t['storage'],$t['hosting']])->values()->all());
+ if($this->option('publish')&&!$this->option('execute')){$this->error('--publish requires --execute.');return 1;}
+ if(!$this->option('execute')){$this->info('Preview only. No writes.');return 0;}
+ try{app(\App\Commercial\CloudHostingCatalogue::class)->seed((bool)$this->option('publish'));}
+ catch(\Illuminate\Database\QueryException){$this->error('Database transaction failed. Review server logs.');return 1;}
+ catch(\RuntimeException $e){$this->error($e->getMessage());return 1;}
+ $this->info($this->option('publish')?'Cloud hosting offers activated for reviewed provisioning. Existing agreements unchanged.':'Cloud hosting drafts seeded. No activation.');
+ return 0;
+})->purpose('Seed and explicitly activate cloud-only managed hosting offers');
+
+Artisan::command('cms:seed-blog-pilot {domain} {--execute} {--publish}',function(){
+ if(config('remote.mode')){$this->error('Central platform only.');return 1;}
+ $domain=strtolower(trim((string)$this->argument('domain')));
+ $site=Website::where('domain',$domain)->where('website_type','blog')->whereNull('remote_server_id')->first();
+ if(!$site||$site->search_indexing){$this->error('Choose an existing local blog pilot with search indexing disabled.');return 1;}
+ if($this->option('publish')&&!$this->option('execute')){$this->error('--publish requires --execute.');return 1;}
+ $samples=[
+  ['page','home','The Open Notebook','An experimental blog about technology, learning and everyday ideas.','Welcome','This is demonstration content for testing the website CMS.'],
+  ['page','about','About this blog','An independent test publication.','Our purpose','We are testing a structured content workflow, multilingual publishing and website design.'],
+  ['post','first-post','Making time for learning','Small habits can make learning more manageable.','Start small','Set aside a short period to study a topic, make notes and revisit your progress. This sample article is for CMS testing.'],
+  ['post','digital-notebook','Organising a digital notebook','A simple way to structure your ideas.','Build a system','Create a few clear categories, collect relevant notes and review them periodically. This is demonstration content.'],
+ ];
+ $this->table(['Type','Slug','Title'],array_map(fn($s)=>array_slice($s,0,3),$samples));
+ if(!$this->option('execute')){$this->info('Preview only. No writes.');return 0;}
+ try{
+  DB::transaction(function()use($site,$samples){
+   $fresh=Website::lockForUpdate()->findOrFail($site->id);
+   if($fresh->website_type!=='blog'||$fresh->remote_server_id||$fresh->search_indexing)throw new \RuntimeException('Pilot website configuration changed.');
+   app(\App\Tenancy\CurrentSite::class)->run($fresh,function()use($samples,$fresh){
+    if(\App\Models\CmsEntry::exists())throw new \RuntimeException('Blog already contains entries. No existing content will be overwritten.');
+    foreach($samples as [$type,$slug,$title,$summary,$heading,$body]){
+     $data=\App\Cms\EntryData::validate($fresh,$type,['title'=>$title,'summary'=>$summary,'seo_description'=>$summary,'navigation'=>$type==='page'&&$slug!=='home','blocks'=>[['type'=>'text','heading'=>$heading,'text'=>$body]],'fields'=>$type==='post'?['author'=>'Demo editorial team']:[]]);
+     \App\Models\CmsEntry::create(['type'=>$type,'locale'=>'en','slug'=>$slug,'draft'=>$data,'published'=>$this->option('publish')?$data:null,'revision'=>1,'published_at'=>$this->option('publish')?now():null]);
+    }
+   });
+  },3);
+ }catch(\Illuminate\Database\QueryException){$this->error('Database operation failed; no partial pilot content saved.');return 1;}
+ catch(\RuntimeException $e){$this->error($e->getMessage());return 1;}
+ $this->info('Blog pilot content seeded. No other website or licence modified.');return 0;
+})->purpose('Seed four demonstration entries into an empty non-indexed blog pilot');

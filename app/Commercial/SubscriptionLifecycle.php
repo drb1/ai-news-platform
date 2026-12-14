@@ -36,7 +36,7 @@ final class SubscriptionLifecycle{
     $plan=\App\Models\Plan::find($price->plan_id);
     if(!$plan||!in_array('cms',$plan->features??[],true)||$members>$plan->editor_limit||$plan->website_limit<1)continue;
     $tier=LaunchCatalogue::managedTier($plan->code);
-    if($tier!==null&&(($quote['hosting']['name']??null)!==LaunchCatalogue::hostingName($tier)||!DB::table('hosting_packages')->where('id',$quote['hosting']['id'])->where('name',LaunchCatalogue::hostingName($tier))->where('active',true)->exists()))continue;
+    if($tier!==null&&(!LaunchCatalogue::matchesHosting($tier,$quote['hosting']['name']??null,$quote['hosting']['storage_policy']??null)||!DB::table('hosting_packages')->where('id',$quote['hosting']['id'])->whereIn('name',[LaunchCatalogue::hostingName($tier),LaunchCatalogue::cloudHostingName($tier)])->where('active',true)->exists()))continue;
     $hosting=(int)($quote['hosting']['monthly_pence']??0)*($price->period==='annual'?12:1);
     $choices[]=['id'=>$price->id,'name'=>$plan->name,'period'=>$price->period,'total'=>(int)$price->amount_minor+$hosting];
    }
@@ -61,7 +61,7 @@ final class SubscriptionLifecycle{
    $candidate=PlanPrice::with('plan')->findOrFail((int)$priceId);
    $tier=LaunchCatalogue::managedTier($candidate->plan->code);
    if($tier!==null){
-    abort_unless(($current['hosting']['name']??null)===LaunchCatalogue::hostingName($tier),409,'Managed hosting changes require reviewed setup.');
+    abort_unless(LaunchCatalogue::matchesHosting($tier,$current['hosting']['name']??null,$current['hosting']['storage_policy']??null),409,'Managed hosting changes require reviewed setup.');
     $next=PublisherPackageQuote::build((int)$priceId,(int)$current['hosting']['id'],$candidate->period,true);
    }else $next=PublisherPackageQuote::build((int)$priceId,null,null,true);
    $hosting=(int)($current['hosting']['monthly_pence']??0)*($next['software_period']==='annual'?12:1);
