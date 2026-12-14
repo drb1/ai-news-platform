@@ -9,12 +9,14 @@ final class EnforcePublisherAccount {
   if($r->is('platform-admin','platform-admin/*'))return $next($r);
   $user=Auth::guard('web')->user();
   if(!$user)return $next($r);
-  if($user->suspended_at||$user->password_setup_pending||(int)$r->session()->get('publisher_session_version',0)!==(int)$user->session_version){
+  $sso=$r->session()->get('publisher_customer_sso');
+  $ssoValid=is_array($sso)&&($sso['user_id']??null)===$user->id&&app(\App\Commercial\PublisherOwnerSignIn::class)->validSession($sso,app(\App\Tenancy\CurrentSite::class)->get());
+  if(($sso!==null&&!$ssoValid)||$user->suspended_at||($user->password_setup_pending&&!$ssoValid)||(int)$r->session()->get('publisher_session_version',0)!==(int)$user->session_version){
    Auth::guard('web')->logout();$r->session()->invalidate();$r->session()->regenerateToken();
    if($r->expectsJson())return response()->json(['message'=>'Sign in again.'],401);
    return redirect()->route('login')->withErrors(['email'=>'Your session has ended. Sign in again.']);
   }
-  if($user->must_change_password&&$r->is('newsroom','newsroom/*')&&!$r->routeIs('publisher.password.change','publisher.password.save','logout')){
+  if($user->must_change_password&&!$ssoValid&&$r->is('newsroom','newsroom/*')&&!$r->routeIs('publisher.password.change','publisher.password.save','logout')){
    if($r->expectsJson())return response()->json(['message'=>'Change your temporary password first.'],403);
    return redirect()->route('publisher.password.change');
   }
