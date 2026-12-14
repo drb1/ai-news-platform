@@ -153,6 +153,50 @@ final class TransactionalDomainCutoverTest extends TestCase
         $this->assertSame($pending->original_hostname, $site->fresh()->domain);
     }
 
+    public function test_optional_www_alias_is_reserved_verified_and_disconnected_before_rollback(): void
+    {
+        [$site, $pending, $resolver, $report] = $this->fixture();
+        config(['custom-domain-management.cutover_enabled' => true]);
+        $engine = app(TransactionalDomainCutover::class);
+        $result = $engine->activate($site->id, '8.8.8.8', $report['current_proof'], $report['pending_proof'], $resolver);
+        $aliases = app(\App\Tenancy\VerifiedWwwAlias::class);
+        $row = $aliases->request($site->id);
+        $host = 'www.'.$pending->hostname;
+        $this->assertSame($host, $row->hostname);
+        $this->assertDatabaseHas('publisher_hostname_claims', ['hostname' => $host, 'claim_type' => 'alias']);
+        $this->get('https://'.$host.'/')->assertNotFound();
+        $proof = $aliases->proof($host);
+        $this->get('https://'.$host.\App\Tenancy\VerifiedWwwAlias::PATH)->assertOk()->assertContent($proof);
+        $this->assertSame('OWNERSHIP_TXT_MISSING', $aliases->plan($site->id, '8.8.8.8', $resolver)['status']);
+        $wwwResolver = fn ($name, $type) => match ($type) {
+            DNS_TXT => [['txt' => 'news-platform='.$row->www_token]],
+            DNS_A => [['ip' => '8.8.8.8']],
+            DNS_AAAA => [],
+        };
+        $plan = $aliases->plan($site->id, '8.8.8.8', $wwwResolver);
+        $this->assertSame('DNS_READY', $plan['status']);
+        $this->assertSame($proof, $plan['expected_proof']);
+        $this->assertSame('ACTIVE', $aliases->activate($site->id, '8.8.8.8', $row->id, $proof, $wwwResolver)['status']);
+        $this->get('https://'.$host.'/news/story?edition=en')->assertStatus(302)
+            ->assertRedirect('https://'.$pending->hostname.'/news/story?edition=en');
+        $this->get('https://'.$host.'/newsroom')->assertNotFound();
+        $this->assertSame($pending->hostname, $site->fresh()->domain);
+        try {
+            $engine->rollback($site->id, $result['cutover_id']);
+            $this->fail('Primary rollback accepted while www alias is reserved.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('rollback refused', $e->getMessage());
+        }
+        $this->assertSame('DISABLED', $aliases->disable($site->id, $row->id)['status']);
+        $this->get('https://'.$host.'/')->assertNotFound();
+        $this->get('https://'.$host.\App\Tenancy\VerifiedWwwAlias::PATH)->assertNotFound();
+        $this->assertDatabaseHas('publisher_hostname_claims', ['hostname' => $host, 'claim_type' => 'alias']);
+        $this->assertSame('RELEASED', $aliases->release($site->id, $row->id, $host, $plan['canonical_proof'])['status']);
+        $this->assertDatabaseMissing('publisher_hostname_claims', ['hostname' => $host]);
+        $this->assertSame('ROLLED_BACK', $engine->rollback($site->id, $result['cutover_id'])['status']);
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+    }
+
     public function test_stale_tls_refuses_activation(): void
     {
         [$site, $pending, $resolver, $report] = $this->fixture();
