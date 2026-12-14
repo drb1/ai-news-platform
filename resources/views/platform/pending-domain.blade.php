@@ -33,6 +33,6 @@
             <button type="submit">Prepare domain</button>
         </form>
     @endif
-    <p class="muted">Canonical activation and www aliases are not available from this form. Contact the platform operator for cutover planning.</p>
+    <p class="muted">Canonical activation requires the platform operator. An optional www alias can be prepared after the external canonical domain is active.</p>
 </details>
 @endif
