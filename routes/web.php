@@ -18,6 +18,8 @@ Route::get('/news/{article:slug}/audio',[NewsController::class,'audio'])->name('
 Route::get('/archives/{legacy}',[NewsController::class,'legacy'])->whereNumber('legacy')->name('legacy');
 Route::get('/en/archives/{legacy}',[NewsController::class,'legacyTranslation'])->whereNumber('legacy')->name('legacy.en');
 Route::get('/ne/archives/{legacy}',[NewsController::class,'legacyTranslation'])->whereNumber('legacy')->name('legacy.ne');
+Route::get('/newsroom/customer-sign-in',[\App\Http\Controllers\PublisherOwnerSignInController::class,'start'])->middleware('throttle:10,1,publisher-sso-start:')->name('publisher.customer.sso.start');
+Route::get('/newsroom/customer-sign-in/complete',[\App\Http\Controllers\PublisherOwnerSignInController::class,'complete'])->middleware('throttle:10,1,publisher-sso-complete:')->name('publisher.customer.sso.complete');
 Route::middleware('guest')->group(function(){Route::get('/login',[LoginController::class,'form'])->name('login');Route::post('/login',[LoginController::class,'login'])->middleware('throttle:5,1,newsroom-login');});
 Route::middleware(['auth','editor'])->group(function(){Route::get('/newsroom/change-password',[\App\Http\Controllers\PublisherPasswordController::class,'form'])->name('publisher.password.change');Route::post('/newsroom/change-password',[\App\Http\Controllers\PublisherPasswordController::class,'save'])->middleware('throttle:5,1')->name('publisher.password.save');});
 Route::post('/logout',[LoginController::class,'logout'])->middleware('auth')->name('logout');
