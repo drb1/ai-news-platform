@@ -35,7 +35,12 @@ final class CustomerPortalController{
   $id=$this->id();
   $sites=$a->sites($id)->select('id','name','domain','active','remote_server_id','domain_token','domain_verified_at')->orderBy('name')->paginate(20,['*'],'sites');
   $allocations=$a->allocations($id)->select('id','label','state','cpu','ram_mib','disk_gib','monthly_price_pence','remote_server_id')->orderBy('label')->paginate(20,['*'],'vps');
-  return view('customer.index',['sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
+  $customer=Auth::guard('customer')->user();
+  $newsroomOwners=DB::table('website_members')->join('users','users.id','=','website_members.user_id')
+   ->whereIn('website_members.website_id',$sites->pluck('id'))->where('website_members.role','owner')->where('users.role','editor')
+   ->whereRaw('LOWER(users.email) = ?',[strtolower($customer->email)])->whereNull('users.suspended_at')
+   ->pluck('website_members.website_id')->map(fn($id)=>(int)$id)->all();
+  return view('customer.index',['newsroomOwners'=>$newsroomOwners,'sites'=>$sites,'allocations'=>$allocations,'licenses'=>DB::table('licences')->join('plans','plans.id','=','licences.plan_id')->whereIn('organisation_id',$a->organisations($id))->select('licences.organisation_id','licences.kind','licences.status','licences.ends_at','plans.name')->get(),'shared'=>$a->invoices($id,'shared')->latest('id')->paginate(20,['*'],'shared'),'vps'=>$a->invoices($id,'vps')->latest('id')->paginate(20,['*'],'dedicated')]);
  }
  public function packageCheckout(Request $r,int $order,\App\Billing\StripeCheckout $stripe){
   $a=Auth::guard('customer')->user();abort_unless($stripe->packageLiveEnabled(),503);
