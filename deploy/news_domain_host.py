@@ -192,6 +192,14 @@ def home(host, origin, status, destination="", scheme="https", request=curl):
                for ip in ("127.0.0.1", origin))
 
 
+def retired_http(host, ip, request=curl):
+    """Allow a global same-host HTTPS redirect only after a separate HTTPS 404 check."""
+    response = request(host, ip, "/", scheme="http")
+    return response == "404\n" or response in {
+        status + "\nhttps://" + host + "/" for status in ("301", "302", "307", "308")
+    }
+
+
 def wait_for(check, attempts=5):
     for _ in range(attempts):
         try:
