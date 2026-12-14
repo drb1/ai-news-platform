@@ -21,7 +21,7 @@ final class PreviousDomainRedirect
 
     public function response(Request $request, string $host): ?RedirectResponse
     {
-        if (config('remote.mode') || !PlatformDomains::managed($host)
+        if (config('remote.mode')
             || !in_array($request->method(), ['GET', 'HEAD'], true)
             || !in_array($request->route()?->getName(), self::PUBLIC_ROUTES, true)) {
             return null;
@@ -30,12 +30,22 @@ final class PreviousDomainRedirect
         if (!$alias || !PendingPublisherDomains::validExternalHost($alias->canonical_hostname)) {
             return null;
         }
+        $managed = PlatformDomains::managed($host) && $alias->www_state === null;
+        $www = $alias->www_state === 'active' && $alias->www_verified_at
+            && $alias->www_origin_ipv4 && $host === 'www.'.$alias->canonical_hostname
+            && PendingPublisherDomains::validExternalHost($host);
+        if (!$managed && !$www) {
+            return null;
+        }
         if (Website::whereRaw('LOWER(domain) = ?', [$host])->exists()) {
             return null;
         }
         $site = Website::find($alias->website_id);
         if (!$site || !$site->active || $site->remote_server_id !== null
             || !$site->domain_verified_at || $site->domain !== $alias->canonical_hostname) {
+            return null;
+        }
+        if ($www && !app(VerifiedWwwAlias::class)->proof($host)) {
             return null;
         }
         // Use the database-approved host, never a request-supplied redirect destination.
