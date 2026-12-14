@@ -18,7 +18,7 @@ final class TenantRelocation{
  // CDN jobs are local control-plane state and must be recreated by the destination.
  // Historical classification records contain UUID and embedded source identities.
  // Do not drop or silently transfer them until their remapping is implemented.
- private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries'];
+ private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries','custom_domain_connections'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
