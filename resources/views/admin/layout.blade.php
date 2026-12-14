@@ -58,32 +58,33 @@
         $role = $access->role();
     @endphp
     @php
-        $universal=\App\Cms\WebsiteTypes::enabled($site)&&in_array($role,['owner','editor'],true);
-        $groups=['Editorial'=>[['admin.create','New article','admin.create','＋'],['admin.index','All articles','admin.index','▤']]];
-        if(in_array($role,['owner','editor'],true)){
-            $groups['Editorial'][]=['editorial.categories','Categories','editorial.categories*','▦'];
-            $groups['Editorial'][]=['editorial.media','Media library','editorial.media*','▧'];
-            $groups['Editorial'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
-            $groups['Community']=[['reader.moderate','Comments & moderation','reader.moderate','◫']];
-        }
-        if($role==='owner'){
-            $community=$groups['Community']??[];unset($groups['Community']);
-            $groups['AI workspace']=[['admin.automation','AI automation','admin.automation*','✦']];
-            $groups['Community']=$community;
-            $groups['Community'][]=['publisher.readerSettings','Newsletter & SEO','publisher.readerSettings*','✉'];
-            $groups['Website']=[['design.index','Website design','design.*','◈'],['editorial.ads','Advertisements','editorial.ads*|editorial.sponsorship.*','▣'],['editorial.notices','Website notices','editorial.notices*','◉'],['editorial.analytics','Analytics','editorial.analytics*','≋'],['publisher.profile','Publisher profile','publisher.profile*','◉']];
-            $groups['Settings']=[['editorial.staff','Staff','editorial.staff*','♙'],['publisher.integrations','Integrations','publisher.integrations*','⚙'],['publisher.storage.index','Storage','publisher.storage.*','▤'],['publisher.cdn.index','CDN delivery','publisher.cdn.*','↗'],['publisher.password.change','Change password','publisher.password.*','⚿']];
-            $groups['Advanced'][]=['publisher.monitoring','Monitoring','publisher.monitoring','≋'];
-            $groups['Advanced'][]=['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥'];
-            if((int)$site->id===(int)\App\Models\Website::where('organisation_id',$site->organisation_id)->min('id'))$groups['Settings'][]=['billing.index','Billing & AI','billing.*','◈'];
-        }
-        if($universal){
-            unset($groups['Editorial'],$groups['Community'],$groups['AI workspace']);
-            $groups=['Content'=>[['cms.index','Website workspace','cms.index|cms.create|cms.edit','▤'],['editorial.media','Media library','editorial.media*','▧']]]+$groups;
-            if($role==='owner'){
-                $groups['Website']=[['cms.index','Pages & modules','cms.index','◈'],['cms.enquiries','Website enquiries','cms.enquiries|cms.enquiry.*','✉'],['publisher.profile','Website profile','publisher.profile*','◉']];
-                $groups['Advanced']=[['publisher.monitoring','Monitoring','publisher.monitoring','≋']];
+        $universal=\App\Cms\WebsiteTypes::enabled($site)&&$access->can('cms.content');
+        $management=request()->routeIs('publisher.management','billing.*','design.*','publisher.profile*','publisher.integrations*','publisher.storage.*','publisher.cdn.*','publisher.monitoring','publisher.wordpress.*');
+        $groups=[];
+        if($management && $role==='owner'){
+            $groups['Website management']=[['publisher.management','Overview','publisher.management','▤'],['design.index','Website design','design.*','◈'],['publisher.profile','Publisher profile','publisher.profile*','◉'],['publisher.integrations','Integrations','publisher.integrations*','⚙']];
+            $groups['Hosting']=[['publisher.storage.index','Storage & backups','publisher.storage.*','▤'],['publisher.cdn.index','CDN delivery','publisher.cdn.*','↗'],['publisher.monitoring','Monitoring','publisher.monitoring','≋'],['publisher.wordpress.index','WordPress migration','publisher.wordpress.*','⇥']];
+            if((int)$site->id===(int)\App\Models\Website::where('organisation_id',$site->organisation_id)->min('id'))$groups['Services']=[['billing.index','Billing & AI services','billing.*','◈']];
+        }else{
+            $groups['Workspace']=[['admin.index','Overview','admin.index','▤']];
+            if($universal){
+                $groups['Content']=[['cms.index','Pages & modules','cms.index|cms.create|cms.edit','▤']];
+                if($role==='owner')$groups['Content'][]=['cms.enquiries','Website enquiries','cms.enquiries|cms.enquiry.*','✉'];
+            }else{
+                if($access->canCreateArticles())$groups['Editorial'][]=['admin.create','New article','admin.create','＋'];
+                if($access->canReadArticles())$groups['Editorial'][]=['admin.index','All articles','admin.index','▤'];
+                if($access->can('categories.manage'))$groups['Editorial'][]=['editorial.categories','Categories','editorial.categories*','▦'];
+                if($access->can('shorts.manage'))$groups['Editorial'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
+                if($access->can('ai.automation'))$groups['AI workspace']=[['admin.automation','AI automation','admin.automation*','✦']];
+                if($access->can('comments.moderate'))$groups['Community'][]=['reader.moderate','Comments & moderation','reader.moderate','◫'];
+                if($access->can('newsletter.manage'))$groups['Community'][]=['publisher.readerSettings','Newsletter','publisher.readerSettings*','✉'];
             }
+            if($access->can('media.manage'))$groups['Content tools'][]=['editorial.media','Media library','editorial.media*','▧'];
+            if($access->can('notices.manage')&&(!$universal||$role==='owner'))$groups['Content tools'][]=['editorial.notices','Website notices','editorial.notices*','◉'];
+            if($access->can('ads.manage')&&!$universal)$groups['Audience'][]=['editorial.ads','Advertisements','editorial.ads*|editorial.sponsorship.*','▣'];
+            if($access->can('analytics.view')&&!$universal)$groups['Audience'][]=['editorial.analytics','Analytics','editorial.analytics*','≋'];
+            if($role==='owner')$groups['Team'][]=['editorial.staff','Staff & roles','editorial.staff*','♙'];
+            $groups['Account']=[['publisher.password.change','Change password','publisher.password.*','⚿']];
         }
     @endphp
     <div class="admin-navigation-progress" aria-hidden="true"><span></span></div>
@@ -96,7 +97,7 @@
                 @else
                     <span class="brand-mark">{{ strtoupper(substr($site->name,0,1)) }}</span>
                 @endif
-                <span><strong>{{ $universal?'Website workspace':'Newsroom' }}</strong><small>{{ $site->name }}</small></span>
+                <span><strong>{{ $management?'Website management':($universal?'Website workspace':'Newsroom') }}</strong><small>{{ $site->name }}</small></span>
             </a>
             <nav class="newsroom-menu">
                 @foreach($groups as $label=>$links)
@@ -119,8 +120,15 @@
                     <span>@yield('title','Newsroom')</span>
                 </div>
                 <div class="newsroom-account">
-                    @if($role==='owner'&&!config('remote.mode'))
+                    @if($role==='owner')
+                        @if(!config('remote.mode'))
                         <a href="https://{{ config('lnn.platform_host') }}/platform-admin/customer">Customer dashboard</a>
+                        @endif
+                        @if($management)
+                        <a href="{{ route('admin.index') }}">Back to newsroom</a>
+                        @elseif(config('remote.mode') || !session('publisher_customer_sso'))
+                        <a href="{{ route('publisher.management') }}">Website management</a>
+                        @endif
                     @endif
                     <a href="{{ route('home') }}" target="_blank" rel="noopener">View website ↗</a>
                     <span class="newsroom-user">{{ auth()->user()?->name }}</span>
