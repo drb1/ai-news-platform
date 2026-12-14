@@ -757,3 +757,15 @@ Artisan::command('platform:cdn-dns-queue',function(){if(config('remote.mode')||!
 Artisan::command('platform:cdn-health',function(){if(config('remote.mode')||!\Illuminate\Support\Facades\Schema::hasTable('cdn_settings'))return 0;$result=app(\App\Hosting\CdnOperations::class)->health();$this->info($result===null?'Not configured':($result?'Reachable':'Unreachable'));return $result===false?1:0;});
 \Illuminate\Support\Facades\Schedule::command('platform:cdn-dns-queue')->everyMinute()->withoutOverlapping();
 \Illuminate\Support\Facades\Schedule::command('platform:cdn-health')->everyFiveMinutes()->withoutOverlapping();
+
+Artisan::command('platform:seed-cloud-hosting {--execute} {--publish}',function(){
+ if(config('remote.mode')){$this->error('Central platform only.');return 1;}
+ $this->table(['Tier','Cloud GiB','Hosting monthly pence'],collect(\App\Commercial\LaunchCatalogue::TIERS)->map(fn($t)=>[$t['name'],$t['storage'],$t['hosting']])->values()->all());
+ if($this->option('publish')&&!$this->option('execute')){$this->error('--publish requires --execute.');return 1;}
+ if(!$this->option('execute')){$this->info('Preview only. No writes.');return 0;}
+ try{app(\App\Commercial\CloudHostingCatalogue::class)->seed((bool)$this->option('publish'));}
+ catch(\Illuminate\Database\QueryException){$this->error('Database transaction failed. Review server logs.');return 1;}
+ catch(\RuntimeException $e){$this->error($e->getMessage());return 1;}
+ $this->info($this->option('publish')?'Cloud hosting offers activated for reviewed provisioning. Existing agreements unchanged.':'Cloud hosting drafts seeded. No activation.');
+ return 0;
+})->purpose('Seed and explicitly activate cloud-only managed hosting offers');
