@@ -1,7 +1,7 @@
 @extends('customer.layout')
 @section('content')
 <h1>Domains</h1>
-<p><a href="{{ route('platform.customer.index') }}">Back to My services</a></p>
+<p><a href="{{ route('platform.customer.index') }}">Back to My websites</a></p>
 <section class="card">
     <h2>{{ $site->name }}</h2>
     <p>Current website: <strong>{{ $site->domain }}</strong></p>
