@@ -823,3 +823,16 @@ Artisan::command('news:incremental-status {--domain= : Exact existing publisher 
  $this->warn('Largest surviving ID is not proof of the original source high-water ID. Verify the original snapshot or completed checkpoint.');
  return 0;
 })->purpose('Inspect one publisher for production incremental migration without writing data');
+
+Artisan::command('platform:custom-domains-manifest',function(){
+ try{
+  $this->line(json_encode(app(\App\Tenancy\CustomDomains::class)->manifest(),JSON_THROW_ON_ERROR|JSON_UNESCAPED_SLASHES));return 0;
+ }catch(\Throwable $e){$this->error('Custom domain reconciliation failed; keep the existing routing file.');return 1;}
+})->purpose('Reconcile pending domain DNS and emit exact verified hostnames for the trusted host reconciler');
+Artisan::command('platform:custom-domains-promote {id} {--token=}',function(){
+ try{
+  $token=(string)$this->option('token');$id=(string)$this->argument('id');
+  if(!ctype_digit($id)||!preg_match('/^[a-f0-9]{48}$/D',$token))throw new \RuntimeException('Invalid connection confirmation.');
+  app(\App\Tenancy\CustomDomains::class)->promote((int)$id,$token);$this->info('Custom domain activated. Review external integrations and enable indexing after acceptance.');return 0;
+ }catch(\Throwable $e){$this->error('Custom domain promotion refused; existing hostname remains active.');return 1;}
+})->purpose('Internal host-reconciler action: promote after a trusted local HTTPS probe');
