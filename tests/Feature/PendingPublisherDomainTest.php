@@ -85,4 +85,27 @@ final class PendingPublisherDomainTest extends TestCase
         $this->assertNull(DB::table('pending_publisher_domains')->where('id', $pending->id)->value('ownership_verified_at'));
         $this->assertTrue($site->fresh()->active);
     }
+
+    public function test_relocation_requires_explicit_cancellation_of_pending_domain(): void
+    {
+        $site = $this->site('first');
+        $service = app(PendingPublisherDomains::class);
+        $pending = $service->request($site->id, 'publisher.example.org');
+        $site->update(['active' => false]);
+
+        try {
+            app(\App\Hosting\TenantRelocation::class)->export($site->domain, sys_get_temp_dir());
+            $this->fail('Relocation must reject an unresolved domain request.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('Cancel pending_publisher_domains requests before relocation', $e->getMessage());
+        }
+
+        $this->assertDatabaseHas('pending_publisher_domains', [
+            'website_id' => $site->id,
+            'hostname' => $pending->hostname,
+        ]);
+        $this->assertTrue($service->cancel($site->id));
+        $this->assertDatabaseMissing('pending_publisher_domains', ['website_id' => $site->id]);
+    }
+
 }
