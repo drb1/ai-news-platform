@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Explicit root-only www alias routing; never modifies canonical publisher routes."""
 import argparse
-from pathlib import Path
 import subprocess
 
 from news_domain_host import BASE, DYNAMIC, checked, atomic_write, wait_for
