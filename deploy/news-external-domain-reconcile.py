@@ -147,6 +147,7 @@ def process_approved_operation(app):
     action = operation["action"]
     script, mode, marker = OPERATIONS[action]
     outcome = "verification_failed"
+    cutover_invoked = False
     try:
         # Refresh the existing restricted probe immediately before cutover.
         # No independent TLS or routing implementation is introduced.
@@ -154,6 +155,7 @@ def process_approved_operation(app):
             probe = run([PROBE, site, "--apply"], 120)
             if probe.returncode or "TLS_PROBE=PASS" not in probe.stdout.splitlines():
                 raise RuntimeError("Fresh restricted probe failed")
+        cutover_invoked = True
         result = run([script, site, mode, "--confirm-host=" + operation["hostname"],
                       "--expected-target=" + operation["target_id"]], 480)
         if result.returncode == 0 and marker in result.stdout.splitlines():
@@ -162,6 +164,10 @@ def process_approved_operation(app):
         outcome = "interrupted"
     except (RuntimeError, OSError, ValueError):
         outcome = "verification_failed"
+    # Only a failed pre-mutation restricted probe may return to DNS waiting.
+    # Once the coordinator is invoked, ambiguity always requires explicit review.
+    if action == "activate" and operation.get("automatic") is True and not cutover_invoked:
+        outcome = "retry_dns"
     # Never retry automatically after a command might have mutated the live domain.
     checked(["docker", "exec", app, "php", "artisan", "platform:domain-operation",
              "--finish=" + operation["operation_key"], "--result=" + outcome, "--no-ansi"])
