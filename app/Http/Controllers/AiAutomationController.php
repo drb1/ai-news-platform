@@ -7,11 +7,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 final class AiAutomationController{
  public function index(Access $access){
-  $access->requireOwner();$site=app(CurrentSite::class)->get();
+  $access->requirePermission('ai.automation');$site=app(CurrentSite::class)->get();
   return view('admin.ai-automation',['site'=>$site,'features'=>AiAutomation::LABELS,'limits'=>\App\Editorial\AiLimits::forSite($site),'usage'=>['daily_attempts'=>\App\Editorial\AiLimits::attemptsToday()->count(),'daily_tokens'=>\App\Editorial\AiGeneration::dailyTokens(),'translation_daily_limit'=>\App\Editorial\AiLimits::attemptsToday()->where('kind','translation')->count(),'daily_thumbnails'=>\App\Editorial\AiLimits::attemptsToday()->where('kind','thumbnail')->count()]]);
  }
  public function save(Request $r,Access $access){
-  $access->requireOwner();
+  $access->requirePermission('ai.automation');
   $rules=[];foreach(AiAutomation::LABELS as $kind=>$label)$rules['automation.'.$kind]='required|boolean';
   $d=$r->validate($rules);
   DB::transaction(function()use($d){
