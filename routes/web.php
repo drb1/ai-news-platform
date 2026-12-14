@@ -50,6 +50,7 @@ Route::post('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsCo
 Route::get('/metrics/ad/{advertisement}/click',[\App\Http\Controllers\MetricsController::class,'click'])->middleware('throttle:60,1')->name('metrics.click');
 
 Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){
+ Route::get('/website-management',[\App\Http\Controllers\PublisherToolsController::class,'management'])->name('publisher.management');
  Route::get('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'profile'])->name('publisher.profile');
  Route::post('/publisher-profile',[\App\Http\Controllers\PublisherToolsController::class,'saveProfile'])->name('publisher.profile.save');
  Route::get('/shorts',[\App\Http\Controllers\PublisherToolsController::class,'shorts'])->name('publisher.shorts');
