@@ -29,10 +29,12 @@ final class PublisherOwnerSignInController
         $site = app(CurrentSite::class)->get();
         $platform = (string) config('lnn.platform_host');
         abort_unless(PlatformDomains::validHost($platform) && $site->domain_verified_at && $site->active, 404);
+        $destination = $request->query('destination', 'newsroom');
+        abort_unless(in_array($destination, ['newsroom','management'], true), 422);
         $challenge = bin2hex(random_bytes(32));
         $request->session()->put('publisher_sso_challenge', [
             'value' => $challenge, 'website_id' => $site->id, 'hostname' => $site->domain,
-            'expires' => now()->addMinutes(5)->timestamp,
+            'expires' => now()->addMinutes(5)->timestamp, 'destination' => $destination,
         ]);
         return $this->privateRedirect('https://'.$platform.'/platform-admin/customer/publishers/'.$site->id.'/newsroom-sign-in?'.http_build_query(['challenge' => $challenge]));
     }
@@ -79,6 +81,6 @@ final class PublisherOwnerSignInController
         PlatformAudit::create(['user_id' => $owner->id, 'action' => 'customer.newsroom_signed_in',
             'subject_type' => 'Website', 'subject_id' => $site->id,
             'details' => ['actor_kind' => 'customer', 'actor_id' => $grant['customer_id']]]);
-        return $this->privateRedirect('https://'.$site->domain.'/newsroom');
+        return $this->privateRedirect('https://'.$site->domain.($state['destination']==='management'?'/newsroom/website-management':'/newsroom'));
     }
 }
