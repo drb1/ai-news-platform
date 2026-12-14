@@ -29,6 +29,45 @@ final class PublisherDomainOperations
         }
     }
 
+    public static function importInProgress(int $website): bool
+    {
+        return DB::table('wordpress_transfers')->where('website_id', $website)
+            ->whereIn('status', ['created', 'preflight', 'awaiting_approval', 'importing'])->exists()
+            || DB::table('wordpress_imports')->where('website_id', $website)->whereIn('status', ['ready', 'running'])->exists();
+    }
+
+    public function launchStatus(Website $site): array
+    {
+        $articles = DB::table('articles')->where('website_id', $site->id);
+        return [
+            'published' => (clone $articles)->where('status', 'published')->where('published_at', '<=', now())->count(),
+            'total' => $articles->count(),
+            'import_in_progress' => self::importInProgress($site->id),
+            'backup' => DB::table('hosting_backup_runs')->where('offsite_verified', true)
+                ->latest('captured_at')->first(['captured_at', 'restore_verified_at']),
+        ];
+    }
+
+    public function indexing(int $website, int $actor, string $host, bool $enabled): void
+    {
+        DB::transaction(function () use ($website, $actor, $host, $enabled) {
+            $site = Website::whereKey($website)->lockForUpdate()->firstOrFail();
+            self::assertIdle($website);
+            if (config('remote.mode') || !$site->active || $site->remote_server_id !== null
+                || $site->domain !== $host || !$site->domain_verified_at
+                || ($enabled && (!app()->environment('production') || config('lnn.deployment_role') !== 'production'
+                    || !PendingPublisherDomains::validExternalHost($host)
+                    || !DB::table('publisher_domain_aliases')->where('website_id', $website)
+                        ->where('canonical_hostname', $host)->whereNotNull('cutover_id')->exists()
+                    || !DB::table('publisher_domain_operations')->where('website_id', $website)->where('state', 'succeeded')->exists()
+                    || self::importInProgress($website)))) {
+                throw ValidationException::withMessages(['domain_operation' => 'Indexing requires a verified production publication with completed content import.']);
+            }
+            $site->update(['search_indexing' => $enabled]);
+            $this->audit($actor, $website, 'website.search_indexing_updated', ['hostname' => $host, 'enabled' => $enabled]);
+        }, 3);
+    }
+
     /** Read-only display and validation of the exact permissible operation targets. */
     public function targets(Website $site): array
     {
@@ -44,7 +83,7 @@ final class PublisherDomainOperations
         $targets = [];
         $forward = config('custom-domain-management.cutover_enabled') && $site->organisation->licence?->isActive()
             && ExternalDomainReadiness::validOrigin((string) config('custom-domain-management.origin_ipv4'));
-        if ($forward && PlatformDomains::managed($site->domain) && $aliases->isEmpty()) {
+        if ($forward && PlatformDomains::managed($site->domain) && $aliases->isEmpty() && !self::importInProgress($site->id)) {
             $pending = DB::table('pending_publisher_domains')->where('website_id', $site->id)->first();
             if ($pending && $pending->ownership_verified_at && $pending->original_hostname === $site->domain
                 && Carbon::parse($pending->expires_at)->isFuture()
