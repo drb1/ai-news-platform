@@ -5,6 +5,9 @@
 @unless(config('remote.mode') || $site->remote_server_id)
 @if($linkedCustomer && strtolower($linkedCustomer->email)===strtolower($owner->email))
 <p class="muted">Linked customer owner · Customer dashboard sign-in available after account verification.</p>
+@if(!$linkedCustomer->setup_hash && $linkedCustomer->active && !\App\Commercial\CustomerSecurity::verified($linkedCustomer))
+<form method="post" action="{{ route('platform.owners.customer.link',[$organisation,$site->id,$owner->id],false) }}">@csrf<input type="hidden" name="confirmed" value="1"><button class="secondary">Resend customer verification email</button></form>
+@endif
 @elseif(!$linkedCustomer && !$owner->suspended_at)
 <form method="post" action="{{ route('platform.owners.customer.link',[$organisation,$site->id,$owner->id],false) }}">@csrf
 <label class="check"><input type="checkbox" name="confirmed" value="1" required> Confirm this existing owner is the commercial customer</label>
