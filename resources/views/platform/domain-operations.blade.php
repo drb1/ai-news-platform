@@ -1,6 +1,8 @@
 @if(!config('remote.mode') && !$site->remote_server_id)
 @php
-    $domainTargets = app(\App\Tenancy\PublisherDomainOperations::class)->targets($site);
+    $domainService = app(\App\Tenancy\PublisherDomainOperations::class);
+    $domainTargets = $domainService->targets($site);
+    $launchStatus = $domainService->launchStatus($site);
     $operationBusy = $domainOperation && in_array($domainOperation->state,\App\Tenancy\PublisherDomainOperations::BUSY,true);
     $operationLabels = ['activate'=>'Publish on custom domain','rollback'=>'Restore previous managed domain','release'=>'Release retired domain reservations','www_connect'=>'Connect and verify www','www_disconnect'=>'Disconnect www','www_release'=>'Release www reservation'];
 @endphp
@@ -8,6 +10,9 @@
     <summary>Domain publication &amp; recovery</summary>
     <p>Current canonical website: <strong>{{ $site->domain }}</strong></p>
     <p class="muted">Approve an operation here. The central host worker performs existing DNS, HTTPS, routing and recovery checks asynchronously. Refresh this page to see the result.</p>
+    <p>Content: {{ $launchStatus['published'] }} published / {{ $launchStatus['total'] }} total articles. WordPress import: {{ $launchStatus['import_in_progress']?'In progress — finish before publication':'No active import' }}.</p>
+    <p>Most recent off-site-verified host backup: {{ $launchStatus['backup']?->captured_at ?? 'No verified backup recorded' }}. <a href="{{ route('platform.hosting.operations') }}">Review backup and hosting operations</a>.</p>
+    @if($site->active)<p><a href="https://{{ $site->domain }}/newsroom/wordpress-import/transfer" target="_blank" rel="noopener">Open existing WordPress transfer wizard (publisher owner sign-in)</a>.</p>@endif
     @if(!config('custom-domain-management.cutover_enabled'))
         <p class="muted">New domain publication is disabled in the installation configuration. Recovery remains available.</p>
     @elseif(!$domainOrigin)
@@ -56,6 +61,20 @@
         @empty
             <p class="muted">No domain operation is available for the current state. Prepare and verify an external hostname first.</p>
         @endforelse
+        @if(isset($domainTargets['rollback']))
+            <p>Search indexing: {{ $site->search_indexing?'Enabled':'Disabled' }}. {{ config('lnn.deployment_role')!=='production'?'This installation is not in production indexing mode.':'' }}</p>
+            @if($site->search_indexing || (config('lnn.deployment_role')==='production' && app()->environment('production') && $domainOperation?->state==='succeeded' && !$launchStatus['import_in_progress']))
+                <form method="post" action="{{ route('platform.sites.domain.operation',[$organisation,$site->id],false) }}">
+                    @csrf
+                    <input type="hidden" name="action" value="{{ $site->search_indexing?'indexing_disable':'indexing_enable' }}">
+                    <input type="hidden" name="target_id" value="indexing">
+                    <input type="hidden" name="hostname" value="{{ $site->domain }}">
+                    <label>Confirm {{ $site->domain }}<input name="confirm_hostname" required placeholder="{{ $site->domain }}"></label>
+                    <label class="check"><input type="checkbox" name="confirm" value="1" required> {{ $site->search_indexing?'Disable search indexing':'I verified public content, canonical URLs, integrations and launch readiness' }}</label>
+                    <button type="submit" class="secondary">{{ $site->search_indexing?'Disable indexing':'Enable indexing' }}</button>
+                </form>
+            @endif
+        @endif
     @endunless
 </details>
 @endif
