@@ -33,7 +33,12 @@ class ResolveWebsite {
    if($request->is('robots.txt'))return response("User-agent: *\nDisallow: /platform-admin/\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);
    abort(404);
   }
-  $site=Website::where('domain',$host)->whereNull('remote_server_id')->where('active',true)->firstOrFail();
+  $site=Website::where('domain',$host)->whereNull('remote_server_id')->where('active',true)->first();
+  if(!$site){
+   $redirect=app(\App\Tenancy\PreviousDomainRedirect::class)->response($request,$host);
+   if($redirect)return $redirect;
+   abort(404);
+  }
   $start=microtime(true);
   $mapping=['google_client_id'=>'services.google.client_id','google_client_secret'=>'services.google.client_secret','facebook_client_id'=>'services.facebook.client_id','facebook_client_secret'=>'services.facebook.client_secret','recaptcha_site_key'=>'reader.captcha_site_key','recaptcha_secret_key'=>'reader.captcha_secret'];
   $previous=[];$secrets=$site->integration_secrets??[];
