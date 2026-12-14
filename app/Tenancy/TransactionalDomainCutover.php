@@ -91,6 +91,7 @@ final class TransactionalDomainCutover
             if (!$alias || !$alias->rollback_snapshot || !$site->active || $site->remote_server_id !== null
                 || $site->domain !== $alias->canonical_hostname || !PlatformDomains::managed($alias->hostname)
                 || !PendingPublisherDomains::validExternalHost($site->domain)
+                || DB::table('publisher_domain_aliases')->where('website_id', $id)->whereNotNull('www_state')->exists()
                 || DB::table('pending_publisher_domains')->where('website_id', $id)->exists()) {
                 throw new RuntimeException('Active cutover no longer matches; rollback refused.');
             }
@@ -148,7 +149,7 @@ final class TransactionalDomainCutover
     {
         $site = Website::findOrFail($id);
         $aliases = DB::table('publisher_domain_aliases')->where('website_id', $id)->get([
-            'hostname', 'canonical_hostname', 'cutover_id', 'rolled_back_cutover_id',
+            'hostname', 'canonical_hostname', 'cutover_id', 'rolled_back_cutover_id', 'www_state', 'www_verified_at',
         ]);
         return ['website_id' => $id, 'current_hostname' => $site->domain,
             'active' => $site->active, 'aliases' => $aliases->all(),
