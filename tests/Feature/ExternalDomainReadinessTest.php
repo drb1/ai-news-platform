@@ -89,6 +89,49 @@ final class ExternalDomainReadinessTest extends TestCase
         $this->assertSame('REQUEST_EXPIRED', $service->report($site->id, '8.8.8.8', $resolver)['status']);
     }
 
+    public function test_shared_dns_policy_uses_exact_txt_and_rejects_unexpected_aaaa_records(): void
+    {
+        [$site, $pending] = $this->pending();
+        $calls = [];
+        $resolver = function ($name, $type) use ($pending, &$calls) {
+            $calls[] = [$name, $type];
+            return match ($type) {
+                DNS_TXT => [['txt' => 'news-platform='.$pending->verification_token]],
+                DNS_A => [['ip' => '8.8.8.8'], ['ip' => '8.8.8.8']],
+                DNS_AAAA => [['type' => 'CNAME', 'target' => 'other.example.org']],
+            };
+        };
+        $report = app(ExternalDomainReadiness::class)->report($site->id, '8.8.8.8', $resolver);
+        $this->assertSame('IPV6_REVIEW_REQUIRED', $report['status']);
+        $this->assertSame(['8.8.8.8'], $report['ipv4']);
+        $this->assertSame([
+            ['_news-platform.publisher.example.org.', DNS_TXT],
+            ['publisher.example.org.', DNS_A],
+            ['publisher.example.org.', DNS_AAAA],
+        ], $calls);
+        $this->assertStringNotContainsString($pending->verification_token, json_encode($report));
+        $this->assertSame('OWNERSHIP_TXT_MISSING', \App\Editorial\DomainVerification::ownershipStatus(
+            $pending->hostname, $pending->verification_token, fn () => [['txt' => 'news-platform='.$pending->verification_token.'-wrong']]
+        ));
+        $this->assertSame('DNS_LOOKUP_FAILED', \App\Editorial\DomainVerification::ownershipStatus(
+            $pending->hostname, $pending->verification_token, fn () => false
+        ));
+        $this->assertSame('OWNERSHIP_TXT_MISSING', \App\Editorial\DomainVerification::ownershipStatus(
+            'https://invalid.example.org', $pending->verification_token, fn () => $this->fail('Invalid hostname reached DNS')
+        ));
+    }
+
+    public function test_pending_proof_keeps_existing_digest_and_shares_eligibility_rules(): void
+    {
+        [$site, $pending] = $this->pending();
+        $probe = app(\App\Tenancy\PendingDomainProbe::class);
+        $expected = hash('sha256', 'news-platform-probe-v1|'.$pending->id.'|'.$pending->hostname.'|'.$pending->verification_token);
+        $this->assertSame($expected, $probe->proof($pending->hostname));
+        $site->update(['active' => false]);
+        $this->assertNull($probe->proof($pending->hostname));
+        $this->assertSame('SITE_CHANGED', ExternalDomainReadiness::pendingBlocker($site->id, $pending));
+    }
+
     public function test_invalid_origin_is_rejected_and_empty_inventory_is_read_only(): void
     {
         foreach (['', '127.0.0.1', '10.0.0.1', '192.0.2.1', '::1'] as $ip) {
