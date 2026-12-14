@@ -179,10 +179,7 @@ def verify_no_routes(website, host):
 
 
 def http_not_found(host, ip):
-    response = curl(host, ip, "/", scheme="http")
-    return response == "404\n" or response in {
-        status + "\nhttps://" + host + "/" for status in ("301", "302", "307", "308")
-    }
+    return host_ops.retired_http(host, ip, request=curl)
 
 
 def release(app, website, origin, journal, confirmed, apply):
