@@ -84,6 +84,7 @@ final class TenantRelocation{
     if(DB::table($table)->where('website_id',$id)->whereIn('state',\App\Tenancy\PublisherDomainOperations::BUSY)->exists())throw new \RuntimeException('Resolve publisher domain operations before relocation.');
     continue; // completed local operation history is retained on the originating installation
    }
+   if($table==='website_editorial_roles')throw new \RuntimeException('Preserve custom newsroom role definitions before relocating this publisher. Custom-role relocation is not yet supported.');
    if($table==='publisher_domain_aliases')throw new \RuntimeException('Reconcile publisher_domain_aliases before relocation; previous domain routing is installation-specific.');
    if($table==='pending_publisher_domains')throw new \RuntimeException('Cancel pending_publisher_domains requests before relocation; domain ownership challenges are installation-specific.');
    throw new \RuntimeException('Preserve and reconcile '.$table.' before relocation; historical category identity remapping is not supported.');
