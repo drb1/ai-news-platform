@@ -205,9 +205,12 @@ Artisan::command('platform:release-check',function(){
  return $errors?1:0;
 })->purpose('Check release-critical configuration without exposing secrets');
 
-Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--recover-untitled} {--min-free-mb=15360}',function(){
+Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--prefix=wp_} {--media-root=} {--batch=20} {--max-batches=0} {--language=ne} {--execute} {--publish} {--incremental} {--source=wordpress} {--file=} {--resilient} {--preflight} {--only-id=0} {--recover-untitled} {--min-free-mb=15360} {--production-incremental : Enable insert-only production catch-up} {--confirm-domain= : Exact target hostname} {--baseline-id= : Original source high-water legacy ID} {--fallback-category= : Existing category slug for review drafts}',function(){
  try{
   foreach(['domain','owner','source-id','media-root'] as $key)if(!$this->option($key))throw new \RuntimeException('Missing --'.$key);
+  $productionMode=(bool)$this->option('production-incremental');
+  if(!$productionMode&&($this->option('confirm-domain')!==null||$this->option('baseline-id')!==null||$this->option('fallback-category')!==null))throw new \RuntimeException('Production options require --production-incremental.');
+  if($productionMode&&(!$this->option('incremental')||!$this->option('resilient')||$this->option('source')!=='wordpress'||$this->option('preflight')||$this->option('recover-untitled')||(int)$this->option('only-id')!==0))throw new \RuntimeException('Production catch-up requires --incremental --resilient and a WordPress database source.');
   $prefix=$this->option('prefix');
   if($this->option('source')==='wordpress'){
    $dsn=getenv('WP_MIGRATION_DSN');$user=getenv('WP_MIGRATION_USER');$password=getenv('WP_MIGRATION_PASSWORD');
@@ -222,7 +225,14 @@ Artisan::command('news:wordpress-bulk {--domain=} {--owner=} {--source-id=} {--p
   }else throw new \RuntimeException('Supported source adapters: wordpress and portable.');
   $site=Website::where('domain',strtolower($this->option('domain')))->firstOrFail();
   $owner=User::where('email',$this->option('owner'))->whereNull('suspended_at')->firstOrFail();
-  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'),(bool)($this->option('resilient')||$this->option('preflight')),(bool)$this->option('preflight'),(int)$this->option('only-id'),(int)$this->option('min-free-mb'));
+  $production=null;
+  if($productionMode){
+   $baseline=(string)$this->option('baseline-id');
+   if(!ctype_digit($baseline)||filter_var($baseline,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]])===false)throw new \RuntimeException('Supply the reviewed original source high-water ID.');
+   $production=\App\Import\ProductionIncremental::options($site,$owner->id,$this->option('confirm-domain'),(int)$baseline,$this->option('fallback-category'));
+   $this->info('Production insert-only reconciliation: '.$site->domain.'; historical IDs <= '.$baseline.' are review-only if missing; '.($this->option('publish')?'clean new posts may publish':'all new posts become drafts').'.');
+  }
+  app(\App\Console\WordPressBulkImport::class)->run($site,$owner,$source,$prefix,$this->option('source-id'),$this->option('media-root'),(int)$this->option('batch'),(int)$this->option('max-batches'),$this->option('language'),(bool)$this->option('execute'),(bool)$this->option('publish'),fn($line)=>$this->line($line),(bool)$this->option('incremental'),(bool)($this->option('resilient')||$this->option('preflight')),(bool)$this->option('preflight'),(int)$this->option('only-id'),(int)$this->option('min-free-mb'),$production);
   return 0;
  }catch(\PDOException $e){$this->error('Database connection or query failed. Check access, schema and server logs.');return 1;}
  catch(\Throwable $e){$this->error($e::class===\RuntimeException::class?'Migration stopped: '.$e->getMessage():'Migration stopped; inspect server logs and rerun with the same source ID.');return 1;}
@@ -800,3 +810,16 @@ Artisan::command('cms:seed-blog-pilot {domain} {--execute} {--publish}',function
  catch(\RuntimeException $e){$this->error($e->getMessage());return 1;}
  $this->info('Blog pilot content seeded. No other website or licence modified.');return 0;
 })->purpose('Seed four demonstration entries into an empty non-indexed blog pilot');
+
+Artisan::command('news:incremental-status {--domain= : Exact existing publisher domain}',function(){
+ $domain=strtolower(trim((string)$this->option('domain')));
+ $site=Website::where('domain',$domain)->first();
+ if(!$site||$site->remote_server_id||config('remote.mode')){$this->error('Specify a local central publisher domain.');return 1;}
+ $data=app(CurrentSite::class)->run($site,function()use($site){
+  $articles=\App\Models\Article::where('legacy_data->source','wordpress');
+  return ['website_id'=>$site->id,'domain'=>$site->domain,'active'=>$site->active,'search_indexing'=>$site->search_indexing,'deployment_role'=>config('lnn.deployment_role'),'total_articles'=>\App\Models\Article::count(),'wordpress_articles'=>(clone $articles)->count(),'largest_surviving_wordpress_id'=>(clone $articles)->max('legacy_id'),'latest_legacy_publication'=>(clone $articles)->max('published_at'),'owners'=>$site->members()->wherePivot('role','owner')->whereNull('users.suspended_at')->pluck('users.email')->all(),'categories'=>\App\Models\Category::orderBy('slug')->get(['id','slug','name_en']),'checkpoints'=>collect(\App\Import\BulkMigrationMonitor::all())->map(fn($run)=>array_intersect_key($run,array_flip(['source_id','prefix','through','after','status','round','compare','audit','only_id','production_incremental','updated_at'])))->all(),'wordpress_connection_configured'=>getenv('WP_MIGRATION_DSN')!==false&&getenv('WP_MIGRATION_USER')!==false&&getenv('WP_MIGRATION_PASSWORD')!==false];
+ });
+ $this->line(json_encode($data,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+ $this->warn('Largest surviving ID is not proof of the original source high-water ID. Verify the original snapshot or completed checkpoint.');
+ return 0;
+})->purpose('Inspect one publisher for production incremental migration without writing data');

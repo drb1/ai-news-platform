@@ -1,23 +1,26 @@
 <?php
 namespace App\Console;
-use App\Import\{CmsBulkSource,WordPressMigration,MigrationRetry,BulkMigrationMonitor};
-use App\Models\{User,Website,WordPressImport};
+use App\Import\{CmsBulkSource,WordPressMigration,MigrationRetry,BulkMigrationMonitor,ProductionIncremental};
+use App\Models\{Article,User,Website,WordPressImport};
 use App\Tenancy\CurrentSite;
 use Illuminate\Support\Facades\{Storage,Log};
 use Illuminate\Support\Str;
 
 final class WordPressBulkImport{
- public function run(Website $site,User $owner,CmsBulkSource $source,string $prefix,string $sourceId,string $mediaRoot,int $batch,int $maxBatches,string $language,bool $execute,bool $publish,callable $report,bool $incremental=false,bool $resilient=false,bool $audit=false,int $onlyId=0,int $minFreeMb=0):void{
+ public function run(Website $site,User $owner,CmsBulkSource $source,string $prefix,string $sourceId,string $mediaRoot,int $batch,int $maxBatches,string $language,bool $execute,bool $publish,callable $report,bool $incremental=false,bool $resilient=false,bool $audit=false,int $onlyId=0,int $minFreeMb=0,?array $production=null):void{
   if(!$site->members()->where('users.id',$owner->id)->wherePivot('role','owner')->exists())throw new \RuntimeException('Import author must be a target website owner.');
-  if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published pilot imports require staging.');
+  if($production!==null){
+   if(!$incremental||!$resilient||$audit||$onlyId||!($source instanceof \App\Import\WordPressBulkSource)||$minFreeMb<15360)throw new \RuntimeException('Production incremental mode requires WordPress, --incremental, --resilient and a 15 GiB disk reserve; no single-record recovery.');
+   if(ProductionIncremental::options($site,$owner->id,$production['domain'],$production['baseline'],$production['fallback'])!=$production)throw new \RuntimeException('Invalid production incremental options.');
+  }elseif($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published pilot imports require staging.');
   if(!preg_match('/^[A-Za-z0-9_-]{1,100}$/D',$sourceId)||!in_array($language,['ne','en'],true)||$batch<1||$batch>50||$maxBatches<0)throw new \RuntimeException('Invalid bulk import options.');
   if(($resilient||$audit||$onlyId)&&!($source instanceof \App\Import\WordPressBulkSource))throw new \RuntimeException('Resilient, preflight and individual retry options require a WordPress database source.');
   if($audit&&(!$resilient||$execute)||$onlyId<0||$minFreeMb<0||$onlyId&&$incremental)throw new \RuntimeException('Invalid preflight or individual retry options.');
   if(app()->isDownForMaintenance())throw new \RuntimeException('Bulk migration is paused during maintenance.');
   $root=realpath($mediaRoot);if(!$root||!is_dir($root))throw new \RuntimeException('Media root must be an existing server-side uploads directory.');
-  app(CurrentSite::class)->run($site,function()use($site,$owner,$source,$prefix,$sourceId,$root,$batch,$maxBatches,$language,$execute,$publish,$report,$incremental,$resilient,$audit,$onlyId,$minFreeMb){
+  app(CurrentSite::class)->run($site,function()use($site,$owner,$source,$prefix,$sourceId,$root,$batch,$maxBatches,$language,$execute,$publish,$report,$incremental,$resilient,$audit,$onlyId,$minFreeMb,$production){
    $disk=Storage::disk('local');$dir=BulkMigrationMonitor::directory();$disk->makeDirectory($dir);
-   $key=BulkMigrationMonitor::key($sourceId.($audit?'|audit':'').($onlyId?'|id:'.$onlyId:''),$prefix);$record=$execute||$audit;$checkpoint=BulkMigrationMonitor::path($key);
+   $key=BulkMigrationMonitor::key($sourceId.($production!==null?'|production-incremental':'').($audit?'|audit':'').($onlyId?'|id:'.$onlyId:''),$prefix);$record=$execute||$audit;$checkpoint=BulkMigrationMonitor::path($key);
    $lock=fopen($checkpoint.'.lock','c');if(!$lock)throw new \RuntimeException('Cannot open migration lock.');
    if(!flock($lock,LOCK_EX|LOCK_NB)){fclose($lock);throw new \RuntimeException('This migration is already running.');}
    $state=null;$valid=false;
@@ -25,12 +28,13 @@ final class WordPressBulkImport{
    $retry=function($n)use(&$state,$persist,$report){$state['retries']++;$state['status']='retrying';$persist();$report('Transient error; retry '.$n.' of 2.');};
    try{
     $through=$onlyId?:$source->through();$start=$onlyId?$onlyId-1:0;$total=$source->countThrough($through)-$source->countThrough($start);if($onlyId&&$total!==1)throw new \RuntimeException('Requested article is not an eligible published source record.');
-    $state=['source_id'=>$sourceId,'prefix'=>$prefix,'adapter'=>$source->identity(),'owner'=>$owner->id,'language'=>$language,'publish'=>$publish,'through'=>$through,'after'=>$start,'pending'=>null,'next'=>null,'total'=>$total,'resilient'=>$resilient,'audit'=>$audit,'only_id'=>$onlyId,'quarantined'=>0,'held'=>0,'missing_media'=>0,'pending_quarantined'=>0,'pending_held'=>0,'pending_missing'=>0,'processed'=>0,'imported'=>0,'skipped'=>0,'review'=>0,'retries'=>0,'round'=>1,'compare'=>$incremental,'status'=>'running','error'=>null];
+    $state=['source_id'=>$sourceId,'prefix'=>$prefix,'adapter'=>$source->identity(),'owner'=>$owner->id,'language'=>$language,'publish'=>$publish,'through'=>$through,'after'=>$start,'pending'=>null,'next'=>null,'total'=>$total,'resilient'=>$resilient,'audit'=>$audit,'only_id'=>$onlyId,'quarantined'=>0,'held'=>0,'missing_media'=>0,'pending_quarantined'=>0,'pending_held'=>0,'pending_missing'=>0,'processed'=>0,'imported'=>0,'skipped'=>0,'review'=>0,'retries'=>0,'round'=>1,'compare'=>$incremental,'production_incremental'=>$production,'status'=>'running','error'=>null];
     if($record&&is_file($checkpoint)){
      $saved=json_decode(file_get_contents($checkpoint),true,512,JSON_THROW_ON_ERROR);
      foreach(['source_id','prefix','owner','language','publish'] as $field)if(($saved[$field]??null)!==$state[$field])throw new \RuntimeException('Checkpoint options changed. Reuse original options.');
      foreach(['resilient','audit','only_id'] as $field)if(($saved[$field]??($field==='only_id'?0:false))!==$state[$field])throw new \RuntimeException('Checkpoint mode changed. Use a new source ID.');
      if(($saved['adapter']??'wordpress')!==$state['adapter'])throw new \RuntimeException('Checkpoint belongs to a different source adapter.');
+     if(($saved['production_incremental']??null)!=$production)throw new \RuntimeException('Production baseline, domain or fallback changed. Reuse the original options.');
      $complete=($saved['status']??null)==='completed'||(empty($saved['pending'])&&($saved['after']??0)>=($saved['through']??0));
      if($incremental&&$complete){$state['round']=($saved['round']??1)+1;$state['compare']=true;}
      else{
@@ -44,6 +48,11 @@ final class WordPressBulkImport{
     $migration=app(WordPressMigration::class);$count=0;
     while(!$maxBatches||$count<$maxBatches){
      if(app()->isDownForMaintenance()){$state['status']='paused';$persist();$report('Paused for maintenance.');return;}
+     if($production!==null){
+      $fresh=Website::findOrFail($site->id);
+      ProductionIncremental::assertTarget($fresh,$owner->id);
+      if($fresh->domain!==$production['domain'])throw new \RuntimeException('Target domain changed; stop this import.');
+     }
      $state['status']='running';$persist();
      $this->space($disk->path($dir),$minFreeMb);
      if($execute&&$state['pending']){
@@ -53,7 +62,16 @@ final class WordPressBulkImport{
       $page=MigrationRetry::run(fn()=>$source->batch($state['after'],$state['through'],$batch),$retry);
       if(!$page['tables']){$state['status']='completed';$persist();$report('Archive range complete.');return;}
       $normalized=$resilient?$source->normalizeResilient($page,$language):$source->normalize($page,$language);
-      $zip=$this->zip($root,$dir,$normalized,$resilient,$minFreeMb);
+      // Never read or copy existing articles' image files during a production catch-up.
+      if($production!==null){
+       $existingIds=Article::whereIn('legacy_id',array_column($normalized['articles'],'legacy_id'))->pluck('legacy_id')->map(fn($id)=>(int)$id)->all();
+       $mediaSource=$normalized;
+       $mediaSource['articles']=array_values(array_filter($normalized['articles'],fn($row)=>(int)$row['legacy_id']>$production['baseline']&&!in_array((int)$row['legacy_id'],$existingIds,true)));
+       $zip=$this->zip($root,$dir,$mediaSource,$resilient,$minFreeMb);
+       $recovered=array_column($mediaSource['articles'],null,'legacy_id');
+       foreach($normalized['articles'] as &$row)if(isset($recovered[$row['legacy_id']]))$row=$recovered[$row['legacy_id']];
+       unset($row);
+      }else $zip=$this->zip($root,$dir,$normalized,$resilient,$minFreeMb);
       try{
        $preview=$migration->inspect($normalized,$zip,$state['compare']);
        $report('Through ID '.$page['last'].': '.$preview['new'].' new, '.$preview['existing'].' existing, '.$preview['review'].' review, '.$preview['conflicts'].' conflicts, '.$preview['missing_media'].' missing media, '.$preview['comments'].' comments.');
@@ -65,6 +83,8 @@ final class WordPressBulkImport{
         foreach($normalized['articles'] as $row){
          $p=$byId[$row['legacy_id']];
          if($p['status']==='Conflict'){$p['status']='Quarantined';$p['details']='Existing legacy ID or slug collision; target unchanged.';$quarantine[]=$p;continue;}
+         if($production!==null&&$p['status']==='New'&&(int)$row['legacy_id']<=$production['baseline']){$p['status']='Quarantined';$p['details']='Missing historical ID at or below reviewed baseline; no automatic restoration.';$quarantine[]=$p;continue;}
+         if($production!==null&&$p['status']==='New'){$plan=ProductionIncremental::categories($row,$production['fallback']);$row['migration_issues']=array_values(array_unique(array_merge($row['migration_issues']??[],$plan['issues'])));$row['defer_translation']=true;}
          if($p['status']==='New'&&$p['missing'])$row['migration_issues'][]='Missing or unsupported media: '.$p['details'];
          if($p['status']==='New'&&!empty($row['migration_issues'])){$held++;$p['status']='Held draft';$p['details']=implode('; ',$row['migration_issues']);}
          $eligible[]=$row;$rows[]=$p;
@@ -84,7 +104,7 @@ final class WordPressBulkImport{
        }
        if(!$execute){$state['after']=$page['last'];$count++;continue;}
        unset($state['blocked_preview']);
-       $job=$migration->preview($normalized,$zip,$resilient,$publish,$owner->id,$key,$state['compare']);
+       $job=$migration->preview($normalized,$zip,$resilient,$publish,$owner->id,$key,$state['compare'],$production);
        $zip=null;
        $state['pending']=$job->id;$state['next']=$page['last'];$persist();
       }finally{if($zip)$disk->delete($zip);}
@@ -92,7 +112,7 @@ final class WordPressBulkImport{
      while($job->status!=='completed'){
       if(!in_array($job->status,['ready','running'],true))throw new \RuntimeException('Pending import is not resumable; review the import history.');
       if(app()->isDownForMaintenance()){$state['status']='paused';$persist();$report('Paused for maintenance.');return;}
-      $job=MigrationRetry::run(fn()=>$migration->advance($job->id,$owner->id,5),$retry);
+      $job=MigrationRetry::run(fn()=>$migration->advance($job->id,$owner->id,5,$production),$retry);
       $state['status']='running';$persist();
      }
      $state['after']=$state['next'];$state['next']=null;$state['pending']=null;
