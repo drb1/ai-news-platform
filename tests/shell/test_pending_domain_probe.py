@@ -44,7 +44,9 @@ set -eu
 if [[ "$1" == ps ]]; then
     echo mock-container
 elif [[ "$1" == service && "$2" == ls ]]; then
-    exit 0
+    exit "${MOCK_LIST_EXIT:-0}"
+elif [[ "$1" == inspect ]]; then
+    printf '%s\\n' "${MOCK_LABELS:-}"
 elif [[ "$*" == *platform:pending-domain-probe* ]]; then
     printf '%s\n' "$MOCK_PLAN"
 elif [[ "$*" == *platform:pending-domain-tls* ]]; then
@@ -79,6 +81,11 @@ printf '%s\n%s' "$MOCK_PROOF" "$MOCK_STATUS"
                           preview.stdout)
             self.assertFalse(target.exists())
             self.assertFalse(log.exists())
+            failed_inventory = run("--preview", MOCK_LIST_EXIT="1")
+            self.assertNotEqual(failed_inventory.returncode, 0)
+            conflict = run("--preview", MOCK_LABELS=HOST)
+            self.assertNotEqual(conflict.returncode, 0)
+            self.assertFalse(target.exists())
             success = run("--apply")
             self.assertEqual(success.returncode, 0, success.stderr)
             self.assertIn("TLS_PROBE=PASS", success.stdout)

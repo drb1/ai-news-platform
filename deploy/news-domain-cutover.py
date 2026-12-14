@@ -120,6 +120,20 @@ def remove_owned_route(website, plan):
         print("PERMANENT_ROUTE_REMOVED")
 
 
+def retired_www(value, plan):
+    rows = [row for row in value["aliases"] if row.get("www_state") is not None]
+    if not rows:
+        return None
+    host = "www." + plan["pending_hostname"]
+    if (len(rows) != 1 or rows[0].get("hostname") != host
+            or rows[0].get("canonical_hostname") != plan["pending_hostname"]
+            or rows[0].get("www_state") != "disabled"
+            or rows[0].get("cutover_id") is not None
+            or rows[0].get("rolled_back_cutover_id") is not None):
+        raise ValueError("Retired www reservation needs manual review")
+    return host
+
+
 def verify_rollback(app, website, origin, plan, cutover):
     value = status(app, website)
     if not rolled_back(value, plan, cutover):
@@ -127,9 +141,16 @@ def verify_rollback(app, website, origin, plan, cutover):
     old = plan["current_hostname"]
     if not wait_for(lambda: identity(old, origin, plan["current_proof"]) and home(old, origin, "200")):
         raise ValueError("Original publisher verification failed; permanent route retained")
-    remove_owned_route(website, plan)
+    # Record verified recovery before non-essential route cleanup. Re-running
+    # rollback is safe and can retry cleanup after a transient file conflict.
     save(website, plan, "rolled_back", cutover)
     print("ROLLBACK_VERIFIED")
+    remove_owned_route(website, plan)
+    www = retired_www(value, plan)
+    if www:
+        path = DYNAMIC / f"news-www-alias-{website}.yml"
+        if host_ops.remove_exact_route(path, host_ops.full_host_route(website, www, "news-www-alias", "news-www-alias")):
+            print("WWW_ROUTE_REMOVED; reservation retained")
 
 
 def rollback(app, website, origin, plan, expected_cutover=None):
@@ -158,7 +179,7 @@ def verify_no_routes(website, host):
 
 
 def http_not_found(host, ip):
-    return curl(host, ip, "/", scheme="http") == "404\n"
+    return host_ops.retired_http(host, ip, request=curl)
 
 
 def release(app, website, origin, journal, confirmed, apply):
@@ -169,15 +190,17 @@ def release(app, website, origin, journal, confirmed, apply):
         raise ValueError("Exact rolled-back hostname confirmation required")
     if journal.get("phase") not in {"rolled_back", "release_requested"}:
         raise ValueError("Verified rollback journal required")
-    if not rolled_back(status(app, website), plan, cutover):
+    value = status(app, website)
+    if not rolled_back(value, plan, cutover):
         raise ValueError("Exact rollback reservation not confirmed")
+    www = retired_www(value, plan)
     if not identity(old, origin, plan["current_proof"]) or not home(old, origin, "200"):
         raise ValueError("Restored publisher verification failed")
-    verify_no_routes(website, host)
-    # Fail closed on unexpected status, redirects, connection or certificate errors.
-    # TLS failure alone cannot establish that a hostname has no remaining routes.
-    if not home(host, origin, "404") or not all(http_not_found(host, ip) for ip in ("127.0.0.1", origin)):
-        raise ValueError("Retired hostname still responds unexpectedly; reservation retained")
+    for retired in (host, www) if www else (host,):
+        verify_no_routes(website, retired)
+        # TLS failure alone cannot establish that a hostname has no remaining routes.
+        if not home(retired, origin, "404") or not all(http_not_found(retired, ip) for ip in ("127.0.0.1", origin)):
+            raise ValueError("Retired hostname still responds unexpectedly; reservation retained")
     if not apply:
         print("RELEASE_PREVIEW=PASS")
         return 0

@@ -15,7 +15,7 @@
             </div>
             <p class="muted">Use DNS-only IPv4. The operator must verify HTTPS before enabling the redirect.</p>
         @endif
-        <p class="muted">Disconnection and reservation release require the platform operator. Disconnect and release this alias before rolling back the primary domain.</p>
+        <p class="muted">Disconnection and reservation release require the platform operator. Emergency primary-domain rollback disables this redirect automatically and retains the reservation until the operator verifies route cleanup.</p>
     @else
         <form method="post" action="{{ route('platform.sites.www.request',[$organisation,$site->id],false) }}">
             @csrf

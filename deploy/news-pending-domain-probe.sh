@@ -49,7 +49,8 @@ if [[ "$MODE" == --apply ]]; then
 fi
 TMP=$(mktemp "$BASE/.pending-probe.XXXXXX")
 PLAN=$(mktemp)
-trap 'rm -f "$TMP" "$PLAN"' EXIT
+ROUTES=$(mktemp)
+trap 'rm -f "$TMP" "$PLAN" "$ROUTES"' EXIT
 if ! docker exec "$APP" php artisan platform:pending-domain-probe "$ID" --origin-ip="$ORIGIN" --no-ansi > "$PLAN"; then
     cat "$PLAN"
     exit 1
@@ -66,15 +67,20 @@ assert re.fullmatch(r"[a-f0-9]{64}",proof)
 print(host,proof)
 PY
 )
-# Refuse any exact hostname reference in another file, including unrelated publishers.
+# Collect inventory before reading it, so an unsuccessful find or Docker
+# command cannot silently produce an empty conflict scan.
+find "$DIR" \( -type l -o -type f \( -iname '*.yml' -o -iname '*.yaml' -o -iname '*.toml' \) \) -print0 > "$ROUTES"
 while IFS= read -r -d '' other; do
+    [[ ! -L "$other" ]] || { echo "Routing symlink requires review." >&2; exit 1; }
     [[ "$other" == "$FILE" ]] && continue
     if grep -Fiq -- "$HOST" "$other"; then
         echo "Existing routing reference requires review: $other" >&2
         exit 1
+    else
+        [[ $? == 1 ]] || exit 1
     fi
-done < <(find "$DIR" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' -o -name '*.toml' \) -print0)
-# Check Swarm service and task-template router rules too; never replace a known route.
+done < "$ROUTES"
+SERVICES=$(docker service ls --format '{{.ID}}')
 while IFS= read -r service; do
     [[ -n "$service" ]] || continue
     labels=$(docker service inspect "$service" --format '{{json .Spec.Labels}} {{json .Spec.TaskTemplate.ContainerSpec.Labels}}')
@@ -82,7 +88,16 @@ while IFS= read -r service; do
         echo "Existing Docker service label requires review." >&2
         exit 1
     fi
-done < <(docker service ls --format '{{.ID}}')
+done <<< "$SERVICES"
+CONTAINERS=$(docker ps --format '{{.ID}}')
+while IFS= read -r container; do
+    [[ -n "$container" ]] || continue
+    labels=$(docker inspect "$container" --format '{{json .Config.Labels}}')
+    if grep -Fiq -- "$HOST" <<< "$labels"; then
+        echo "Existing Docker container label requires review." >&2
+        exit 1
+    fi
+done <<< "$CONTAINERS"
 cat > "$TMP" <<YAML
 # Managed by news-pending-domain-probe; website=$ID
 http:
@@ -121,7 +136,7 @@ fi
 # Strict TLS verification: never use -k, follow redirects, or fetch an arbitrary DNS destination.
 probe() {
     local actual
-    actual=$(curl --disable --proto '=https' --silent --show-error --fail --noproxy '*' --max-time 12 --write-out '\n%{http_code}' \
+    actual=$(curl --disable --proto '=https' --silent --show-error --fail --noproxy '*' --max-time 12 --max-filesize 1024 --write-out '\n%{http_code}' \
         --resolve "$HOST:443:$1" "https://$HOST/.well-known/news-platform-domain-probe") || return 1
     local expected
     expected=$(printf '%s\n200' "$PROOF")
