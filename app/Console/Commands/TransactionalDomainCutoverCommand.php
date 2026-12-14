@@ -12,6 +12,7 @@ final class TransactionalDomainCutoverCommand extends Command
     protected $signature = 'platform:domain-cutover {website : Website ID}
         {--activate : Commit prepared canonical hostname}
         {--rollback= : Exact active cutover UUID}
+        {--release-host= : Release a verified rolled-back external hostname}
         {--origin-ip= : Verified origin IPv4}
         {--current-proof= : Trusted host verified old proof}
         {--pending-proof= : Trusted host verified new proof}
@@ -24,8 +25,9 @@ final class TransactionalDomainCutoverCommand extends Command
         $id = filter_var($this->argument('website'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $activate = (bool) $this->option('activate');
         $rollback = $this->option('rollback');
-        if (!$id || config('remote.mode') || ($activate && $rollback !== null)
-            || (($activate || $rollback !== null) && !$this->option('confirm'))) {
+        $release = $this->option('release-host');
+        $actions = (int) $activate + (int) ($rollback !== null) + (int) ($release !== null);
+        if (!$id || config('remote.mode') || $actions > 1 || ($actions && !$this->option('confirm'))) {
             $this->error('Valid central website ID and explicit approval required.');
             return self::FAILURE;
         }
@@ -42,6 +44,9 @@ final class TransactionalDomainCutoverCommand extends Command
                 $report = $engine->activate($id, $origin, (string) $this->option('current-proof'), (string) $this->option('pending-proof'), null, $cutover);
             } elseif ($rollback !== null) {
                 $report = $engine->rollback($id, (string) $rollback);
+            } elseif ($release !== null) {
+                $report = $engine->release($id, (string) $release, (string) $this->option('cutover-id'),
+                    (string) $this->option('current-proof'));
             } else {
                 $report = $engine->status($id);
             }
