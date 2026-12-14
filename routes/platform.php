@@ -139,6 +139,8 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::post('/organisations/{organisation}/sites/{website}/profile',[PlatformController::class,'editSite'])->whereNumber('website')->name('sites.profile');
   Route::post('/organisations/{organisation}/sites/{website}/branding',[PlatformController::class,'updateBranding'])->whereNumber('website')->name('sites.branding');
   Route::get('/organisations/{organisation}/sites/{website}/branding/logo',[PlatformController::class,'brandingLogo'])->whereNumber('website')->name('sites.brandingLogo');
+  Route::post('/organisations/{organisation}/sites/{website}/custom-domain',[PlatformController::class,'connectCustomDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-sites-domain:')->name('sites.customDomain');
+  Route::post('/organisations/{organisation}/sites/{website}/custom-domain/remove',[PlatformController::class,'removeCustomDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-sites-domain:')->name('sites.customDomain.remove');
   Route::post('/organisations/{organisation}/sites/{website}/domain',[PlatformController::class,'changeDomain'])->whereNumber('website')->middleware('throttle:5,1,platform-sites-domain:')->name('sites.domain');
   Route::post('/organisations/{organisation}/sites/{website}/status',[PlatformController::class,'siteStatus'])->whereNumber('website')->name('sites.status');
   Route::post('/organisations/{organisation}/sites/{website}/owner',[\App\Http\Controllers\PlatformOwnerController::class,'create'])->whereNumber('website')->middleware('throttle:10,1,platform-owners-create:')->name('owners.create');
