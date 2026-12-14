@@ -16,6 +16,7 @@ final class CustomerPortalController{
   $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
   if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
   $a=Auth::guard('customer')->user();if(!\App\Commercial\CustomerSecurity::verified($a)){Auth::guard('customer')->logout();return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
+  app(\App\Commercial\PublisherOwnerSignIn::class)->revokePortalSession($r->session()->pull('publisher_sso_portal'));
   $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote','customer_agreement_quote','publisher_package_quote','publisher_package_nonce','publisher_package_agreement']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
   return redirect()->route('platform.customer.index');
  }
@@ -30,7 +31,7 @@ final class CustomerPortalController{
   });
   return redirect()->route('platform.customer.login')->with('notice','Password set. Sign in.');
  }
- public function logout(Request $r){Auth::guard('customer')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('platform.customer.login');}
+ public function logout(Request $r){app(\App\Commercial\PublisherOwnerSignIn::class)->revokePortalSession($r->session()->pull('publisher_sso_portal'));Auth::guard('customer')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('platform.customer.login');}
  public function index(CustomerAccess $a){
   $id=$this->id();
   $sites=$a->sites($id)->select('id','name','domain','active','remote_server_id','domain_token','domain_verified_at')->orderBy('name')->paginate(20,['*'],'sites');
