@@ -1,9 +1,9 @@
-<fieldset class="owner-fields"><legend>Publisher owner account{{ $optional?' (optional)':'' }}</legend>
+<fieldset class="owner-fields"><legend>Publisher owner / customer email{{ $optional?' (optional)':'' }}</legend>
 <div class="fields"><label>Owner name<input name="owner_name" value="{{ old('owner_name') }}" autocomplete="off" @unless($optional) required @endunless></label>
-<label>Owner email<input type="email" name="owner_email" value="{{ old('owner_email') }}" autocomplete="off" @unless($optional) required @endunless></label>
+<label>Owner and customer email<input type="email" name="owner_email" value="{{ old('owner_email') }}" autocomplete="off" @unless($optional) required @endunless></label>
 <label>Password setup method<select name="password_setup" data-password-method><option value="email" @selected(old('password_setup','email')==='email')>Send password setup email</option><option value="manual" @selected(old('password_setup')==='manual')>Set temporary password manually</option></select></label></div>
 <div class="fields" data-manual-password @if(old('password_setup')!=='manual') hidden @endif>
 <label>Temporary password<input type="password" name="password" minlength="16" maxlength="72" autocomplete="new-password" @if(old('password_setup')!=='manual') disabled @endif></label>
 <label>Confirm temporary password<input type="password" name="password_confirmation" minlength="16" maxlength="72" autocomplete="new-password" @if(old('password_setup')!=='manual') disabled @endif></label></div>
-<p class="muted">Manual setup requires the owner to change their temporary password on first login. Email setup requires an active website and configured SMTP.</p>
+<p class="muted">For centrally hosted publishers, this email creates or reuses the customer's commercial account and links the publisher to it. The customer verifies their email and opens the newsroom from their dashboard. The password method below is only for optional direct newsroom access. Existing passwords are never overwritten by linking an account.</p>
 </fieldset>
