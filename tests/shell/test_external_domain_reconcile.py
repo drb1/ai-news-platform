@@ -1,4 +1,6 @@
 import importlib.util
+import json
+import sys
 from pathlib import Path
 import subprocess
 import tempfile
@@ -6,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 source = Path(__file__).resolve().parents[2] / "deploy/news-external-domain-reconcile.py"
+sys.path.insert(0, str(source.parent))
 spec = importlib.util.spec_from_file_location("worker", source)
 worker = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(worker)
@@ -47,6 +50,41 @@ class ReconcileTest(unittest.TestCase):
         with patch.object(worker, "run", return_value=subprocess.CompletedProcess([], 0, "", "")), \
                 patch.object(worker, "inventory", return_value={}):
             self.assertEqual(worker.attempt("app", row(2, "OWNERSHIP_PENDING")), ("REQUEST_CHANGED", 900))
+
+
+    def test_approved_activation_reuses_probe_and_exact_coordinator_target(self):
+        job = {"operation_key": "00000000-0000-4000-8000-000000000001",
+               "website_id": 4, "action": "activate", "target_id": "15",
+               "hostname": "publisher.example.org"}
+        with patch.object(worker, "checked", side_effect=[json.dumps({"operation": job}), ""]) as cli, \
+                patch.object(worker, "run", side_effect=[
+                    subprocess.CompletedProcess([], 0, "TLS_PROBE=PASS\n", ""),
+                    subprocess.CompletedProcess([], 0, "CUTOVER_VERIFIED\n", ""),
+                ]) as runner:
+            self.assertTrue(worker.process_approved_operation("app"))
+            self.assertEqual(runner.call_args_list[0].args[0], [worker.PROBE, "4", "--apply"])
+            self.assertEqual(runner.call_args_list[1].args[0], [
+                "/usr/local/sbin/news-domain-cutover", "4", "--activate",
+                "--confirm-host=publisher.example.org", "--expected-target=15",
+            ])
+            self.assertIn("--result=completed", cli.call_args_list[1].args[0])
+
+    def test_failed_approval_does_not_retry_or_mark_success(self):
+        job = {"operation_key": "00000000-0000-4000-8000-000000000001",
+               "website_id": 4, "action": "activate", "target_id": "15",
+               "hostname": "publisher.example.org"}
+        with patch.object(worker, "checked", side_effect=[json.dumps({"operation": job}), ""]) as cli, \
+                patch.object(worker, "run", return_value=subprocess.CompletedProcess([], 2, "TLS_PROBE=PENDING\n", "")) as runner:
+            self.assertTrue(worker.process_approved_operation("app"))
+            runner.assert_called_once()
+            self.assertIn("--result=verification_failed", cli.call_args_list[1].args[0])
+        with patch.object(worker, "checked", return_value=json.dumps({"operation": None})), \
+                patch.object(worker, "run") as runner:
+            self.assertFalse(worker.process_approved_operation("app"))
+            runner.assert_not_called()
+        for invalid in (dict(job, action="shell"), dict(job, hostname="x; id"), dict(job, target_id="--activate")):
+            with self.assertRaises(ValueError):
+                worker.validate_operation(invalid)
 
 
 if __name__ == "__main__":

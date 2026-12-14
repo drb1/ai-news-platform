@@ -156,7 +156,24 @@ class PlatformController {
   return back()->with('notice','WWW alias reserved. Configure DNS and ask the platform operator to verify HTTPS.');
  }
  public function organisation(Organisation $organisation){
-  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'wwwAliases'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('www_state')->get()->keyBy('website_id'),'activeCutovers'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('cutover_id')->get(['website_id','canonical_hostname'])->keyBy('website_id'),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+  return view('platform.organisation',['organisation'=>$organisation->load(['licence.plan','websites.members','websites.remoteServer']),'wwwAliases'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('www_state')->get()->keyBy('website_id'),'activeCutovers'=>DB::table('publisher_domain_aliases')->whereIn('website_id',$organisation->websites->pluck('id'))->whereNotNull('cutover_id')->get(['website_id','canonical_hostname'])->keyBy('website_id'),'domainOperations'=>DB::table('publisher_domain_operations')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'pendingDomains'=>DB::table('pending_publisher_domains')->whereIn('website_id',$organisation->websites->pluck('id'))->get()->keyBy('website_id'),'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,'hostingContracts'=>DB::table('hosting_contracts')->whereIn('publisher_site_id',$organisation->websites->pluck('id'))->get()->keyBy('publisher_site_id'),'relocationServers'=>config('remote.mode')?collect():\App\Models\RemoteServer::where('enabled',true)->whereDoesntHave('website')->orderBy('name')->get(),'usage'=>DB::table('ai_usages')->join('websites','websites.id','=','ai_usages.website_id')->where('websites.organisation_id',$organisation->id)->where('ai_usages.created_at','>=',now()->startOfMonth())->select('kind','status',DB::raw('count(*) as total'))->groupBy('kind','status')->get()]);
+ }
+ public function domainOperation(Request $r,Organisation $organisation,int $website){
+  abort_if(config('remote.mode'),404);
+  $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
+  $data=$r->validate(['action'=>'required|in:activate,rollback,release,www_connect,www_disconnect,www_release,dismiss,indexing_enable,indexing_disable','target_id'=>'required|string|max:36','hostname'=>'nullable|string|max:253','confirm_hostname'=>'nullable|string|max:253','confirm'=>'accepted']);
+  $service=app(\App\Tenancy\PublisherDomainOperations::class);
+  if($data['action']==='dismiss'){
+   $service->dismiss($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),$data['target_id']);
+   return back()->with('notice','Domain operation dismissed. Review actual website state before requesting another operation.');
+  }
+  if(!isset($data['hostname'],$data['confirm_hostname'])||$data['hostname']!==$data['confirm_hostname'])throw ValidationException::withMessages(['domain_operation'=>'Enter the exact hostname to confirm.']);
+  if(in_array($data['action'],['indexing_enable','indexing_disable'],true)){
+   $service->indexing($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),$data['hostname'],$data['action']==='indexing_enable');
+   return back()->with('notice','Publisher search indexing setting updated.');
+  }
+  $service->request($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),$data['action'],$data['target_id'],$data['hostname']);
+  return back()->with('notice','Domain operation queued. Refresh this page to review its status; the existing server worker will perform the verified operation.');
  }
  public function preparePendingDomain(Request $r,Organisation $organisation,int $website){
   abort_if(config('remote.mode'),404);

@@ -33,6 +33,6 @@
             <button type="submit">Prepare domain</button>
         </form>
     @endif
-    <p class="muted">Canonical activation requires the platform operator. An optional www alias can be prepared after the external canonical domain is active.</p>
+    <p class="muted">Approve publication in Domain publication &amp; recovery after DNS preparation. An optional www alias can be prepared after activation.</p>
 </details>
 @endif

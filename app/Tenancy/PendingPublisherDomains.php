@@ -43,6 +43,7 @@ final class PendingPublisherDomains
         }
         return DB::transaction(function () use ($websiteId, $host) {
             $site = $this->localActiveSite($websiteId);
+            PublisherDomainOperations::assertIdle($websiteId);
             if (DB::table('publisher_domain_aliases')->where('website_id', $websiteId)->exists()) {
                 throw ValidationException::withMessages(['domain' => 'Resolve the existing domain cutover or rollback reservation before preparing another hostname.']);
             }
@@ -83,6 +84,7 @@ final class PendingPublisherDomains
             === 'OWNERSHIP_VERIFIED';
         return DB::transaction(function () use ($websiteId, $snapshot, $matched) {
             $site = $this->localActiveSite($websiteId);
+            PublisherDomainOperations::assertIdle($websiteId);
             $current = DB::table('pending_publisher_domains')->where('website_id', $websiteId)->lockForUpdate()->first();
             if (!$current || (int) $current->id !== (int) $snapshot->id
                 || $current->hostname !== $snapshot->hostname
@@ -109,6 +111,7 @@ final class PendingPublisherDomains
                 throw ValidationException::withMessages(['domain' => 'Use the central installation.']);
             }
             Website::whereKey($websiteId)->whereNull('remote_server_id')->lockForUpdate()->firstOrFail();
+            PublisherDomainOperations::assertIdle($websiteId);
             return DB::table('pending_publisher_domains')->where('website_id', $websiteId)
                 ->when($requestId !== null, fn ($query) => $query->where('id', $requestId))->delete() > 0;
         }, 3);

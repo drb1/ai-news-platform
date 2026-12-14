@@ -34,7 +34,7 @@ final class TransactionalDomainCutover
             $site = Website::whereKey($id)->lockForUpdate()->firstOrFail();
             $row = DB::table('pending_publisher_domains')->where('website_id', $id)->lockForUpdate()->first();
             $licence = $site->organisation->licence()->lockForUpdate()->first();
-            if (!$licence?->isActive() || !$site->active || $site->remote_server_id !== null
+            if (PublisherDomainOperations::importInProgress($id) || !$licence?->isActive() || !$site->active || $site->remote_server_id !== null
                 || !$site->domain_verified_at || !PlatformDomains::managed($site->domain)
                 || $site->domain !== $before->domain || $site->domain !== $plan['current_hostname']
                 || $site->domain_token !== $before->domain_token

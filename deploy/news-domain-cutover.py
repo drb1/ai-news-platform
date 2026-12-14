@@ -302,13 +302,19 @@ def main():
     modes.add_argument("--release-preview", action="store_true")
     modes.add_argument("--release", action="store_true")
     parser.add_argument("--confirm-host")
+    parser.add_argument("--expected-target", help="Exact approved request, cutover or alias identity")
     args = parser.parse_args()
     with host_ops.host_context(args.website, run=checked) as (app, origin):
         if args.release_preview or args.release:
-            return release(app, args.website, origin, load(args.website), args.confirm_host, args.release)
+            journal = load(args.website)
+            if args.expected_target and journal.get("cutover_id") != args.expected_target:
+                raise ValueError("Approved cutover identity changed")
+            return release(app, args.website, origin, journal, args.confirm_host, args.release)
         if args.rollback or args.abort_prepared:
             journal = load(args.website)
             plan = journal["plan"]
+            if args.expected_target and journal.get("cutover_id") != args.expected_target:
+                raise ValueError("Approved cutover identity changed")
             if args.confirm_host != plan["pending_hostname"]:
                 raise ValueError("Exact external hostname confirmation required")
             if args.abort_prepared:
@@ -325,8 +331,10 @@ def main():
                     raise ValueError("No active cutover identity; use abort-prepared for an interrupted preparation")
                 rollback(app, args.website, origin, plan, journal.get("cutover_id"))
             return 0
-        return activate(app, args.website, origin, get_plan(app, args.website, origin),
-                        args.activate, args.confirm_host)
+        plan = get_plan(app, args.website, origin)
+        if args.expected_target and str(plan["request_id"]) != args.expected_target:
+            raise ValueError("Approved pending request identity changed")
+        return activate(app, args.website, origin, plan, args.activate, args.confirm_host)
 
 
 if __name__ == "__main__":

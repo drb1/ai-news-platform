@@ -45,6 +45,7 @@ final class WordPressTransferController{
   $access->requireOwner();$d=$this->validateAction($r,['language'=>'required|in:ne,en','mode'=>'nullable|in:full,incremental','fallback_category'=>'nullable|string|max:100']);
   $secret=bin2hex(random_bytes(32));[$t,$created]=DB::transaction(function()use($r,$d,$secret){
    Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());
+   \App\Tenancy\PublisherDomainOperations::assertIdle(app(CurrentSite::class)->id());
    if($active=$this->activeTransfer())return [$active,false];
    $incremental=[];
    if(($d['mode']??'full')==='incremental'){
