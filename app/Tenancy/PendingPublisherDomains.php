@@ -106,14 +106,15 @@ final class PendingPublisherDomains
         }, 3);
     }
 
-    public function cancel(int $websiteId): bool
+    public function cancel(int $websiteId, ?int $requestId = null): bool
     {
-        return DB::transaction(function () use ($websiteId) {
+        return DB::transaction(function () use ($websiteId, $requestId) {
             if (config('remote.mode')) {
                 throw ValidationException::withMessages(['domain' => 'Use the central installation.']);
             }
             Website::whereKey($websiteId)->whereNull('remote_server_id')->lockForUpdate()->firstOrFail();
-            return DB::table('pending_publisher_domains')->where('website_id', $websiteId)->delete() > 0;
+            return DB::table('pending_publisher_domains')->where('website_id', $websiteId)
+                ->when($requestId !== null, fn ($query) => $query->where('id', $requestId))->delete() > 0;
         }, 3);
     }
 
@@ -128,7 +129,8 @@ final class PendingPublisherDomains
 
     private function assertAvailable(string $host): void
     {
-        if (Website::whereRaw('LOWER(domain) = ?', [$host])->exists()) {
+        if (Website::whereRaw('LOWER(domain) = ?', [$host])->exists()
+            || DB::table('publisher_domain_aliases')->where('hostname', $host)->exists()) {
             throw ValidationException::withMessages(['domain' => 'This hostname is already assigned.']);
         }
     }
