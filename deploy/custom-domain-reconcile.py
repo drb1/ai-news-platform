@@ -3,6 +3,7 @@
 import argparse
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -20,6 +21,13 @@ OUTPUT = "news-platform-custom-domains.yml"
 
 def run(args, timeout=90):
     return subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout).stdout
+
+def is_ip(value):
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
 
 def validate_manifest(raw):
     data = json.loads(raw)
@@ -41,7 +49,7 @@ def validate_manifest(raw):
         if not isinstance(host, str) or host.startswith("www.") or (alias is not None and alias != "www." + host):
             raise ValueError("Invalid canonical/alias pair")
         for value in [host] + ([alias] if alias is not None else []):
-            if not isinstance(value, str) or len(value) > 253 or not HOST.fullmatch(value) or value in seen:
+            if not isinstance(value, str) or len(value) > 253 or not HOST.fullmatch(value) or is_ip(value) or value in seen:
                 raise ValueError("Invalid or duplicate hostname")
             seen.add(value)
     return rows
@@ -55,6 +63,18 @@ def configuration(rows, service, resolver, http, https):
             routers[key + "-http"] = dict(base, entryPoints=[http], middlewares=["np-custom-force-https"])
             routers[key + "-https"] = dict(base, entryPoints=[https], tls={"certResolver": resolver})
     return {"http": {"routers": routers, "middlewares": {"np-custom-force-https": {"redirectScheme": {"scheme": "https", "permanent": True}}}}}
+
+def check_manual_conflicts(directory, rows):
+    # Refuse overlapping literal host references in other file-provider rules.
+    # This conservative check does not attempt to interpret arbitrary HostRegexp.
+    hosts = [h for row in rows for h in (row["hostname"], row["www_host"]) if h]
+    for path in directory.rglob("*"):
+        if not path.is_file() or path.name == OUTPUT or path.suffix not in (".yml", ".yaml", ".toml"):
+            continue
+        body = path.read_text()
+        for host in hosts:
+            if re.search(r"(?<![a-z0-9.-])" + re.escape(host) + r"(?![a-z0-9.-])", body, re.IGNORECASE):
+                raise RuntimeError("A hostname is referenced in another dynamic routing file")
 
 def write_atomic(directory, data):
     path = directory / OUTPUT
@@ -113,6 +133,7 @@ def main():
             raise RuntimeError("Exactly one running application container required; retain existing routing")
         cli = ["docker", "exec", "-u", "www-data", ids[0], "php", "artisan"]
         rows = validate_manifest(run(cli + ["platform:custom-domains-manifest", "--no-ansi"], timeout=180))
+        check_manual_conflicts(directory, rows)
         data = configuration(rows, args.service, args.resolver, args.http_entrypoint, args.https_entrypoint)
         print("Validated %d domain connections, %d routers" % (len(rows), len(data["http"]["routers"])))
         if args.dry_run:
