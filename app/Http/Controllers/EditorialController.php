@@ -9,13 +9,13 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 class EditorialController {
  public function categories(Request $r,Access $access){
-  $access->requirePublisher();$q=trim($r->validate(['q'=>'nullable|string|max:100'])['q']??'');
+  $access->requirePermission('categories.manage');$q=trim($r->validate(['q'=>'nullable|string|max:100'])['q']??'');
   $categories=Category::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('slug','like','%'.$q.'%')->orWhere('name_ne','like','%'.$q.'%')->orWhere('name_en','like','%'.$q.'%')))->orderBy('name_en')->paginate(30)->withQueryString();
   foreach($categories as $cat)$cat->articles_count=\App\Models\Article::inCategory((int)$cat->id)->count();
   return view('admin.categories',compact('categories','q'));
  }
  public function deleteCategory(Request $r,Category $category,Access $access){
-  $access->requireOwner();
+  $access->requirePermission('categories.delete');
   $r->validate(['confirm_slug'=>['required','string',Rule::in([$category->slug])]]);
   DB::transaction(function()use($category){
    \App\Models\Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());
@@ -33,25 +33,25 @@ class EditorialController {
   return redirect()->route('editorial.categories')->with('notice','Unused category deleted. No articles or media were removed.');
  }
  public function saveCategory(Request $r,Access $access,?Category $category=null){
-  $access->requirePublisher();$site=app(CurrentSite::class)->id();
+  $access->requirePermission('categories.manage');$site=app(CurrentSite::class)->id();
   $d=$r->validate(['slug'=>['required','regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D','max:100',Rule::unique('categories','slug')->where('website_id',$site)->ignore($category?->id)],'name_ne'=>'required|string|max:150','name_en'=>'required|string|max:150']);
   if($category?->exists){if($category->slug!==$d['slug']&&\App\Models\Article::inCategory((int)$category->id)->exists())throw ValidationException::withMessages(['slug'=>'Keep the URL slug of a category that already has articles.']);$category->update($d);}else Category::create($d);
   return back()->with('notice','Category saved.');
  }
- public function media(Request $r,Access $access){$access->requirePublisher();$d=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($d['q']??'');return view('admin.media',['assets'=>MediaAsset::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('credit','like','%'.$q.'%')->orWhere('alt_text','like','%'.$q.'%')))->latest('id')->paginate(24)->withQueryString(),'q'=>$q]);}
- public function updateMedia(Request $r,MediaAsset $asset,Access $access){$access->requirePublisher();$asset->update($r->validate(['name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']));return back()->with('notice','Media details updated.');}
- public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePublisher();return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store'],true);}
+ public function media(Request $r,Access $access){$access->requirePermission('media.manage');$d=$r->validate(['q'=>'nullable|string|max:100']);$q=trim($d['q']??'');return view('admin.media',['assets'=>MediaAsset::when($q!=='',fn($b)=>$b->where(fn($c)=>$c->where('name','like','%'.$q.'%')->orWhere('credit','like','%'.$q.'%')->orWhere('alt_text','like','%'.$q.'%')))->latest('id')->paginate(24)->withQueryString(),'q'=>$q]);}
+ public function updateMedia(Request $r,MediaAsset $asset,Access $access){$access->requirePermission('media.manage');$asset->update($r->validate(['name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']));return back()->with('notice','Media details updated.');}
+ public function downloadMedia(MediaAsset $asset,Access $access){$access->requirePermission('media.manage');return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store'],true);}
  public function upload(Request $r,Access $access){
-  $access->requirePublisher();$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp,gif|max:10240','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
+  $access->requirePermission('media.manage');$d=$r->validate(['image'=>'required|image|mimes:jpg,jpeg,png,webp,gif|max:10240','name'=>'required|string|max:200','alt_text'=>'nullable|string|max:255','credit'=>'nullable|string|max:255']);
   $path=\App\Editorial\MediaObjects::upload($r->file('image'),'library');abort_unless($path,500,'Upload failed.');
   unset($d['image']);try{$asset=MediaAsset::create($d+['path'=>$path,'user_id'=>$r->user()->id]);}catch(\Throwable $e){\App\Editorial\MediaObjects::delete($path);throw $e;}
   $notice='Image uploaded to the private media library.';
   if($r->expectsJson()){$r->session()->flash('notice',$notice);return response()->json(['uploaded'=>true,'asset_id'=>$asset->id,'redirect'=>route('editorial.media',[],false),'message'=>$notice],201);}
   return back()->with('notice',$notice);
  }
- public function mediaImage(MediaAsset $asset,Access $access){$access->requirePublisher();if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function mediaImage(MediaAsset $asset,Access $access){abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&$access->can('notices.manage')),403);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Request $r,Access $access){
-  $access->requireOwner();
+  $access->requirePermission('ads.manage');
   $filter=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:running,scheduled,paused,expired','placement'=>'nullable|string|max:50']);
   $q=trim($filter['q']??'');$status=$filter['status']??'';$placement=$filter['placement']??'';
   $design=app(\App\Themes\Design::class);
@@ -67,7 +67,7 @@ class EditorialController {
   return response()->view('admin.ads',compact('ads','filterPlacements','enabled','stats','totals','q','status','placement','optimisations'))->header('Cache-Control','private, no-store');
  }
  public function adForm(Access $access,?Advertisement $ad=null){
-  $access->requireOwner();
+  $access->requirePermission('ads.manage');
   $design=app(\App\Themes\Design::class);
   $placements=\App\Themes\HomepageBuilder::campaignPlacements($design);
   $enabled=app(\App\Editorial\PublicAdvertisements::class)->enabledSlots($design->current());
@@ -78,7 +78,7 @@ class EditorialController {
   return response()->view('admin.ad-campaign',compact('ad','placements','enabled','selected','optimisation'))->header('Cache-Control','private, no-store');
  }
  public function editorMedia(Request $r,Access $access){
-  $access->requirePublisher();
+  abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&$access->can('notices.manage')),403);
   $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000','ids'=>'nullable|array|list|max:50','ids.*'=>'integer|min:1|distinct']);
   $query=MediaAsset::query()->select(['id','name','alt_text']);
   if(isset($d['ids'])){
@@ -91,18 +91,18 @@ class EditorialController {
   return response()->json(['items'=>$rows->map(fn($asset)=>['id'=>$asset->id,'name'=>$asset->name,'alt_text'=>$asset->alt_text,'url'=>route('editorial.media.image',$asset,false)])->values(),'more'=>$more])->header('Cache-Control','private, no-store');
  }
  public function adMedia(Request $r,Access $access){
-  $access->requireOwner();
+  $access->requirePermission('ads.manage');
   $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000']);
   $q=trim($d['q']??'');
   $rows=MediaAsset::query()->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))->orderByDesc('id')->simplePaginate(20,['id','name']);
   return response()->json(['items'=>$rows->items(),'more'=>$rows->hasMorePages()])->header('Cache-Control','private, no-store');
  }
  public function toggleAd(Request $r,Access $access,Advertisement $ad){
-  $access->requireOwner();$r->validate(['active'=>'required|boolean']);$ad->update(['active'=>$r->boolean('active')]);
+  $access->requirePermission('ads.manage');$r->validate(['active'=>'required|boolean']);$ad->update(['active'=>$r->boolean('active')]);
   return back()->with('notice',$ad->active?'Campaign enabled. It will appear in its assigned placement during its scheduled dates.':'Campaign paused.');
  }
  public function saveAd(Request $r,Access $access,?Advertisement $ad=null){
-  $access->requireOwner();
+  $access->requirePermission('ads.manage');
   $allowed=array_unique(array_merge(array_keys(\App\Themes\HomepageBuilder::campaignPlacements(app(\App\Themes\Design::class))),$ad?->exists?$ad->placementKeys():[]));
   // Existing API clients may still submit one legacy placement.
   if(!$r->has('placements')&&is_string($r->input('placement')))$r->merge(['placements'=>[$r->input('placement')]]);
@@ -119,7 +119,7 @@ class EditorialController {
   return redirect()->route('editorial.ads')->with('notice','Advertisement saved.');
  }
  public function retryAdOptimisation(Access $access,Advertisement $ad){
-  $access->requireOwner();$asset=$ad->media;abort_unless($asset,404);
+  $access->requirePermission('ads.manage');$asset=$ad->media;abort_unless($asset,404);
   $result=\App\Editorial\AdOptimisation::retry($asset);
   return back()->with('notice',match($result){'existing'=>'Creative is already optimised.','busy'=>'Optimisation is currently running.','queued'=>'Creative queued for optimisation.',default=>'Optimisation request received.'});
  }
@@ -129,13 +129,15 @@ class EditorialController {
   $width=$query['w']??null;abort_unless($width===null||is_string($width),404);
   return \App\Editorial\CommercialMedia::response($ad,$width);
  }
- public function staff(Access $access){$access->requireOwner();return view('admin.staff',['members'=>app(CurrentSite::class)->get()->members()->orderBy('name')->get()]);}
+ public function staff(Access $access){$access->requireOwner();return view('admin.staff',['members'=>app(CurrentSite::class)->get()->members()->orderBy('name')->get(),'roles'=>app(\App\Editorial\EditorialRoles::class)->roles(app(CurrentSite::class)->id())]);}
  public function addStaff(Request $r,Access $access){
   $access->requireOwner();$site=app(CurrentSite::class)->get();
-  $v=Validator::make($r->only('name','email','password','role'),['name'=>'required|string|max:200','email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:16|max:72','role'=>'required|in:editor,contributor']);
+  $v=Validator::make($r->only('name','email','password','role'),['name'=>'required|string|max:200','email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:16|max:72','role'=>'required|string|max:20']);
   if($v->fails())return back()->withErrors($v);$d=$v->validated();
   DB::transaction(function()use($site,$d){
-   Organisation::lockForUpdate()->findOrFail($site->organisation_id);$lic=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();
+   Organisation::lockForUpdate()->findOrFail($site->organisation_id);\App\Models\Website::whereKey($site->id)->lockForUpdate()->firstOrFail();
+   if(!app(\App\Editorial\EditorialRoles::class)->assignable($site->id,$d['role']))throw ValidationException::withMessages(['role'=>'Choose an available newsroom role.']);
+   $lic=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();
    abort_unless($lic->isActive(),403);
    $count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();
    if($count>=$lic->plan->editor_limit)throw ValidationException::withMessages(['role'=>'Organisation seat limit reached.']);
@@ -144,9 +146,11 @@ class EditorialController {
   return back()->with('notice','Staff account created. Share credentials securely outside the platform.');
  }
  public function staffRole(Request $r,Access $access,int $member){
-  $access->requireOwner();$d=$r->validate(['role'=>'required|in:editor,contributor,remove']);$site=app(CurrentSite::class)->get();
+  $access->requireOwner();$d=$r->validate(['role'=>'required|string|max:20']);$site=app(CurrentSite::class)->get();
   DB::transaction(function()use($site,$member,$d){
-   Organisation::lockForUpdate()->findOrFail($site->organisation_id);$u=$site->members()->where('users.id',$member)->firstOrFail();
+   Organisation::lockForUpdate()->findOrFail($site->organisation_id);\App\Models\Website::whereKey($site->id)->lockForUpdate()->firstOrFail();
+   if($d['role']!=='remove'&&!app(\App\Editorial\EditorialRoles::class)->assignable($site->id,$d['role']))throw ValidationException::withMessages(['role'=>'Choose an available newsroom role.']);
+   $u=$site->members()->where('users.id',$member)->firstOrFail();
    abort_if($u->pivot->role==='owner'||$u->id===auth()->id(),403);
    if($d['role']==='remove')$site->members()->detach($member);else $site->members()->updateExistingPivot($member,['role'=>$d['role']]);
   });
