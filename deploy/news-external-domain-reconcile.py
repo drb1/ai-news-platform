@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Central host only. Reconcile restricted verification routes, never live domains."""
+"""Central host only. Reconcile verification routes and execute explicit Superadmin approvals."""
 import argparse
 import fcntl
 import json
@@ -9,6 +9,8 @@ import re
 import subprocess
 import tempfile
 import time
+
+from news_domain_host import valid_host
 
 DYNAMIC = Path("/etc/dokploy/traefik/dynamic")
 STATE_DIR = Path("/var/lib/news-external-domain-reconcile")
@@ -103,6 +105,70 @@ def attempt(app, row):
     return "PROBE_RETRY_REQUIRED", RETRY_SECONDS
 
 
+OPERATIONS = {
+    "activate": ("/usr/local/sbin/news-domain-cutover", "--activate", "CUTOVER_VERIFIED"),
+    "rollback": ("/usr/local/sbin/news-domain-cutover", "--rollback", "ROLLBACK_VERIFIED"),
+    "release": ("/usr/local/sbin/news-domain-cutover", "--release", "HOSTNAME_RELEASED"),
+    "www_connect": ("/usr/local/sbin/news-www-alias", "--apply", "WWW_ACTIVE=PASS"),
+    "www_disconnect": ("/usr/local/sbin/news-www-alias", "--disconnect", "WWW_DISABLED; reservation retained"),
+    "www_release": ("/usr/local/sbin/news-www-alias", "--release", "WWW_RELEASED"),
+}
+UUID = r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}"
+
+
+def validate_operation(value):
+    if not isinstance(value, dict):
+        raise ValueError("Invalid domain operation")
+    action = value.get("action")
+    website = value.get("website_id")
+    host = value.get("hostname")
+    key = value.get("operation_key")
+    target = value.get("target_id")
+    if (action not in OPERATIONS or type(website) is not int or not 0 < website < 10**18
+            or not valid_host(host, max_length=238)
+            or not isinstance(key, str) or not re.fullmatch(UUID, key)
+            or not isinstance(target, str)):
+        raise ValueError("Invalid domain operation identity")
+    pattern = UUID if action in {"rollback", "release"} else r"[1-9][0-9]{0,17}"
+    if not re.fullmatch(pattern, target):
+        raise ValueError("Invalid domain operation target")
+    return value
+
+
+def process_approved_operation(app):
+    payload = json.loads(checked(["docker", "exec", app, "php", "artisan",
+                                  "platform:domain-operation", "--claim", "--no-ansi"]))
+    if not isinstance(payload, dict) or "operation" not in payload:
+        raise ValueError("Invalid operation handoff")
+    if payload["operation"] is None:
+        return False
+    operation = validate_operation(payload["operation"])
+    site = str(operation["website_id"])
+    action = operation["action"]
+    script, mode, marker = OPERATIONS[action]
+    outcome = "verification_failed"
+    try:
+        # Refresh the existing restricted probe immediately before cutover.
+        # No independent TLS or routing implementation is introduced.
+        if action == "activate":
+            probe = run([PROBE, site, "--apply"], 120)
+            if probe.returncode or "TLS_PROBE=PASS" not in probe.stdout.splitlines():
+                raise RuntimeError("Fresh restricted probe failed")
+        result = run([script, site, mode, "--confirm-host=" + operation["hostname"],
+                      "--expected-target=" + operation["target_id"]], 480)
+        if result.returncode == 0 and marker in result.stdout.splitlines():
+            outcome = "completed"
+    except subprocess.TimeoutExpired:
+        outcome = "interrupted"
+    except (RuntimeError, OSError, ValueError):
+        outcome = "verification_failed"
+    # Never retry automatically after a command might have mutated the live domain.
+    checked(["docker", "exec", app, "php", "artisan", "platform:domain-operation",
+             "--finish=" + operation["operation_key"], "--result=" + outcome, "--no-ansi"])
+    print(f"website={site} approved_action={action} result={outcome}")
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
@@ -122,6 +188,9 @@ def main():
         if not apps:
             raise RuntimeError("Application unavailable")
         app = apps[0]
+        # One approved operation per timer invocation. Preview never claims work.
+        if args.apply and process_approved_operation(app):
+            return 0
         rows = inventory(app)
         state_path = STATE_DIR / "retry.json"
         state = json.loads(state_path.read_text()) if state_path.exists() else {}
