@@ -72,7 +72,6 @@
                 if($role==='owner')$groups['Content'][]=['cms.enquiries','Website enquiries','cms.enquiries|cms.enquiry.*','✉'];
             }else{
                 if($access->canCreateArticles())$groups['Editorial'][]=['admin.create','New article','admin.create','＋'];
-                if($access->canReadArticles())$groups['Editorial'][]=['admin.index','All articles','admin.index','▤'];
                 if($access->can('categories.manage'))$groups['Editorial'][]=['editorial.categories','Categories','editorial.categories*','▦'];
                 if($access->can('shorts.manage'))$groups['Editorial'][]=['publisher.shorts','Shorts','publisher.shorts*','▷'];
                 if($access->can('ai.automation'))$groups['AI workspace']=[['admin.automation','AI automation','admin.automation*','✦']];
@@ -91,7 +90,7 @@
     <div id="admin-navigation-status" class="admin-navigation-status" role="status" aria-live="polite"></div>
     <div class="newsroom-shell">
         <aside class="newsroom-sidebar" id="newsroom-sidebar" aria-label="Newsroom navigation">
-            <a class="newsroom-brand" href="{{ route('admin.index') }}">
+            <a class="newsroom-brand" href="{{ route($management?'publisher.management':'admin.index') }}">
                 @if($brandLogoUrl)
                     <img class="admin-brand-logo" src="{{ $brandLogoUrl }}" alt="">
                 @else
