@@ -76,7 +76,9 @@ final class TransactionalDomainCutoverTest extends TestCase
         $engine = app(TransactionalDomainCutover::class);
         $originalToken = $site->domain_token;
         $originalVerified = $site->domain_verified_at->toDateTimeString();
-        $result = $engine->activate($site->id, '8.8.8.8', $report['current_proof'], $report['pending_proof'], $resolver);
+        $cutoverId = (string) \Illuminate\Support\Str::uuid();
+        $result = $engine->activate($site->id, '8.8.8.8', $report['current_proof'], $report['pending_proof'], $resolver, $cutoverId);
+        $this->assertSame($cutoverId, $result['cutover_id']);
         $this->assertSame('ACTIVATED', $result['status']);
         $this->assertSame('publisher.example.org', $site->fresh()->domain);
         $this->assertTrue($site->fresh()->active);
@@ -87,7 +89,7 @@ final class TransactionalDomainCutoverTest extends TestCase
         $this->assertStringNotContainsString($originalToken, json_encode($engine->status($site->id)));
         $this->get('https://'.$pending->original_hostname.'/news/story?edition=en')
             ->assertStatus(302)->assertRedirect('https://'.$pending->hostname.'/news/story?edition=en');
-        $this->get('https://'.$pending->hostname.DomainRoutePreparation::PATH)->assertOk();
+        $this->get('https://'.$pending->hostname.DomainRoutePreparation::PATH)->assertOk()->assertContent($report['expected_canonical_proof']);
         try {
             $engine->rollback($site->id, '00000000-0000-4000-8000-000000000000');
             $this->fail('Wrong cutover accepted.');
