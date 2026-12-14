@@ -30,7 +30,7 @@ final class ExternalDomainReadiness
             return $result;
         }
         $result['hostname'] = $pending->hostname;
-        if ($status = $this->blocker($websiteId, $pending)) {
+        if ($status = self::pendingBlocker($websiteId, $pending)) {
             return array_replace($result, ['status' => $status]);
         }
         $dns = self::inspectDns($pending->hostname, $pending->verification_token, $origin, $resolver);
@@ -46,7 +46,7 @@ final class ExternalDomainReadiness
             || !hash_equals($pending->verification_token, $current->verification_token)) {
             return array_replace($result, ['status' => 'REQUEST_CHANGED']);
         }
-        if ($status = $this->blocker($websiteId, $current)) {
+        if ($status = self::pendingBlocker($websiteId, $current)) {
             return array_replace($result, ['status' => $status]);
         }
         return array_replace($result, ['status' => 'DNS_READY']);
@@ -90,8 +90,12 @@ final class ExternalDomainReadiness
         return $result + ['status' => 'DNS_READY'];
     }
 
-    private function blocker(int $websiteId, object $pending): ?string
+    /** Shared eligibility rules for a pending DNS request and its restricted proof. */
+    public static function pendingBlocker(int $websiteId, object $pending): ?string
     {
+        if (config('remote.mode')) {
+            return 'REMOTE_INSTALLATION';
+        }
         if (!PendingPublisherDomains::validExternalHost($pending->hostname)) {
             return 'INVALID_HOSTNAME';
         }
@@ -99,7 +103,7 @@ final class ExternalDomainReadiness
             return 'REQUEST_EXPIRED';
         }
         $site = Website::find($websiteId);
-        if (!$site || !$site->active || $site->remote_server_id || $site->domain !== $pending->original_hostname) {
+        if (!$site || !$site->active || $site->remote_server_id !== null || $site->domain !== $pending->original_hostname) {
             return 'SITE_CHANGED';
         }
         if (Website::whereRaw('LOWER(domain) = ?', [$pending->hostname])->exists()) {
