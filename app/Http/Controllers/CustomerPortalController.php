@@ -106,6 +106,48 @@ final class CustomerPortalController{
    return redirect()->away($stripe->session($payment,route('platform.customer.orders')));
   }catch(\Throwable){return back()->withErrors(['payment'=>'Renewal could not be confirmed. Check the current order and agreement, or contact support. Do not pay again if a payment was already attempted.']);}
  }
+ private function domainSite(int $website,int $customer):\App\Models\Website{
+  abort_unless(app(CustomerAccess::class)->sites($customer)->where('id',$website)->whereNull('remote_server_id')->exists(),404);
+  return \App\Models\Website::whereNull('remote_server_id')->findOrFail($website);
+ }
+ public function publisherDomains(int $website){
+  $this->central();$site=$this->domainSite($website,$this->id());
+  $ops=app(\App\Tenancy\PublisherDomainOperations::class);
+  return response()->view('customer.domains',[
+   'site'=>$site,'pendingDomain'=>DB::table('pending_publisher_domains')->where('website_id',$site->id)->first(),
+   'domainOperation'=>DB::table('publisher_domain_operations')->where('website_id',$site->id)->first(),
+   'wwwAlias'=>DB::table('publisher_domain_aliases')->where('website_id',$site->id)->whereNotNull('www_state')->first(),
+   'domainTargets'=>$ops->targets($site),
+   'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,
+  ])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+ }
+ public function publisherDomainAction(Request $r,int $website){
+  $this->central();
+  $d=$r->validate(['action'=>'required|in:connect,cancel,prepare_www,rollback,release,www_connect,www_disconnect,www_release,dismiss',
+   'hostname'=>'nullable|string|max:253','target_id'=>'nullable|string|max:36','confirm_hostname'=>'nullable|string|max:253','confirm'=>'accepted']);
+  DB::transaction(function()use($r,$website,$d){
+   $account=CustomerAccount::lockForUpdate()->findOrFail($this->id());
+   abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$account)&&\App\Commercial\CustomerSecurity::mfaValid($r,$account),403);
+   $site=$this->domainSite($website,$account->id);
+   $ops=app(\App\Tenancy\PublisherDomainOperations::class);
+   if($d['action']==='connect'){
+    $r->validate(['hostname'=>'required|string|max:238']);
+    $ops->connect($site->id,$account->id,'customer',$d['hostname']);
+   }elseif($d['action']==='cancel'){
+    $r->validate(['target_id'=>'required|integer|min:1']);
+    $ops->cancelConnection($site->id,$account->id,'customer',(int)$d['target_id']);
+   }elseif($d['action']==='prepare_www'){
+    try{app(\App\Tenancy\VerifiedWwwAlias::class)->request($site->id);}catch(\RuntimeException $e){throw ValidationException::withMessages(['domain_operation'=>'The optional www alias is unavailable. Review your custom domain first.']);}
+   }elseif($d['action']==='dismiss'){
+    $r->validate(['target_id'=>'required|uuid']);
+    $ops->dismiss($site->id,$account->id,$d['target_id'],'customer');
+   }else{
+    if(empty($d['target_id'])||empty($d['hostname'])||($d['confirm_hostname']??null)!==$d['hostname'])throw ValidationException::withMessages(['domain_operation'=>'Confirm the exact hostname.']);
+    $ops->request($site->id,$account->id,$d['action'],$d['target_id'],$d['hostname'],'customer');
+   }
+  },3);
+  return redirect()->route('platform.customer.publisher.domains',$website)->with('notice','Domain settings updated. DNS and HTTPS verification run automatically; refresh this page for status.');
+ }
  public function publisherDomainVerify(Request $r,int $website,\App\Editorial\DomainVerification $verification){
   $account=Auth::guard('customer')->user();
   $site=DB::transaction(function()use($r,$account,$website,$verification){
