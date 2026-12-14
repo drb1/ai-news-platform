@@ -110,6 +110,49 @@ final class TransactionalDomainCutoverTest extends TestCase
         $this->get('https://'.$site->domain.DomainRoutePreparation::PATH)->assertOk()->assertContent($report['current_proof']);
     }
 
+    public function test_release_requires_exact_rollback_and_retains_canonical_claim(): void
+    {
+        [$site, $pending, $resolver, $report] = $this->fixture();
+        config(['custom-domain-management.cutover_enabled' => true]);
+        $engine = app(TransactionalDomainCutover::class);
+        $result = $engine->activate($site->id, '8.8.8.8', $report['current_proof'], $report['pending_proof'], $resolver);
+        $cutover = $result['cutover_id'];
+        try {
+            $engine->release($site->id, $pending->hostname, $cutover, $report['current_proof']);
+            $this->fail('Active domain release accepted.');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('release refused', $e->getMessage());
+        }
+        $engine->rollback($site->id, $cutover);
+        $this->assertDatabaseHas('publisher_domain_aliases', [
+            'website_id' => $site->id, 'hostname' => $pending->hostname, 'rolled_back_cutover_id' => $cutover,
+        ]);
+        foreach ([
+            [$pending->hostname, '00000000-0000-4000-8000-000000000000', $report['current_proof']],
+            [$pending->hostname, $cutover, str_repeat('0', 64)],
+            ['other.example.org', $cutover, $report['current_proof']],
+        ] as [$host, $uuid, $proof]) {
+            try {
+                $engine->release($site->id, $host, $uuid, $proof);
+                $this->fail('Invalid release accepted.');
+            } catch (RuntimeException $e) {
+                $this->assertStringContainsString('release refused', $e->getMessage());
+            }
+        }
+        $this->assertDatabaseHas('publisher_hostname_claims', ['hostname' => $pending->hostname, 'claim_type' => 'alias']);
+        config(['custom-domain-management.cutover_enabled' => false]);
+        $released = $engine->release($site->id, $pending->hostname, $cutover, $report['current_proof']);
+        $this->assertSame('RELEASED', $released['status']);
+        $this->assertDatabaseMissing('publisher_hostname_claims', ['hostname' => $pending->hostname]);
+        $this->assertDatabaseHas('publisher_hostname_claims', [
+            'hostname' => $pending->original_hostname, 'claim_type' => 'canonical', 'claim_id' => $site->id,
+        ]);
+        $this->assertTrue($site->fresh()->active);
+        $new = app(PendingPublisherDomains::class)->request($site->id, $pending->hostname);
+        $this->assertNotSame($pending->verification_token, $new->verification_token);
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+    }
+
     public function test_stale_tls_refuses_activation(): void
     {
         [$site, $pending, $resolver, $report] = $this->fixture();
