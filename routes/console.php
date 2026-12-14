@@ -810,3 +810,16 @@ Artisan::command('cms:seed-blog-pilot {domain} {--execute} {--publish}',function
  catch(\RuntimeException $e){$this->error($e->getMessage());return 1;}
  $this->info('Blog pilot content seeded. No other website or licence modified.');return 0;
 })->purpose('Seed four demonstration entries into an empty non-indexed blog pilot');
+
+Artisan::command('news:incremental-status {--domain= : Exact existing publisher domain}',function(){
+ $domain=strtolower(trim((string)$this->option('domain')));
+ $site=Website::where('domain',$domain)->first();
+ if(!$site||$site->remote_server_id||config('remote.mode')){$this->error('Specify a local central publisher domain.');return 1;}
+ $data=app(CurrentSite::class)->run($site,function()use($site){
+  $articles=\App\Models\Article::where('legacy_data->source','wordpress');
+  return ['website_id'=>$site->id,'domain'=>$site->domain,'active'=>$site->active,'search_indexing'=>$site->search_indexing,'deployment_role'=>config('lnn.deployment_role'),'total_articles'=>\App\Models\Article::count(),'wordpress_articles'=>(clone $articles)->count(),'largest_surviving_wordpress_id'=>(clone $articles)->max('legacy_id'),'latest_legacy_publication'=>(clone $articles)->max('published_at'),'owners'=>$site->members()->wherePivot('role','owner')->whereNull('users.suspended_at')->pluck('users.email')->all(),'categories'=>\App\Models\Category::orderBy('slug')->get(['id','slug','name_en']),'checkpoints'=>collect(\App\Import\BulkMigrationMonitor::all())->map(fn($run)=>array_intersect_key($run,array_flip(['source_id','prefix','through','after','status','round','compare','audit','only_id','production_incremental','updated_at'])))->all(),'wordpress_connection_configured'=>getenv('WP_MIGRATION_DSN')!==false&&getenv('WP_MIGRATION_USER')!==false&&getenv('WP_MIGRATION_PASSWORD')!==false];
+ });
+ $this->line(json_encode($data,JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_THROW_ON_ERROR));
+ $this->warn('Largest surviving ID is not proof of the original source high-water ID. Verify the original snapshot or completed checkpoint.');
+ return 0;
+})->purpose('Inspect one publisher for production incremental migration without writing data');
