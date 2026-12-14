@@ -73,11 +73,13 @@ def active_cutover(value, plan):
     return matches[0]["cutover_id"] if len(matches) == 1 else None
 
 
-def rolled_back(value, plan):
-    return (value["active"] and value["current_hostname"] == plan["current_hostname"]
+def rolled_back(value, plan, cutover):
+    return (isinstance(cutover, str) and bool(re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", cutover))
+            and value["active"] and value["current_hostname"] == plan["current_hostname"]
             and any(row.get("hostname") == plan["pending_hostname"]
                     and row.get("canonical_hostname") == plan["current_hostname"]
-                    and row.get("cutover_id") is None for row in value["aliases"]))
+                    and row.get("cutover_id") is None
+                    and row.get("rolled_back_cutover_id") == cutover for row in value["aliases"]))
 
 
 def route(website, host):
@@ -226,22 +228,22 @@ def remove_owned_route(website, plan):
         print("PERMANENT_ROUTE_REMOVED")
 
 
-def verify_rollback(app, website, origin, plan):
+def verify_rollback(app, website, origin, plan, cutover):
     value = status(app, website)
-    if not rolled_back(value, plan):
+    if not rolled_back(value, plan, cutover):
         raise ValueError("Rollback state not confirmed; permanent route retained")
     old = plan["current_hostname"]
     if not wait_for(lambda: identity(old, origin, plan["current_proof"]) and home(old, origin, "200")):
         raise ValueError("Original publisher verification failed; permanent route retained")
     remove_owned_route(website, plan)
-    save(website, plan, "rolled_back")
+    save(website, plan, "rolled_back", cutover)
     print("ROLLBACK_VERIFIED")
 
 
 def rollback(app, website, origin, plan, expected_cutover=None):
     value = status(app, website)
-    if rolled_back(value, plan):
-        verify_rollback(app, website, origin, plan)
+    if rolled_back(value, plan, expected_cutover):
+        verify_rollback(app, website, origin, plan, expected_cutover)
         return
     cutover = active_cutover(value, plan)
     if not cutover or (expected_cutover and cutover != expected_cutover):
@@ -251,7 +253,80 @@ def rollback(app, website, origin, plan, expected_cutover=None):
     result = artisan(app, website, "platform:domain-cutover", "--rollback=" + cutover, "--confirm")
     if result.get("status") != "ROLLED_BACK" or result.get("cutover_id") != cutover:
         raise ValueError("Rollback command outcome uncertain")
-    verify_rollback(app, website, origin, plan)
+    verify_rollback(app, website, origin, plan, cutover)
+
+
+def verify_no_routes(website, host):
+    # Never delete a route during release. The existing probe reconciler must
+    # have removed its obsolete file, and rollback must have removed the permanent route.
+    for name in (f"news-active-domain-{website}.yml", f"news-pending-probe-{website}.yml",
+                 f"news-cutover-rehearsal-{website}.yml"):
+        path = DYNAMIC / name
+        if path.exists() or path.is_symlink():
+            raise ValueError("Domain route cleanup not complete; reservation retained")
+    for path in DYNAMIC.rglob("*"):
+        if path.is_symlink():
+            raise ValueError("Routing symlink requires review")
+        if path.is_file() and path.suffix.lower() in {".yml", ".yaml", ".toml"}:
+            if host in path.read_text().lower():
+                raise ValueError("Hostname still referenced by routing configuration")
+    for service in checked(["docker", "service", "ls", "--format", "{{.ID}}"]).splitlines():
+        labels = checked(["docker", "service", "inspect", service, "--format",
+                          "{{json .Spec.Labels}} {{json .Spec.TaskTemplate.ContainerSpec.Labels}}"])
+        if host in labels.lower():
+            raise ValueError("Hostname still referenced by service routing configuration")
+    for container in checked(["docker", "ps", "--format", "{{.ID}}"]).splitlines():
+        labels = checked(["docker", "inspect", container, "--format", "{{json .Config.Labels}}"])
+        if host in labels.lower():
+            raise ValueError("Hostname still referenced by container routing configuration")
+
+
+def http_not_found(host, ip):
+    return checked(["curl", "--disable", "--proto", "=http", "--silent", "--show-error",
+                    "--noproxy", "*", "--max-time", "8", "--resolve", f"{host}:80:{ip}",
+                    "--output", "/dev/null", "--write-out", "%{http_code}",
+                    f"http://{host}/"], 10) == "404"
+
+
+def release(app, website, origin, journal, confirmed, apply):
+    plan = journal["plan"]
+    cutover = journal.get("cutover_id")
+    old, host = plan["current_hostname"], plan["pending_hostname"]
+    if confirmed != host:
+        raise ValueError("Exact rolled-back hostname confirmation required")
+    if journal.get("phase") not in {"rolled_back", "release_requested"}:
+        raise ValueError("Verified rollback journal required")
+    if not rolled_back(status(app, website), plan, cutover):
+        raise ValueError("Exact rollback reservation not confirmed")
+    if not identity(old, origin, plan["current_proof"]) or not home(old, origin, "200"):
+        raise ValueError("Restored publisher verification failed")
+    verify_no_routes(website, host)
+    # Fail closed on unexpected status, redirects, connection or certificate errors.
+    # TLS failure alone cannot establish that a hostname has no remaining routes.
+    if not home(host, origin, "404") or not all(http_not_found(host, ip) for ip in ("127.0.0.1", origin)):
+        raise ValueError("Retired hostname still responds unexpectedly; reservation retained")
+    if not apply:
+        print("RELEASE_PREVIEW=PASS")
+        return 0
+    archive = STATE_DIR / "archive"
+    if archive.is_symlink():
+        raise ValueError("Unsafe journal archive")
+    archive.mkdir(mode=0o700, exist_ok=True)
+    destination = archive / f"{website}-{cutover}.json"
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("Existing release archive requires review")
+    save(website, plan, "release_requested", cutover)
+    result = artisan(app, website, "platform:domain-cutover", "--release-host=" + host,
+                     "--cutover-id=" + cutover, "--current-proof=" + plan["current_proof"], "--confirm")
+    if (result.get("status") != "RELEASED" or result.get("website_id") != website
+            or result.get("cutover_id") != cutover or result.get("released_hostname") != host
+            or result.get("current_hostname") != old):
+        raise ValueError("Release outcome uncertain; journal retained")
+    save(website, plan, "released", cutover)
+    atomic_write(destination, journal_file(website).read_text(), exclusive=True)
+    journal_file(website).unlink()
+    print("HOSTNAME_RELEASED")
+    return 0
 
 
 def activate(app, website, origin, plan, apply, confirmed):
@@ -328,6 +403,8 @@ def main():
     modes.add_argument("--activate", action="store_true")
     modes.add_argument("--rollback", action="store_true")
     modes.add_argument("--abort-prepared", action="store_true")
+    modes.add_argument("--release-preview", action="store_true")
+    modes.add_argument("--release", action="store_true")
     parser.add_argument("--confirm-host")
     args = parser.parse_args()
     if os.geteuid() != 0 or not 0 < args.website < 10**18:
@@ -348,6 +425,8 @@ def main():
         if not apps:
             raise ValueError("Application unavailable")
         app = apps[0]
+        if args.release_preview or args.release:
+            return release(app, args.website, origin, load(args.website), args.confirm_host, args.release)
         if args.rollback or args.abort_prepared:
             journal = load(args.website)
             plan = journal["plan"]
