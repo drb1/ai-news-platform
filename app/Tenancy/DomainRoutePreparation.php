@@ -13,13 +13,15 @@ final class DomainRoutePreparation
         if (config('remote.mode')) {
             return null;
         }
-        if (PlatformDomains::managed($host)) {
+        if (PlatformDomains::managed($host) || PendingPublisherDomains::validExternalHost($host)) {
             $site = Website::where('domain', $host)->whereNull('remote_server_id')
                 ->where('active', true)->whereNotNull('domain_verified_at')->first();
-            if (!$site) {
-                return null;
+            if ($site) {
+                return hash('sha256', 'news-platform-cutover-canonical-v1|'.$site->id.'|'.$host.'|'.$site->domain_token);
             }
-            return hash('sha256', 'news-platform-cutover-canonical-v1|'.$site->id.'|'.$host.'|'.$site->domain_token);
+        }
+        if (PlatformDomains::managed($host)) {
+            return null;
         }
         $pending = app(PendingDomainProbe::class)->proof($host);
         return $pending ? hash('sha256', 'news-platform-cutover-pending-v1|'.$pending) : null;
