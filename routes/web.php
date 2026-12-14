@@ -2,6 +2,7 @@
 use App\Http\Controllers\NewsController;use App\Http\Controllers\NewsroomController;use App\Http\Controllers\LoginController;use Illuminate\Support\Facades\Route;
 // Pending host proof is stateless and must not enter the normal tenant/session middleware.
 Route::get(\App\Tenancy\PendingDomainProbe::PATH,\App\Http\Controllers\PendingDomainProbeController::class)->withoutMiddleware('web')->name('pending-domain.probe');
+Route::get(\App\Tenancy\DomainRoutePreparation::PATH,\App\Http\Controllers\DomainRoutePreparationController::class)->withoutMiddleware('web')->name('pending-domain.cutover-proof');
 Route::get('/',[NewsController::class,'home'])->name('home');
 Route::get('/shorts',[NewsController::class,'shorts'])->name('shorts');
 Route::get('/en/shorts',[NewsController::class,'shorts'])->name('shorts.en');
