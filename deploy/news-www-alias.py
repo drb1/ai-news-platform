@@ -159,7 +159,8 @@ def disconnect(app, website, origin, value, confirmed, release=False):
         print("WWW_DISABLED; reservation retained")
         return 0
     inspect_routes(website, host)
-    if not home(host, origin, "404") or not home(host, origin, "404", scheme="http"):
+    if not home(host, origin, "404") or not all(
+            host_ops.retired_http(host, ip, request=curl) for ip in ("127.0.0.1", origin)):
         raise ValueError("Unused hostname routing could not be verified; reservation retained")
     result = artisan(app, website, "--release", "--alias-id=" + str(alias_id), "--hostname=" + host,
                      "--proof=" + current["canonical_proof"], "--confirm")
