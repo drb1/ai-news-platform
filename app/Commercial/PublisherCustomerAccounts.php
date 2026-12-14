@@ -84,6 +84,29 @@ final class PublisherCustomerAccounts
         return $existing;
     }
 
+    /** Correct an invitation typo before an unverified customer has acquired other services. */
+    public function correctUnverifiedEmail(Website $site, CustomerAccount $linked, string $name, string $email): void
+    {
+        $account = CustomerAccount::lockForUpdate()->findOrFail($linked->id);
+        if (CustomerSecurity::verified($account) || $account->setup_hash !== null
+            || DB::table('customer_organisations')->where('customer_account_id', $account->id)->count() !== 1
+            || DB::table('customer_allocations')->where('customer_account_id', $account->id)->exists()
+            || DB::table('commercial_orders')->where('customer_account_id', $account->id)->exists()
+            || DB::table('hosting_autopay_mandates')->where('customer_account_id', $account->id)->exists()
+            || CustomerAccount::whereRaw('LOWER(email) = ?', [$email])->where('id', '!=', $account->id)->exists()) {
+            throw ValidationException::withMessages(['owner_email' => 'This is an established commercial account. Changing its email requires verified ownership transfer, not a newsroom profile edit.']);
+        }
+        DB::table('customer_security_tokens')->where('customer_account_id', $account->id)->delete();
+        $account->forceFill(['email' => $email, 'name' => mb_substr($name, 0, 150), 'password' => Str::random(64),
+            'email_verified_at' => null, 'session_version' => $account->session_version + 1])->save();
+        $id = $account->id;
+        DB::afterCommit(function () use ($id) {
+            if ($fresh = CustomerAccount::find($id)) {
+                app(CustomerSecurity::class)->issue($fresh, 'verify');
+            }
+        });
+    }
+
     /** Existing publisher: never grant billing access based on email alone outside explicit operator consent. */
     public function linkExisting(Website $site, User $owner): CustomerAccount
     {
