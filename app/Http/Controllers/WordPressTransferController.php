@@ -29,7 +29,7 @@ final class WordPressTransferController{
   return ['transfer'=>$t,'items'=>$items,'recent'=>$recent,'importCounts'=>$importCounts,'freeBytes'=>disk_free_space(Storage::disk('local')->path(''))];
  }
  private function page($t=null,?string $token=null){
-  return response()->view('admin.wordpress-transfer',$this->progressData($t)+['transfers'=>WordPressTransfer::latest()->paginate(15),'token'=>$token])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
+  return response()->view('admin.wordpress-transfer',$this->progressData($t)+['transfers'=>WordPressTransfer::latest()->paginate(15),'token'=>$token,'incrementalSource'=>WordPressTransfer::where('status','completed')->where('through','>',0)->whereNotNull('source_url')->latest('id')->first(),'fallbackCategories'=>\App\Models\Category::orderBy('slug')->get(['slug','name_en'])])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
  }
  public function progress(WordPressTransfer $transfer,Access $access){
   $access->requireOwner();
@@ -42,11 +42,21 @@ final class WordPressTransferController{
  }
  public function show(WordPressTransfer $transfer,Access $access){$access->requireOwner();return $this->page($transfer);}
  public function create(Request $r,Access $access){
-  $access->requireOwner();$d=$this->validateAction($r,['language'=>'required|in:ne,en']);
+  $access->requireOwner();$d=$this->validateAction($r,['language'=>'required|in:ne,en','mode'=>'nullable|in:full,incremental','fallback_category'=>'nullable|string|max:100']);
   $secret=bin2hex(random_bytes(32));[$t,$created]=DB::transaction(function()use($r,$d,$secret){
    Website::lockForUpdate()->findOrFail(app(CurrentSite::class)->id());
    if($active=$this->activeTransfer())return [$active,false];
-   return [WordPressTransfer::create(['user_id'=>$r->user()->id,'session_version'=>(int)$r->user()->session_version,'token_hash'=>hash('sha256',$secret),'expires_at'=>now()->addDays(30),'language'=>$d['language']]),true];
+   $incremental=[];
+   if(($d['mode']??'full')==='incremental'){
+    $site=app(CurrentSite::class)->get();
+    try{\App\Import\ConnectorIncremental::eligible($site,$r->user()->id);}catch(\RuntimeException $e){throw \Illuminate\Validation\ValidationException::withMessages(['mode'=>$e->getMessage()])->redirectTo(route('publisher.wordpress.transfer'));}
+    $previous=WordPressTransfer::where('status','completed')->where('through','>',0)->whereNotNull('source_url')->latest('id')->first();
+    if(!$previous||!isset($d['fallback_category'])||!\App\Models\Category::where('slug',$d['fallback_category'])->exists())throw \Illuminate\Validation\ValidationException::withMessages(['mode'=>'A completed connector history and an existing fallback category are required.'])->redirectTo(route('publisher.wordpress.transfer'));
+    $baseline=WordPressTransfer::where('status','completed')->where('source_url',$previous->source_url)->max('through');
+    $incremental=['source_url'=>$previous->source_url,'incremental_baseline'=>(int)$baseline,'incremental_fallback'=>$d['fallback_category']];
+    $d['language']=$previous->language;
+   }
+   return [WordPressTransfer::create(['user_id'=>$r->user()->id,'session_version'=>(int)$r->user()->session_version,'token_hash'=>hash('sha256',$secret),'expires_at'=>now()->addDays(30),'language'=>$d['language']]+$incremental),true];
   });
   if(!$created)return redirect()->route('publisher.wordpress.transferShow',$t)->with('notice','An unfinished transfer already exists. Resume it, renew its token, or revoke it before starting a new transfer. Existing progress is retained.');
   return $this->page($t,$t->id.'.'.$secret);
