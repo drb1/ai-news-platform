@@ -98,6 +98,8 @@ final class PendingPublisherDomains
             $this->assertAvailable($current->hostname);
             DB::table('pending_publisher_domains')->where('id', $current->id)->update([
                 'ownership_verified_at' => $matched ? now() : null,
+                'tls_verified_at' => null,
+                'tls_origin_ipv4' => null,
                 'updated_at' => now(),
             ]);
             return $matched;
