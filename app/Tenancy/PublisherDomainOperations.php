@@ -3,6 +3,7 @@
 namespace App\Tenancy;
 
 use App\Models\PlatformAudit;
+use App\Models\User;
 use App\Models\Website;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -100,6 +101,12 @@ final class PublisherDomainOperations
         if (config('remote.mode')) {
             return null;
         }
+        // The single trusted host worker holds its reconciliation lock. An abandoned
+        // operation is never replayed automatically; surface it for explicit review.
+        DB::table('publisher_domain_operations')->where('state', 'running')
+            ->where('started_at', '<', now()->subMinutes(20))->update([
+                'state' => 'review', 'result' => 'interrupted', 'finished_at' => now(), 'updated_at' => now(),
+            ]);
         $candidate = DB::table('publisher_domain_operations')->where('state', 'queued')->oldest('created_at')->first();
         if (!$candidate) {
             return null;
@@ -111,7 +118,9 @@ final class PublisherDomainOperations
                 return null;
             }
             $target = $this->targets($site)[$row->action] ?? null;
-            if (!Carbon::parse($row->expires_at)->isFuture() || !$target
+            $actor = User::find($row->requested_by);
+            if (!$actor || $actor->role !== 'platform_admin' || $actor->suspended_at
+                || !Carbon::parse($row->expires_at)->isFuture() || !$target
                 || $site->domain !== $row->canonical_hostname
                 || $target['target_id'] !== $row->target_id || $target['hostname'] !== $row->hostname) {
                 DB::table('publisher_domain_operations')->where('id', $row->id)->update([
@@ -167,7 +176,7 @@ final class PublisherDomainOperations
 
     private function audit(int $actor, int $website, string $action, array $details): void
     {
-        PlatformAudit::create(['user_id' => $actor, 'action' => $action,
+        PlatformAudit::create(['user_id' => User::whereKey($actor)->value('id'), 'action' => $action,
             'subject_type' => Website::class, 'subject_id' => $website, 'details' => $details]);
     }
 }
