@@ -25,7 +25,7 @@ final class BulkMigrationMonitor{
   $raw=file_get_contents($path);if($raw===false)return null;
   $state=json_decode($raw,true);if(!is_array($state))return null;
   $blocked=$state['blocked_preview']??null;
-  $state=array_intersect_key($state,array_flip(['source_id','prefix','adapter','status','round','through','after','total','processed','imported','skipped','review','pending','next','retries','updated_at','error','compare','resilient','audit','only_id','quarantined','held','missing_media']));
+  $state=array_intersect_key($state,array_flip(['source_id','prefix','adapter','status','round','through','after','total','processed','imported','skipped','review','pending','next','retries','updated_at','error','compare','production_incremental','resilient','audit','only_id','quarantined','held','missing_media']));
   if($details&&is_array($blocked))$state['blocked_preview']=$blocked;
   $state['key']=$key;$state['status']=$state['status']??(($state['after']??0)>=($state['through']??0)&&empty($state['pending'])?'completed':'paused');
   if(in_array($state['status'],['running','retrying'],true)){
