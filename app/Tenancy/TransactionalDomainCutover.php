@@ -91,13 +91,17 @@ final class TransactionalDomainCutover
             if (!$alias || !$alias->rollback_snapshot || !$site->active || $site->remote_server_id !== null
                 || $site->domain !== $alias->canonical_hostname || !PlatformDomains::managed($alias->hostname)
                 || !PendingPublisherDomains::validExternalHost($site->domain)
-                || DB::table('publisher_domain_aliases')->where('website_id', $id)->whereNotNull('www_state')->exists()
                 || DB::table('pending_publisher_domains')->where('website_id', $id)->exists()) {
                 throw new RuntimeException('Active cutover no longer matches; rollback refused.');
             }
             $snapshot = json_decode(Crypt::decryptString($alias->rollback_snapshot), true, 512, JSON_THROW_ON_ERROR);
             $external = $site->domain;
             $old = $alias->hostname;
+            // Emergency recovery must not depend on DNS, certificates or alias cleanup.
+            // Keep all www claims reserved; redirect/proof endpoints stop immediately.
+            DB::table('publisher_domain_aliases')->where('website_id', $id)->whereNotNull('www_state')->update([
+                'www_state' => 'disabled', 'www_verified_at' => null, 'www_origin_ipv4' => null, 'updated_at' => now(),
+            ]);
             DB::table('publisher_domain_aliases')->where('id', $alias->id)->delete();
             DB::table('websites')->where('id', $id)->update([
                 'domain' => $old, 'domain_token' => $snapshot['domain_token'],
@@ -138,6 +142,22 @@ final class TransactionalDomainCutover
             $claim = DB::table('publisher_hostname_claims')->where('hostname', $host)->lockForUpdate()->first();
             if (!$claim || $claim->claim_type !== 'alias' || (int) $claim->claim_id !== (int) $alias->id) {
                 throw new RuntimeException('Hostname reservation identity changed.');
+            }
+            // The host coordinator attests removal of BOTH exact routes before release.
+            // Retired www rows remain bound to the former external canonical hostname.
+            $www = DB::table('publisher_domain_aliases')->where('website_id', $id)
+                ->whereNotNull('www_state')->lockForUpdate()->get();
+            foreach ($www as $row) {
+                if ($row->www_state !== 'disabled' || $row->hostname !== 'www.'.$host
+                    || $row->canonical_hostname !== $host || $row->cutover_id !== null
+                    || $row->rolled_back_cutover_id !== null || $row->rollback_snapshot !== null) {
+                    throw new RuntimeException('Retired www reservation requires review.');
+                }
+                $wwwClaim = DB::table('publisher_hostname_claims')->where('hostname', $row->hostname)->lockForUpdate()->first();
+                if (!$wwwClaim || $wwwClaim->claim_type !== 'alias' || (int) $wwwClaim->claim_id !== (int) $row->id) {
+                    throw new RuntimeException('Retired www claim changed.');
+                }
+                DB::table('publisher_domain_aliases')->where('id', $row->id)->delete();
             }
             DB::table('publisher_domain_aliases')->where('id', $alias->id)->delete();
             return ['status' => 'RELEASED', 'website_id' => $id, 'cutover_id' => $cutover,
