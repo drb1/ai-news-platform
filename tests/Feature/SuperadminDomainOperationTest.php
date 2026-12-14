@@ -116,6 +116,11 @@ final class SuperadminDomainOperationTest extends TestCase
         $row = DB::table('publisher_domain_operations')->where('website_id', $site->id)->first();
         $this->assertSame('waiting_dns', $row->state);
         $this->assertSame('customer', $row->actor_kind);
+        $audit = \App\Models\PlatformAudit::where('action', 'website.domain_operation_requested')
+            ->where('subject_id', $site->id)->latest('id')->firstOrFail();
+        $this->assertNull($audit->user_id);
+        $this->assertSame('customer', $audit->details['actor_kind']);
+        $this->assertSame($account->id, $audit->details['actor_id']);
         $this->assertNull($ops->claim());
         $this->assertSame($pending->original_hostname, $site->fresh()->domain);
         $this->attest($site, $pending);
