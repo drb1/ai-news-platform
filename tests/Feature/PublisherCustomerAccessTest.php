@@ -123,16 +123,18 @@ final class PublisherCustomerAccessTest extends TestCase
         DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
         $sso = app(PublisherOwnerSignIn::class);
         $challenge = str_repeat('a', 64);
-        $token = $sso->issue($customer, $site, $challenge);
+        $token = $sso->issue($customer, $site, $challenge, str_repeat('c', 64));
         $this->assertNull($sso->consume($otherSite, $token, $challenge));
         $this->assertNull($sso->consume($site, $token, str_repeat('b', 64)));
         $grant = $sso->consume($site, $token, $challenge);
         $this->assertSame($owner->id, $grant['user_id']);
         $this->assertNull($sso->consume($site, $token, $challenge));
         $this->assertTrue($sso->validSession($grant, $site));
+        $sso->revokePortalSession(str_repeat('c', 64));
+        $this->assertFalse($sso->validSession($grant, $site));
         $owner->forceFill(['session_version' => $owner->session_version + 1])->save();
         $this->assertFalse($sso->validSession($grant, $site));
-        $second = $sso->issue($customer, $site, $challenge);
+        $second = $sso->issue($customer, $site, $challenge, str_repeat('c', 64));
         $customer->update(['active' => false]);
         $this->assertNull($sso->consume($site, $second, $challenge));
     }
