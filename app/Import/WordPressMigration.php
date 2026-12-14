@@ -8,9 +8,13 @@ use Illuminate\Support\Facades\{DB,Storage,Log};
 use Illuminate\Support\Str;
 
 final class WordPressMigration{
- public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false):WordPressImport{
-  if($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
+ public function preview(array $source,?string $zip,bool $allowMissing,bool $publish,int $owner,?string $bulkKey=null,bool $compare=false,?array $production=null):WordPressImport{
+  if($production!==null){
+   $site=app(CurrentSite::class)->get();
+   if(!$bulkKey||!$compare||!$allowMissing||ProductionIncremental::options($site,$owner,$production['domain'],$production['baseline'],$production['fallback'])!==$production)throw new \RuntimeException('Invalid production incremental job.');
+  }elseif($publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports are available only on staging.');
   $report=$this->inspect($source,$zip,$compare);
+  if($production!==null)$report['production_incremental']=$production;
   return WordPressImport::create(['user_id'=>$owner,'total'=>count($source['articles']),'publish'=>$publish,'allow_missing_media'=>$allowMissing,'payload'=>$source['articles'],'report'=>$report,'media_zip'=>$zip,'bulk_key'=>$bulkKey])->refresh();
  }
  public function inspect(array $source,?string $zip,bool $compare=false):array{
@@ -71,29 +75,50 @@ final class WordPressMigration{
   [$bytes,$ext]=$image;$path=\App\Editorial\MediaObjects::newPath('articles','wp-'.Str::uuid().'.'.$ext);
   $written[]=$path;\App\Editorial\MediaObjects::put($path,$bytes);return $path;
  }
- public function advance(int $jobId,int $owner,int $batch=5):WordPressImport{
+ public function advance(int $jobId,int $owner,int $batch=5,?array $production=null):WordPressImport{
   // Each article and its associated progress update commit together; a later
   // request can resume a partially completed import without duplicate rows.
   for($i=0;$i<max(1,min(20,$batch));$i++){
    $written=[];
    try{
-    $done=DB::transaction(function()use($jobId,$owner,&$written){
+    $done=DB::transaction(function()use($jobId,$owner,&$written,$production){
      $job=WordPressImport::lockForUpdate()->findOrFail($jobId);
      if($job->status==='completed'||$job->status==='cancelled')return true;
      if((int)$job->user_id!==$owner)throw new \RuntimeException('Only the owner who previewed this migration can continue it.');
-     if($job->publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports require staging.');
+     $jobProduction=$job->report['production_incremental']??null;
+     if($jobProduction!==$production)throw new \RuntimeException('Production incremental jobs must be resumed with the original CLI options.');
+     if($production!==null){
+      if(!$job->bulk_key||!($job->report['compare']??false)||!$job->allow_missing_media||ProductionIncremental::options(app(CurrentSite::class)->get(),$owner,$production['domain'],$production['baseline'],$production['fallback'])!==$production)throw new \RuntimeException('Invalid production incremental job.');
+     }elseif($job->publish&&config('lnn.deployment_role')!=='staging')throw new \RuntimeException('Published imports require staging.');
      if($job->report['missing_media']>0&&!$job->allow_missing_media)throw new \RuntimeException('Upload the missing media or preview again with missing media permitted.');
      if($job->report['conflicts']>0)throw new \RuntimeException('Resolve existing article ID or slug conflicts before importing.');
      $row=$job->payload[$job->processed]??null;if(!$row)throw new \RuntimeException('Import payload unavailable.');
-     $site=app(CurrentSite::class)->get();Website::lockForUpdate()->findOrFail($site->id);
+     $site=app(CurrentSite::class)->get();$lockedSite=Website::lockForUpdate()->findOrFail($site->id);
+     if($production!==null){ProductionIncremental::assertTarget($lockedSite,$owner);if($lockedSite->domain!==$production['domain'])throw new \RuntimeException('Target domain changed; stop this import.');}
      $existing=Article::where('legacy_id',$row['legacy_id'])->first();
      if($existing){
       if($existing->slug!==$row['slug']||($existing->legacy_data['source']??null)!==($row['legacy_data']['source']??'wordpress'))throw new \RuntimeException('Article ID collision.');
       $outcome='skipped';$count=0;
      }else{
       if(Article::where('slug',$row['slug'])->exists())throw new \RuntimeException('Article slug collision.');
+      $categoryPlan=null;
+      if($production!==null){
+       if((int)$row['legacy_id']<=$production['baseline'])throw new \RuntimeException('Historical missing ID requires manual review.');
+       $categoryPlan=ProductionIncremental::categories($row,$production['fallback']);
+       $row['migration_issues']=array_values(array_unique(array_merge($row['migration_issues']??[],$categoryPlan['issues'])));
+       // Do not automatically charge the publisher for translations during catch-up.
+       $row['defer_translation']=true;
+      }
       $zip=$this->openZip($job->media_zip);
-      try{[$article,$count]=$this->article($row,$owner,$job->publish&&empty($row['migration_issues']),$job->allow_missing_media,$zip,$written);}
+      try{
+       if($production!==null){
+        $missing=(int)($row['unresolved_inline']??0);
+        if(($row['has_image']??false)&&!$row['image'])$missing++;
+        if($row['image']&&!$this->image($zip,$row['image']))$missing++;
+        foreach($row['inline'] as $image)if(!$this->image($zip,$image['path']))$missing++;
+        if($missing)$row['migration_issues'][]='Missing or unsupported source media: '.$missing;
+       }
+       [$article,$count]=$this->article($row,$owner,$job->publish&&empty($row['migration_issues']),$job->allow_missing_media,$zip,$written,$categoryPlan);}
       finally{$zip?->close();}
       $outcome='imported';
      }
@@ -118,8 +143,8 @@ final class WordPressMigration{
   if($job->status==='completed'&&$job->media_zip){Storage::disk('local')->delete($job->media_zip);$job->update(['media_zip'=>null]);}
   return $job;
  }
- private function article(array $row,int $owner,bool $publish,bool $allowMissing,?\ZipArchive $zip,array &$written):array{
-  $cat=Category::firstOrCreate(['slug'=>$row['category_slug']],['name_ne'=>$row['category_name'],'name_en'=>$row['category_name']]);
+ private function article(array $row,int $owner,bool $publish,bool $allowMissing,?\ZipArchive $zip,array &$written,?array $categoryPlan=null):array{
+  $cat=$categoryPlan['primary']??Category::firstOrCreate(['slug'=>$row['category_slug']],['name_ne'=>$row['category_name'],'name_en'=>$row['category_name']]);
   $path=$this->storeImage($zip,$row['image'],$written,$allowMissing);
   $inline=[];$after=1;
   foreach($row['inline'] as $image){
@@ -127,7 +152,7 @@ final class WordPressMigration{
    $asset=MediaAsset::create(['user_id'=>$owner,'name'=>mb_substr(basename($image['path']),0,150),'path'=>$assetPath,'alt_text'=>$image['alt']?:null]);
    $inline[]=['asset_id'=>$asset->id,'after'=>$after++,'alt_text'=>$image['alt']];
   }
-  $a=Article::create(['legacy_id'=>$row['legacy_id'],'slug'=>$row['slug'],'title'=>$row['title'],'body'=>$row['body'],'body_format'=>'html','source_language'=>$row['source_language'],'category_id'=>$cat->id,'additional_category_ids'=>WordPressCategories::apply(WordPressCategories::plan($row['legacy_data'],(int)$cat->id,[])),'user_id'=>$owner,'author_name'=>$row['author_name']?:null,'status'=>$publish?'published':'draft','published_at'=>$row['published_at'],'image_path'=>$path,'image_credit'=>$row['image_credit']?:null,'seo_description'=>$row['seo_description']?:null,'youtube_id'=>$row['youtube_id'],'inline_media'=>$inline,'revision'=>1]);
+  $a=Article::create(['legacy_id'=>$row['legacy_id'],'slug'=>$row['slug'],'title'=>$row['title'],'body'=>$row['body'],'body_format'=>'html','source_language'=>$row['source_language'],'category_id'=>$cat->id,'additional_category_ids'=>$categoryPlan['additional']??WordPressCategories::apply(WordPressCategories::plan($row['legacy_data'],(int)$cat->id,[])),'user_id'=>$owner,'author_name'=>$row['author_name']?:null,'status'=>$publish?'published':'draft','published_at'=>$row['published_at'],'image_path'=>$path,'image_credit'=>$row['image_credit']?:null,'seo_description'=>$row['seo_description']?:null,'youtube_id'=>$row['youtube_id'],'inline_media'=>$inline,'revision'=>1]);
   $legacy=$row['legacy_data'];$legacy['source_fingerprint']=MigrationFingerprint::of($row);if(!empty($row['migration_issues']))$legacy['migration_issues']=$row['migration_issues'];if(!empty($row['migration_media_recovery']))$legacy['migration_media_recovery']=$row['migration_media_recovery'];
   $a->forceFill(['legacy_data'=>$legacy,'views'=>$row['views'],'import_translation'=>empty($row['migration_issues'])&&empty($row['defer_translation'])])->save();
   app(Workflow::class)->record($a,null,$owner,'wordpress_import');
