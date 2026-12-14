@@ -25,7 +25,7 @@ final class EditorialRoles
         'analytics.view' => 'View and export publisher analytics',
         'newsletter.manage' => 'Manage newsletters and subscriber list',
         'ai.automation' => 'Configure editorial AI automation',
-        'cms.content' => 'Manage non-news website content',
+        'cms.content' => 'Create, edit and publish non-news website content, including AI drafts',
     ];
 
     public const EDITOR = ['articles.draft','articles.review','articles.publish','articles.ai',
