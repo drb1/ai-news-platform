@@ -161,13 +161,17 @@ class PlatformController {
  public function domainOperation(Request $r,Organisation $organisation,int $website){
   abort_if(config('remote.mode'),404);
   $site=$organisation->websites()->whereNull('remote_server_id')->findOrFail($website);
-  $data=$r->validate(['action'=>'required|in:activate,rollback,release,www_connect,www_disconnect,www_release,dismiss','target_id'=>'required|string|max:36','hostname'=>'nullable|string|max:253','confirm_hostname'=>'nullable|string|max:253','confirm'=>'accepted']);
+  $data=$r->validate(['action'=>'required|in:activate,rollback,release,www_connect,www_disconnect,www_release,dismiss,indexing_enable,indexing_disable','target_id'=>'required|string|max:36','hostname'=>'nullable|string|max:253','confirm_hostname'=>'nullable|string|max:253','confirm'=>'accepted']);
   $service=app(\App\Tenancy\PublisherDomainOperations::class);
   if($data['action']==='dismiss'){
    $service->dismiss($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),$data['target_id']);
    return back()->with('notice','Domain operation dismissed. Review actual website state before requesting another operation.');
   }
   if(!isset($data['hostname'],$data['confirm_hostname'])||$data['hostname']!==$data['confirm_hostname'])throw ValidationException::withMessages(['domain_operation'=>'Enter the exact hostname to confirm.']);
+  if(in_array($data['action'],['indexing_enable','indexing_disable'],true)){
+   $service->indexing($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),$data['hostname'],$data['action']==='indexing_enable');
+   return back()->with('notice','Publisher search indexing setting updated.');
+  }
   $service->request($site->id,(int)\Illuminate\Support\Facades\Auth::guard('platform')->id(),$data['action'],$data['target_id'],$data['hostname']);
   return back()->with('notice','Domain operation queued. Refresh this page to review its status; the existing server worker will perform the verified operation.');
  }
