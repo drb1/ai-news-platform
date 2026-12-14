@@ -61,6 +61,19 @@ final class MultilingualBlogPilotTest extends TestCase{
   $this->get($url.'/site/ar/post/first-post')->assertOk()->assertSee('dir="rtl"',false);
   Http::assertSentCount(1);
  }
+ public function test_blog_demo_seed_is_scoped_and_refuses_overwrites():void{
+  config(['remote.mode'=>false]);
+  $org=Organisation::create(['slug'=>'demo-blog','name'=>'Demo Blog']);
+  $site=Website::create(['organisation_id'=>$org->id,'name'=>'Demo Blog','domain'=>'demo-blog.example.test','website_type'=>'blog','active'=>false,'search_indexing'=>false]);
+  $args=['domain'=>$site->domain];
+  $this->artisan('cms:seed-blog-pilot',$args)->assertExitCode(0);
+  $this->assertDatabaseCount('cms_entries',0);
+  $this->artisan('cms:seed-blog-pilot',$args+['--execute'=>true])->assertExitCode(0);
+  $this->assertDatabaseCount('cms_entries',4);
+  $this->assertSame(0,app(CurrentSite::class)->run($site,fn()=>CmsEntry::visible()->count()));
+  $this->artisan('cms:seed-blog-pilot',$args+['--execute'=>true,'--publish'=>true])->assertExitCode(1);
+  $this->assertDatabaseCount('cms_entries',4);
+ }
  public function test_translation_preserves_layout_and_identifiers():void{
   $data=['title'=>'Hello','blocks'=>[['type'=>'image','asset_id'=>17,'label'=>'Mountain'],['type'=>'cta','link'=>'/contact','text'=>'Ask us']],'fields'=>['price'=>'£25']];
   $translated=ContentTranslation::apply($data,['title'=>'Bonjour','b0_label'=>'Montagne','b1_text'=>'Contactez-nous']);
