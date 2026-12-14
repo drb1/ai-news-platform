@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 import time
+import uuid
 
 BASE = Path("/etc/dokploy/traefik")
 DYNAMIC = BASE / "dynamic"
@@ -290,15 +291,15 @@ def activate(app, website, origin, plan, apply, confirmed):
             journal_file(website).unlink()
         raise
     # Write durable intent before invoking the database transaction.
-    save(website, plan, "activation_requested")
+    cutover = str(uuid.uuid4())
+    save(website, plan, "activation_requested", cutover)
     try:
         result = artisan(app, website, "platform:domain-cutover", "--activate", "--confirm",
                          "--origin-ip=" + origin, "--current-proof=" + plan["current_proof"],
-                         "--pending-proof=" + plan["pending_proof"])
-        cutover = result.get("cutover_id")
+                         "--pending-proof=" + plan["pending_proof"], "--cutover-id=" + cutover)
         if (result.get("status") != "ACTIVATED" or result.get("website_id") != website
                 or result.get("current_hostname") != new or result.get("previous_hostname") != old
-                or not cutover or active_cutover(status(app, website), plan) != cutover):
+                or result.get("cutover_id") != cutover or active_cutover(status(app, website), plan) != cutover):
             raise ValueError("Database activation outcome uncertain")
         save(website, plan, "activated", cutover)
         if not wait_for(lambda: identity(new, origin, plan["expected_canonical_proof"])
@@ -312,7 +313,7 @@ def activate(app, website, origin, plan, apply, confirmed):
         # Never remove a permanent route on an ambiguous activation outcome.
         # A failed docker exec may have left an in-flight database command.
         try:
-            rollback(app, website, origin, plan)
+            rollback(app, website, origin, plan, cutover)
         except Exception:
             print("RECOVERY_REQUIRED; journal and permanent route retained")
             raise
@@ -326,6 +327,7 @@ def main():
     modes.add_argument("--preview", action="store_true")
     modes.add_argument("--activate", action="store_true")
     modes.add_argument("--rollback", action="store_true")
+    modes.add_argument("--abort-prepared", action="store_true")
     parser.add_argument("--confirm-host")
     args = parser.parse_args()
     if os.geteuid() != 0 or not 0 < args.website < 10**18:
@@ -346,12 +348,24 @@ def main():
         if not apps:
             raise ValueError("Application unavailable")
         app = apps[0]
-        if args.rollback:
+        if args.rollback or args.abort_prepared:
             journal = load(args.website)
             plan = journal["plan"]
             if args.confirm_host != plan["pending_hostname"]:
                 raise ValueError("Exact external hostname confirmation required")
-            rollback(app, args.website, origin, plan, journal.get("cutover_id"))
+            if args.abort_prepared:
+                current = status(app, args.website)
+                if (journal.get("phase") != "preparing" or journal.get("cutover_id") is not None
+                        or current["current_hostname"] != plan["current_hostname"] or current["aliases"]
+                        or not identity(plan["current_hostname"], origin, plan["current_proof"])):
+                    raise ValueError("Cannot safely abort; activation might have been requested")
+                remove_owned_route(args.website, plan)
+                journal_file(args.website).unlink()
+                print("PREPARATION_ABORTED")
+            else:
+                if not journal.get("cutover_id") and journal.get("phase") != "rolled_back":
+                    raise ValueError("No active cutover identity; use abort-prepared for an interrupted preparation")
+                rollback(app, args.website, origin, plan, journal.get("cutover_id"))
             return 0
         return activate(app, args.website, origin, get_plan(app, args.website, origin),
                         args.activate, args.confirm_host)
