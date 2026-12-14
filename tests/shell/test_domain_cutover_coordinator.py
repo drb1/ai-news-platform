@@ -160,6 +160,46 @@ class CoordinatorTest(unittest.TestCase):
                 archived = root / "state" / "archive" / f"4-{cutover}.json"
                 self.assertEqual(json.loads(archived.read_text())["phase"], "released")
 
+    def test_emergency_recovery_records_success_before_www_cleanup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dynamic = root / "dynamic"
+            dynamic.mkdir()
+            cutover = "00000000-0000-4000-8000-000000000001"
+            www = "www." + NEW
+            permanent = dynamic / "news-active-domain-4.yml"
+            permanent.write_text(worker.route(4, NEW))
+            www_route = dynamic / "news-www-alias-4.yml"
+            www_route.write_text(worker.host_ops.full_host_route(4, www, "news-www-alias", "news-www-alias"))
+            value = {"website_id": 4, "active": True, "current_hostname": OLD,
+                     "aliases": [{"hostname": NEW, "canonical_hostname": OLD, "cutover_id": None,
+                                  "rolled_back_cutover_id": cutover},
+                                 {"hostname": www, "canonical_hostname": NEW, "www_state": "disabled",
+                                  "cutover_id": None, "rolled_back_cutover_id": None}]}
+            with patch.object(worker, "STATE_DIR", root / "state"), \
+                    patch.object(worker, "DYNAMIC", dynamic), \
+                    patch.object(worker, "status", return_value=value), \
+                    patch.object(worker, "identity", return_value=True), \
+                    patch.object(worker, "home", return_value=True), \
+                    patch.object(worker, "wait_for", side_effect=lambda fn: fn()):
+                original = www_route.read_text()
+                www_route.write_text("unexpected")
+                with self.assertRaisesRegex(ValueError, "Route changed"):
+                    worker.verify_rollback("app", 4, "8.8.8.8", PLAN, cutover)
+                self.assertEqual(worker.load(4)["phase"], "rolled_back")
+                self.assertFalse(permanent.exists())
+                self.assertEqual(www_route.read_text(), "unexpected")
+                www_route.write_text(original)
+                worker.verify_rollback("app", 4, "8.8.8.8", PLAN, cutover)
+                self.assertFalse(www_route.exists())
+
+    def test_global_http_redirect_does_not_require_release_bypass(self):
+        for code in ("301", "302", "307", "308"):
+            with patch.object(worker, "curl", return_value=code + "\nhttps://" + NEW + "/"):
+                self.assertTrue(worker.http_not_found(NEW, "8.8.8.8"))
+        with patch.object(worker, "curl", return_value="301\nhttps://other.example.org/"):
+            self.assertFalse(worker.http_not_found(NEW, "8.8.8.8"))
+
     def test_plan_and_route_are_bound_to_exact_pending_hostname(self):
         self.assertEqual(worker.validate_plan(PLAN, 4), PLAN)
         with self.assertRaises(ValueError):
