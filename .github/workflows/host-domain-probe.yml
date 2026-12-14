@@ -18,3 +18,4 @@ jobs:
           python3 tests/shell/test_domain_route_rehearsal.py
           python3 tests/shell/test_domain_cutover_coordinator.py
           python3 tests/shell/test_www_alias.py
+          python3 tests/shell/test_shared_domain_host.py
