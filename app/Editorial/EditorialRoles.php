@@ -86,6 +86,9 @@ final class EditorialRoles
                 || !$permissions || array_diff($permissions, array_keys(self::PERMISSIONS))) {
                 throw ValidationException::withMessages(['permissions' => 'Choose a distinct custom role name and valid editorial permissions.']);
             }
+            if (in_array('categories.delete', $permissions, true) && !in_array('categories.manage', $permissions, true)) {
+                throw ValidationException::withMessages(['permissions' => 'Category retirement requires category management permission.']);
+            }
             if ((in_array('articles.ai', $permissions, true) || in_array('shorts.manage', $permissions, true))
                 && !in_array('articles.publish', $permissions, true)) {
                 throw ValidationException::withMessages(['permissions' => 'Article AI and shorts require full article publication permission.']);
