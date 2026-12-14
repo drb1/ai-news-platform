@@ -18,7 +18,8 @@ final class TenantRelocation{
  // CDN jobs are local control-plane state and must be recreated by the destination.
  // Historical classification records contain UUID and embedded source identities.
  // Do not drop or silently transfer them until their remapping is implemented.
- private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries'];
+ // Pending custom-domain challenges must be cancelled, not exported to another installation.
+ private const REVIEW_REQUIRED=['category_classification_groups','category_archive_runs','category_retirements','cms_entries','cms_enquiries','pending_publisher_domains'];
  private const MAX_LINE=32*1024*1024;
  private function migrations():array{return DB::table('migrations')->orderBy('migration')->pluck('migration')->all();}
  private function assertSchema():void{
@@ -78,7 +79,10 @@ final class TenantRelocation{
  }
  private function assertReviewedHistory(int $id):void{
   if(DB::table('websites')->where('id',$id)->where('website_type','<>','news')->exists())throw new \RuntimeException('Universal CMS relocation is not yet supported. Preserve the source installation.');
-  foreach(self::REVIEW_REQUIRED as $table)if(DB::table($table)->where('website_id',$id)->exists())throw new \RuntimeException('Preserve and reconcile '.$table.' before relocation; historical category identity remapping is not supported.');
+  foreach(self::REVIEW_REQUIRED as $table)if(DB::table($table)->where('website_id',$id)->exists()){
+   if($table==='pending_publisher_domains')throw new \RuntimeException('Cancel pending_publisher_domains requests before relocation; domain ownership challenges are installation-specific.');
+   throw new \RuntimeException('Preserve and reconcile '.$table.' before relocation; historical category identity remapping is not supported.');
+  }
  }
  private function assertSource(Website $site):void{
   if($site->active||$site->remote_server_id||$site->organisation->websites()->count()!==1)throw new \RuntimeException('Deactivate the local source; relocation requires exactly one website in this organisation.');
