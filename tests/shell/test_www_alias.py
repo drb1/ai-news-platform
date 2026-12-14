@@ -77,6 +77,7 @@ class WwwAliasTest(unittest.TestCase):
                 return {"status": "RELEASED", "alias_id": 15, "hostname": HOST}
             with patch.object(worker, "DYNAMIC", base), patch.object(worker, "checked", return_value=""), \
                     patch.object(worker, "healthy", return_value=True), patch.object(worker, "home", return_value=True), \
+                    patch.object(worker, "curl", return_value="404\n"), \
                     patch.object(worker, "artisan", side_effect=artisan):
                 with self.assertRaises(ValueError):
                     worker.disconnect("app", 4, "8.8.8.8", disabled, HOST, True)
