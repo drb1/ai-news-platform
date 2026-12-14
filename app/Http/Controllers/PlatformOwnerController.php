@@ -57,7 +57,9 @@ final class PlatformOwnerController {
    if(User::whereRaw('LOWER(email) = ?',[$d['owner_email']])->where('id','!=',$user->id)->exists())throw ValidationException::withMessages(['owner_email'=>'This email address is already in use.']);
    $changed=$user->email!==$d['owner_email'];
    if($changed){
-    if(!config('remote.mode')&&($linked=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site))&&strtolower($linked->email)===strtolower($user->email))throw ValidationException::withMessages(['owner_email'=>'This is the linked customer owner. Changing the commercial identity requires verified ownership transfer, not a newsroom profile edit.']);
+    if(!config('remote.mode')&&($linked=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site))&&strtolower($linked->email)===strtolower($user->email)){
+     app(\App\Commercial\PublisherCustomerAccounts::class)->correctUnverifiedEmail($site,$linked,$d['owner_name'],$d['owner_email']);
+    }
     // Invalidate old-email tokens before changing the identity. Do not allow the previous mailbox/password to retain access.
     $accounts->revoke($user);
     $user->forceFill(['email'=>$d['owner_email'],'password'=>Str::random(64),'password_setup_pending'=>true,'must_change_password'=>false]);
