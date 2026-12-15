@@ -74,7 +74,6 @@
     @endif
     <link rel="sitemap" type="application/xml" href="{{ route('sitemap') }}"><meta name="csrf-token" content="{{ csrf_token() }}">
     @include('themes.captcha')
-    @include('themes.session-activity')
 <style>
 .theme-lead .site-header .lead-masthead{min-height:0;padding-block:8px}
 .theme-lead .center-brand img.tenant-masthead-logo{display:block;width:auto;height:auto;max-height:76px;max-width:min(220px,100%);object-fit:contain}
