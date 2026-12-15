@@ -1,0 +1,12 @@
+[Unit]
+Description=News platform DNS and trusted release host maintenance
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+Environment=GIT_SSH_COMMAND=ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes -i /root/.ssh/news-host-release
+ExecStart=/usr/local/sbin/news-host-maintenance --apply
+TimeoutStartSec=300
