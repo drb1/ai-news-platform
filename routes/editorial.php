@@ -44,5 +44,7 @@ Route::prefix('newsroom')->name('editorial.')->middleware(['auth','editor'])->gr
  Route::post('/staff/roles/{role}',[\App\Http\Controllers\EditorialRoleController::class,'update'])->where('role','custom-[a-f0-9]{8}')->middleware('throttle:10,1')->name('staff.roles.update');
  Route::delete('/staff/roles/{role}',[\App\Http\Controllers\EditorialRoleController::class,'destroy'])->where('role','custom-[a-f0-9]{8}')->middleware('throttle:10,1')->name('staff.roles.delete');
  Route::post('/staff',[EditorialController::class,'addStaff'])->middleware('throttle:10,1')->name('staff.create');
+ Route::post('/staff/existing',[EditorialController::class,'attachStaff'])->middleware('throttle:10,1')->name('staff.existing');
+ Route::delete('/staff/{member}',[EditorialController::class,'deleteStaff'])->whereNumber('member')->middleware('throttle:10,1')->name('staff.delete');
  Route::post('/staff/{member}',[EditorialController::class,'staffRole'])->whereNumber('member')->name('staff.role');
 });
