@@ -15,7 +15,13 @@ final class VerifyRecaptcha{
  public function handle(Request $r,Closure $next){
   if($r->isMethodSafe()||$r->routeIs('billing.webhook','metrics.impression','metrics.click.record','reader.share','reader.reaction','reader.logout','logout','platform.logout','platform.mfa.verify','reader.activity','newsletter.confirm.submit','newsletter.unsubscribe.submit')||self::protectedStaffRoute($r))return $next($r);
   if(!app()->environment('production')&&!config('reader.captcha_enabled'))return $next($r);
-  if(!config('reader.captcha_site_key')||!config('reader.captcha_secret'))abort(503,'Spam protection is not configured.');
+  if(!config('reader.captcha_site_key')||!config('reader.captcha_secret')){
+   // Staff passwords have both route/IP and account throttles. Reader OAuth
+   // has route throttling and mandatory browser-bound state verification.
+   // Keep CAPTCHA fail-closed for all other public submissions.
+   if($r->routeIs('login.authenticate','reader.auth'))return $next($r);
+   abort(503,'Spam protection is not configured.');
+  }
   $token=$r->input('_recaptcha');$action=$r->routeIs('reader.comment')?'comment':'form_submit';$valid=false;
   if(is_string($token)&&strlen($token)<=8192&&$token!==''){
    try{$response=Http::asForm()->connectTimeout(3)->timeout(8)->post('https://www.google.com/recaptcha/api/siteverify',['secret'=>config('reader.captcha_secret'),'response'=>$token]);$data=$response->json();

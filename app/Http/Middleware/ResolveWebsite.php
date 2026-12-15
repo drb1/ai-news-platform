@@ -72,6 +72,10 @@ class ResolveWebsite {
     \Illuminate\Support\Facades\Log::info($profile?'Homepage performance profile':'Public page performance profile',['website_id'=>$site->id,'route'=>$request->route()->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms,'db_queries'=>count($queries),'db_ms'=>$dbMs,'other_ms_estimate'=>max(0,round($ms-$dbMs,2))]);
    }
    if($ms>2000||$response->getStatusCode()>=500)\Illuminate\Support\Facades\Log::warning('Publisher request monitor',['website_id'=>$site->id,'route'=>$request->route()?->getName(),'status'=>$response->getStatusCode(),'duration_ms'=>$ms]);
+   // Public HTML may still include CSRF and signed-in reader controls. Never cache
+   // assembled HTML at a proxy or in browser history; image/CDN policy remains separate.
+   if(str_contains(strtolower((string)$response->headers->get('Content-Type')),'text/html')||$request->routeIs('login','login.authenticate','logout','reader.login','reader.auth','reader.callback','reader.logout','publisher.customer.sso.*'))
+    $response->headers->set('Cache-Control','private, no-store');
    if(config('lnn.deployment_role')!=='production')$response->headers->set('X-Robots-Tag','noindex, nofollow');
    return $response;
   }finally{if($ownQueryLog){$connection->disableQueryLog();$connection->flushQueryLog();}config($previous);}

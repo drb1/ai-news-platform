@@ -28,6 +28,14 @@ class ReaderCommunityTest extends TestCase{
   $this->postJson($root.'/news/'.$article->id.'/share')->assertOk()->assertJson(['count'=>1]);
   $this->postJson($root.'/news/'.$article->id.'/share')->assertOk()->assertJson(['count'=>1]);
  }
+ public function test_public_reader_pages_do_not_include_staff_inactivity_and_missing_captcha_still_blocks_comments():void{
+  [$site,$article,$reader]=$this->fixtures();$root='http://'.$site->domain;
+  $this->actingAs($reader,'reader')->get($root.'/news/'.$article->slug)->assertOk()->assertDontSee('session-activity-url');
+  config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>null,'reader.captcha_secret'=>null]);
+  $this->postJson($root.'/news/'.$article->id.'/comments',['body'=>'No CAPTCHA'])->assertStatus(503);
+  $this->post($root.'/reader/logout')->assertRedirect();
+  $this->assertGuest('reader');
+ }
  public function test_recaptcha_rejects_bad_hostname_and_missing_token():void{
   [$site,$article,$reader]=$this->fixtures();config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>'test-site','reader.captcha_secret'=>'test-secret']);
   $this->actingAs($reader,'reader');$url='http://'.$site->domain.'/news/'.$article->id.'/comments';
