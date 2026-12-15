@@ -12,12 +12,19 @@
         <p>Last verified: {{ $wwwAlias->www_verified_at ?: 'Not yet verified' }}</p>
         @if($wwwAlias->www_state !== 'disabled')
             <div class="fields">
-                <label>TXT record name<input readonly value="_news-platform.{{ $wwwAlias->hostname }}"></label>
-                <label>TXT record value<input readonly value="news-platform={{ $wwwAlias->www_token }}"></label>
+                <label>DNS record name<input readonly value="{{ $wwwAlias->hostname }}"></label>
+                <label>CNAME alternative<input readonly value="{{ $wwwAlias->canonical_hostname }}"></label>
                 <label>A record name<input readonly value="{{ $wwwAlias->hostname }}"></label>
                 <label>A record value<input readonly value="{{ $domainOrigin ?: 'Ask the platform operator for the verified origin IPv4' }}"></label>
             </div>
-            <p class="muted">Use DNS-only IPv4. Approve Connect and verify www in Domain status &amp; management after DNS is ready.</p>
+            <p class="muted">Use either a DNS-only A record or a CNAME to the exact canonical hostname, not both. Keep the primary domain ownership TXT record. For an ordinary www child, no additional TXT is required. Approve Connect and verify www in Domain status &amp; management when DNS is ready.</p>
+            <details><summary>Separate ownership proof (delegated www or primary ownership unavailable)</summary>
+                <div class="fields">
+                    <label>TXT record name<input readonly value="_news-platform.{{ $wwwAlias->hostname }}"></label>
+                    <label>TXT record value<input readonly value="news-platform={{ $wwwAlias->www_token }}"></label>
+                </div>
+                <p class="muted">Use this fallback with a direct A record when separate www ownership must be verified.</p>
+            </details>
         @endif
         <p class="muted">Disconnection and reservation release are available in Domain status &amp; management. Emergency primary-domain rollback disables this redirect automatically and retains the reservation until the operator verifies route cleanup.</p>
     @else
