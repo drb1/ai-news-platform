@@ -6,7 +6,17 @@
     <h2>{{ $site->name }}</h2>
     <p>Current website: <strong>{{ $site->domain }}</strong></p>
     @if($site->active)
-        <p><a href="https://{{ $site->domain }}" target="_blank" rel="noopener">Visit website</a> · <a href="{{ route('platform.customer.publisher.domains',$site->id) }}">Refresh domain status</a></p>
+        <p><a href="https://{{ $site->domain }}" target="_blank" rel="noopener">Visit website</a></p>
+        @if($pendingDomain && $domainOperation?->state==='waiting_dns')
+            <form method="post" action="{{ route('platform.customer.publisher.domains.refresh',$site->id) }}">
+                @csrf
+                <input type="hidden" name="request_id" value="{{ $pendingDomain->id }}">
+                <button type="submit">Refresh domain status</button>
+            </form>
+            <p class="muted">Requests a fresh automatic check. DNS, HTTPS and activation are processed by the host worker; repeated requests are rate-limited.</p>
+        @else
+            <p><a href="{{ route('platform.customer.publisher.domains',$site->id) }}">Refresh domain status</a></p>
+        @endif
         @include('platform.pending-domain',['customerDomain'=>true])
         @include('platform.www-alias',['customerDomain'=>true])
         @include('platform.domain-operations',['customerDomain'=>true])
