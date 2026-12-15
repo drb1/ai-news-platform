@@ -45,7 +45,7 @@
 </section>
 <section class="card cms-panel">
 <h2>Create staff account</h2>
-<p class="muted">Create a new editorial account and assign a built-in or custom role. Existing unrelated accounts cannot be silently attached.</p>
+<p class="muted">Create a new editorial account and assign a built-in or custom role. For an existing or previously removed account, use Add existing staff account below.</p>
 <form method="post" action="{{ route('editorial.staff.create') }}" class="form-grid">
 @csrf
 <div class="cms-fields">
@@ -59,6 +59,20 @@
 </select></label>
 </div><button class="button">Create staff account</button></form>
 </section>
+<section class="card cms-panel">
+<h2>Add existing staff account</h2>
+<p class="muted">Reuse a previously removed or existing editorial account by email. Their existing password and article history stay unchanged. Only grant access to an email you trust.</p>
+<form method="post" action="{{ route('editorial.staff.existing') }}" class="form-grid">
+@csrf
+<label>Email<input type="email" name="email" required></label>
+<label>Role<select name="role"><option value="contributor">Contributor</option><option value="editor">Editor</option>
+@foreach($roles as $role)
+<option value="{{ $role->role_key }}">{{ $role->name }}</option>
+@endforeach
+</select></label>
+<label class="checkbox"><input type="checkbox" name="confirmed" value="1" required> Grant this existing account access to this newsroom</label>
+<button class="button">Add existing staff account</button>
+</form></section>
 <section class="card">
 <h2>Members</h2>
 <div class="table-scroll"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Manage</th></tr></thead><tbody>
@@ -73,8 +87,14 @@
 @foreach($roles as $role)
 <option value="{{ $role->role_key }}" @selected($member->pivot->role===$role->role_key)>{{ $role->name }}</option>
 @endforeach
-<option value="remove">Remove access</option>
-</select></label><button class="button secondary">Apply</button>
+<option value="suspended" @selected($member->pivot->role==='suspended')>Suspend access</option>
+</select></label><button class="button secondary">{{ $member->pivot->role==='suspended'?'Restore / update access':'Apply' }}</button>
+</form>
+<form method="post" action="{{ route('editorial.staff.delete',$member->id) }}" class="form-grid">
+@csrf
+@method('DELETE')
+<label class="checkbox"><input type="checkbox" name="confirmed" value="1" required> Remove from this newsroom</label>
+<button class="button secondary">Delete member</button>
 </form>
 @else
 Owner protected
