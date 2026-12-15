@@ -19,7 +19,7 @@ final class VerifyRecaptcha{
    // Staff passwords have both route/IP and account throttles. Reader OAuth
    // has route throttling and mandatory browser-bound state verification.
    // Keep CAPTCHA fail-closed for all other public submissions.
-   if($r->routeIs('login','reader.auth'))return $next($r);
+   if($r->routeIs('login.authenticate','reader.auth'))return $next($r);
    abort(503,'Spam protection is not configured.');
   }
   $token=$r->input('_recaptcha');$action=$r->routeIs('reader.comment')?'comment':'form_submit';$valid=false;
