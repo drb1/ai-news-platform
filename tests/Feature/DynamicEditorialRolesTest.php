@@ -147,6 +147,30 @@ final class DynamicEditorialRolesTest extends TestCase
         $this->delete($url.'/staff/'.$owner->id,['confirmed'=>'1'])->assertForbidden();
     }
 
+    public function test_newsroom_login_without_tenant_captcha_and_logout_remain_private(): void
+    {
+        [$site, $other, $owner] = $this->fixture();
+        config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>null,'reader.captcha_secret'=>null]);
+        $url = 'https://'.$site->domain;
+        $this->get($url.'/login')->assertOk()->assertDontSee('session-activity-url')->assertHeader('Cache-Control','no-store, private');
+        $this->post($url.'/login',['email'=>$owner->email,'password'=>'fixture-owner-password'])
+            ->assertRedirect($url.'/newsroom')->assertSessionHas('publisher_session_site',$site->id);
+        $this->get($url.'/newsroom')->assertOk()->assertSee('session-activity-url');
+        $this->get($url.'/')->assertOk()->assertDontSee('session-activity-url');
+        $this->post($url.'/logout')->assertRedirect($url.'/');
+        $this->assertGuest('web');
+        $this->get($url.'/login')->assertOk();
+    }
+
+    public function test_bound_newsroom_session_cannot_switch_to_another_publisher(): void
+    {
+        [$site,$other,$owner] = $this->fixture();
+        $this->signIn($owner);
+        $this->withSession(['publisher_session_site'=>$site->id]);
+        $this->get('https://'.$other->domain.'/newsroom')->assertRedirect('https://'.$other->domain.'/login');
+        $this->assertGuest('web');
+    }
+
     public function test_owner_editorial_and_management_navigation_are_separate(): void
     {
         [$site, , $owner] = $this->fixture();
