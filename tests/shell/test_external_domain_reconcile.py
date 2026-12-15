@@ -27,6 +27,14 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(worker.candidates(rows, {"102": {"due": 200}, "104": {"due": 200},
                                                   "105": {"due": 200}}, 100), [3, 6])
 
+    def test_probe_failure_exposes_only_fixed_codes(self):
+        result = subprocess.CompletedProcess([], 1, '{"status":"OWNERSHIP_TXT_MISSING","token":"secret"}', "")
+        self.assertEqual(worker.probe_failure(result), "OWNERSHIP_TXT_MISSING")
+        result = subprocess.CompletedProcess([], 1, '{"status":"private-value"}', "")
+        self.assertEqual(worker.probe_failure(result), "PROBE_RETRY_REQUIRED")
+        result = subprocess.CompletedProcess([], 2, "TLS_PROBE=PENDING_OR_FAILED; retry after checking ACME logs\n", "")
+        self.assertEqual(worker.probe_failure(result), "TLS_PENDING")
+
     def test_customer_refresh_bypasses_long_cooldown_once_with_minimum_spacing(self):
         rows = {2: dict(row(2, "OWNERSHIP_PENDING"), refresh_requested_at=1050)}
         state = {"102": {"due": 1900, "attempted_at": 1000, "consumed_refresh": 0}}
