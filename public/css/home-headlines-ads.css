@@ -48,8 +48,10 @@
 .public-site .reader-theme-toggle[hidden]{display:block;visibility:hidden}
 @media(max-width:600px){.public-site .edition-switch a{min-width:32px;min-height:32px}}
 
-/* Full-width headline photographs retain their ratio and fit below the sticky masthead. */
-.public-site .headline-image-stack .headline-lead-picture img:not(.is-logo-fallback){display:block;width:auto;max-width:100%;height:auto;max-height:max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px));max-height:max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px));aspect-ratio:auto var(--thumbnail-ratio,3/2);object-fit:contain;margin-inline:auto}
+/* Full-width homepage lead banner: cover a responsive frame below the sticky masthead. */
+.public-site .headline-image-stack .headline-lead-picture{height:min(clamp(200px,56.25vw,680px),max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px)));height:min(clamp(200px,56.25vw,680px),max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px)))}
+.public-site .headline-image-stack .headline-lead-picture img:not(.is-logo-fallback){display:block;width:100%;height:100%;max-width:100%;max-height:none;aspect-ratio:auto;object-fit:cover;object-position:center;margin:0}
+.public-site .headline-image-stack .headline-lead-picture img.is-logo-fallback{width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:contain}
 .public-site .site-header .masthead-date time,.public-site .site-header .header-date-box{display:inline-block;max-width:100%;padding:6px 12px;border:1px solid currentColor;border-radius:999px;font-size:clamp(11px,1.1vw,14px);line-height:1.45;text-align:center}
 /* Only compositor-friendly ticker movement, not layout animation. */
 .public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){animation:lnn-ticker-scroll var(--ticker-duration,12s) linear both!important;animation-play-state:running!important;width:max-content;max-width:none;overflow:visible;white-space:nowrap;text-overflow:clip}
@@ -122,11 +124,15 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 /* The lead image alone is viewport-bounded; ordinary news cards keep their theme ratios. */
 .public-site .headline-image-stack .headline-lead-picture,
 .public-site .daily-briefing .briefing-image{max-height:max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px));max-height:max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px))}
-.public-site .daily-briefing .briefing-image img{object-fit:contain}
+.public-site .daily-briefing .briefing-image img:not(.is-logo-fallback){object-fit:cover}
 .public-site .daily-briefing .briefing-image:hover img{transform:none}
 .public-site .main .lead-grid>.story.lead>.story-image,
 .public-site .main .journal-lead>.story>.story-image,
 .public-site.theme-nepal-hd .nnh-home .nnh-lead>.story>.story-image{max-height:max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px));max-height:max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px))}
-.public-site .main .lead-grid>.story.lead>.story-image img,
-.public-site .main .journal-lead>.story>.story-image img,
-.public-site.theme-nepal-hd .nnh-home .nnh-lead>.story>.story-image img{object-fit:contain}
+.public-site .main .lead-grid>.story.lead>.story-image img:not(.is-logo-fallback),
+.public-site .main .journal-lead>.story>.story-image img:not(.is-logo-fallback),
+.public-site.theme-nepal-hd .nnh-home .nnh-lead>.story>.story-image img:not(.is-logo-fallback){object-fit:cover}
+
+/* Homepage advertising banners fill their assigned frame without distortion.
+   Article and category placements retain their existing presentation. */
+.public-site .ad-banner:not(.square-ad):is([data-ad-slot^="home_"],[data-ad-slot^="hb_"])>a>img{object-fit:cover;object-position:center}
