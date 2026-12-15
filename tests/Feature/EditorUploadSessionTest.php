@@ -46,13 +46,28 @@ class EditorUploadSessionTest extends TestCase{
   $this->assertSame([0,1],array_column($article->inline_media,'after'));
   $this->get($root.'/news/'.$article->slug)->assertOk()->assertSeeInOrder(['First image caption','Text above second image.','Second image caption','Text below second image.']);
  }
- public function test_staff_actions_do_not_require_recaptcha_keys_but_public_sign_in_still_does():void{
+ public function test_staff_actions_and_throttled_sign_in_work_without_recaptcha_keys():void{
   [$site,$owner,$writer,$cat]=$this->setupStaff();$root='http://'.$site->domain;
+  // Keep this fixture deterministic: OAuth is unavailable for this publisher.
+  $site->update(['integration_secrets'=>array_replace($site->integration_secrets??[],['google_enabled'=>false,'recaptcha_site_key'=>null,'recaptcha_secret_key'=>null])]);
   config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>null,'reader.captcha_secret'=>null]);
-  $this->post($root.'/login',['email'=>$owner->email,'password'=>'test-password-123456'])->assertStatus(503);
-  $this->actingAs($owner)->post($root.'/newsroom/articles',['category_id'=>$cat->id,'title'=>'Staff article','body'=>'Article text','status'=>'draft'])->assertRedirect();
+  $this->post($root.'/login',['email'=>$owner->email,'password'=>'test-password-123456'])
+   ->assertRedirect($root.'/newsroom')->assertSessionHas('publisher_session_site',$site->id);
+  $this->assertAuthenticatedAs($owner,'web');
+  $this->post($root.'/newsroom/articles',['category_id'=>$cat->id,'title'=>'Staff article','body'=>'Article text','status'=>'draft'])->assertRedirect();
   $this->post($root.'/newsroom/session/activity')->assertNoContent();
   $this->actingAs($writer)->post($root.'/newsroom/staff',['name'=>'Unauthorized'])->assertForbidden();
-  $this->post($root.'/reader/auth/google')->assertStatus(503);
+  $this->post($root.'/reader/auth/google')->assertRedirect($root.'/reader/login')->assertSessionHasErrors('login');
+  $this->assertGuest('reader');
+  $this->postJson($root.'/newsletter/subscribe',['email'=>'reader@example.test'])->assertStatus(503);
+ }
+ public function test_configured_recaptcha_still_protects_both_sign_in_routes():void{
+  [$site,$owner]=$this->setupStaff();$root='http://'.$site->domain;
+  $site->update(['integration_secrets'=>array_replace($site->integration_secrets??[],['recaptcha_site_key'=>'test-site','recaptcha_secret_key'=>'test-secret'])]);
+  config(['reader.captcha_enabled'=>true]);
+  $this->postJson($root.'/login',['email'=>$owner->email,'password'=>'test-password-123456'])->assertUnprocessable()->assertJsonValidationErrors('captcha');
+  $this->assertGuest('web');
+  $this->postJson($root.'/reader/auth/google')->assertUnprocessable()->assertJsonValidationErrors('captcha');
+  $this->assertGuest('reader');
  }
 }
