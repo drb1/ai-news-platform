@@ -90,7 +90,7 @@ final class VerifiedWwwAlias
         }
         // A delegated child is not necessarily controlled by the canonical owner.
         $ns = $lookup($alias->hostname.'.', DNS_NS);
-        if ($ns !== []) {
+        if (!is_array($ns) || array_filter($ns, fn ($record) => ($record['type'] ?? null) !== 'CNAME' || strtolower(rtrim((string) ($record['target'] ?? ''), '.')) !== $site->domain)) {
             return ExternalDomainReadiness::inspectDns($alias->hostname, $alias->www_token, $origin, $resolver);
         }
         $a = $lookup($alias->hostname.'.', DNS_A);
