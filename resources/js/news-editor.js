@@ -103,3 +103,5 @@ if(host&&raw&&format&&bar){
  form.addEventListener('draft:restore',()=>{if(pasting)return;restoring=true;const m=media?.value;editor.commands.setContent(format.value==='html'?raw.value:{type:'doc',content:raw.value.split(/\n\s*\n/).map(t=>({type:'paragraph',content:t?[{type:'text',text:t}]:[]}))},{emitUpdate:false});if(media)media.value=m;restoreImages();restoring=false;sync()});
 }
 import {DOMSerializer} from '@tiptap/pm/model';
+
+import './publisher-profile-editor.js';

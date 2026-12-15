@@ -51,4 +51,27 @@ class PublisherEnhancementsTest extends TestCase {
   $this->assertSame('New publisher name',$site->fresh()->name);$this->assertSame('Example Publishing Ltd',$site->fresh()->publisher_profile['legal_name']);
   $this->get('http://'.$site->domain.'/en/contact')->assertSee('0123456789');
  }
+
+ public function test_bilingual_profile_rich_content_is_sanitized_and_legacy_plain_text_is_preserved():void{
+  [$site,$owner,$contributor]=$this->publisher();
+  $root='http://'.$site->domain;$url=$root.'/newsroom/publisher-profile';
+  $data=['translation_daily_limit'=>5,'about_ne'=>"पुरानो <b>पाठ</b>\n\nदोस्रो अनुच्छेद",'privacy_en'=>'<h2>Privacy details</h2><p onclick="bad()">Our <strong>privacy</strong> statement <a href="https://example.org">Read more</a><a href="javascript:alert(1)">unsafe link</a></p><script>alert(1)</script>','terms_en'=>'<ol><li>First term</li></ol>','footer_description_en'=>'<p><strong>Publisher footer</strong></p>','profile_formats'=>['privacy_en'=>'html','terms_en'=>'html','footer_description_en'=>'html']];
+  $this->actingAs($contributor)->post($url,$data)->assertForbidden();
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('data-publisher-rich-field="about_ne"',false)->assertSee('data-publisher-rich-field="footer_description_en"',false);
+  $this->post($url,$data)->assertRedirect()->assertSessionHasNoErrors();
+  $profile=$site->fresh()->publisher_profile;
+  $this->assertSame('html',$profile['profile_formats']['privacy_en']);
+  $this->assertSame('plain',$profile['profile_formats']['about_ne']);
+  $this->assertStringNotContainsString('onclick',$profile['privacy_en']);
+  $this->assertStringNotContainsString('javascript:',$profile['privacy_en']);
+  $this->assertStringNotContainsString('<script>',$profile['privacy_en']);
+  $this->get($root.'/en/privacy')->assertOk()->assertSee('<h2>Privacy details</h2>',false)->assertSee('<strong>privacy</strong>',false)->assertSee('<strong>Publisher footer</strong>',false)->assertDontSee('onclick="bad()"',false);
+  $this->get($root.'/en/terms')->assertOk()->assertSee('<ol><li>First term</li></ol>',false);
+  $this->get($root.'/about')->assertOk()->assertSee('&lt;b&gt;',false)->assertSee('दोस्रो अनुच्छेद');
+  $this->post($url,['translation_daily_limit'=>5,'contact_en'=>'Contact details'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertSame('html',$site->fresh()->publisher_profile['profile_formats']['privacy_en']);
+  $this->post($url,['translation_daily_limit'=>5,'privacy_en'=>'<p></p>','profile_formats'=>['privacy_en'=>'html']])->assertRedirect()->assertSessionHasNoErrors();
+  $this->assertNull($site->fresh()->publisher_profile['privacy_en']);
+  $this->post($url,['translation_daily_limit'=>5,'profile_formats'=>['privacy_en'=>'javascript']])->assertSessionHasErrors('profile_formats.privacy_en');
+ }
 }
