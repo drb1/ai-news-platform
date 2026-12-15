@@ -167,7 +167,19 @@ final class TransactionalDomainCutoverTest extends TestCase
         $this->get('https://'.$host.'/')->assertNotFound();
         $proof = $aliases->proof($host);
         $this->get('https://'.$host.\App\Tenancy\VerifiedWwwAlias::PATH)->assertOk()->assertContent($proof);
-        $this->assertSame('OWNERSHIP_TXT_MISSING', $aliases->plan($site->id, '8.8.8.8', $resolver)['status']);
+        $canonicalResolver = fn ($name, $type) => match ($type) {
+            DNS_TXT => $name === '_news-platform.'.$pending->hostname.'.' ? [['txt'=>'news-platform='.$pending->verification_token]] : [],
+            DNS_A => [['ip'=>'8.8.8.8']],
+            DNS_AAAA, DNS_NS, DNS_CNAME => [],
+        };
+        $this->assertSame('DNS_READY', $aliases->plan($site->id, '8.8.8.8', $canonicalResolver)['status']);
+        $cnameResolver = fn ($name, $type) => $name === $host.'.' && $type === DNS_CNAME
+            ? [['type'=>'CNAME','target'=>$pending->hostname.'.']] : $canonicalResolver($name,$type);
+        $this->assertSame('DNS_READY', $aliases->plan($site->id, '8.8.8.8', $cnameResolver)['status']);
+        $delegated = fn ($name,$type) => $type === DNS_NS ? [['type'=>'NS','target'=>'ns.example.net']] : $canonicalResolver($name,$type);
+        $this->assertSame('OWNERSHIP_TXT_MISSING', $aliases->plan($site->id,'8.8.8.8',$delegated)['status']);
+        $wrongCname = fn ($name,$type) => $type === DNS_CNAME ? [['type'=>'CNAME','target'=>'other.example.org']] : $canonicalResolver($name,$type);
+        $this->assertSame('ORIGIN_MISMATCH', $aliases->plan($site->id,'8.8.8.8',$wrongCname)['status']);
         $wwwResolver = fn ($name, $type) => match ($type) {
             DNS_TXT => [['txt' => 'news-platform='.$row->www_token]],
             DNS_A => [['ip' => '8.8.8.8']],
