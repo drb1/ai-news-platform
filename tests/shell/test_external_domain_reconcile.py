@@ -27,6 +27,19 @@ class ReconcileTest(unittest.TestCase):
         self.assertEqual(worker.candidates(rows, {"102": {"due": 200}, "104": {"due": 200},
                                                   "105": {"due": 200}}, 100), [3, 6])
 
+    def test_customer_refresh_bypasses_long_cooldown_once_with_minimum_spacing(self):
+        rows = {2: dict(row(2, "OWNERSHIP_PENDING"), refresh_requested_at=1050)}
+        state = {"102": {"due": 1900, "attempted_at": 1000, "consumed_refresh": 0}}
+        self.assertEqual(worker.candidates(rows, state, 1100), [])
+        self.assertEqual(worker.candidates(rows, state, 1120), [2])
+        state["102"] = {"due": 2020, "attempted_at": 1120, "consumed_refresh": 1050}
+        self.assertEqual(worker.candidates(rows, state, 1300), [])
+        rows[2]["refresh_requested_at"] = 1301
+        self.assertEqual(worker.candidates(rows, state, 1300), [])
+        self.assertEqual(worker.candidates(rows, state, 1301), [2])
+        rows[2]["status"] = "EXPIRED"
+        self.assertEqual(worker.candidates(rows, state, 1400), [])
+
     def test_cleanup_only_recognizes_owned_obsolete_probe_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
