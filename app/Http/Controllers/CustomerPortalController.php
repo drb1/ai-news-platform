@@ -127,6 +127,17 @@ final class CustomerPortalController{
    'domainOrigin'=>\App\Tenancy\ExternalDomainReadiness::validOrigin((string)config('custom-domain-management.origin_ipv4'))?config('custom-domain-management.origin_ipv4'):null,
   ])->header('Cache-Control','private, no-store')->header('Referrer-Policy','no-referrer');
  }
+ public function publisherDomainRefresh(Request $r,int $website){
+  $this->central();
+  $d=$r->validate(['request_id'=>'required|integer|min:1']);
+  $queued=DB::transaction(function()use($r,$website,$d){
+   $account=CustomerAccount::lockForUpdate()->findOrFail($this->id());
+   abort_unless(\App\Commercial\CustomerSecurity::sessionValid($r,$account)&&\App\Commercial\CustomerSecurity::mfaValid($r,$account),403);
+   $site=$this->domainSite($website,$account->id);
+   return app(\App\Tenancy\PublisherDomainOperations::class)->refreshConnection($site->id,$account->id,'customer',(int)$d['request_id']);
+  },3);
+  return redirect()->route('platform.customer.publisher.domains',$website)->with('notice',$queued?'Domain check requested. The automatic worker will recheck DNS and HTTPS and connect the domain if ready.':'A recent check is already requested. The automatic worker will continue.');
+ }
  public function publisherDomainAction(Request $r,int $website){
   $this->central();
   $d=$r->validate(['action'=>'required|in:connect,cancel,prepare_www,rollback,release,www_connect,www_disconnect,www_release,dismiss,indexing_enable,indexing_disable',
