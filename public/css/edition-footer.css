@@ -5,6 +5,11 @@
 
 /* Shared publisher footer: icon-only links with accessible names and touch targets. */
 .public-site .editorial-footer .footer-social-links{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:16px}
-.public-site .editorial-footer .footer-social-links .footer-social-icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;box-sizing:border-box;border:1px solid #777;border-radius:50%;background:transparent;color:#fff;text-decoration:none;line-height:1}
+.public-site .editorial-footer .footer-social-links .footer-social-icon{display:inline-grid;place-items:center;width:44px;height:44px;padding:0;box-sizing:border-box;border:1px solid #888;border-radius:50%;background:#202124;color:#fff;text-decoration:none;line-height:1}
 .public-site .editorial-footer .footer-social-icon svg{display:block}
 .public-site .editorial-footer .footer-social-icon:hover,.public-site .editorial-footer .footer-social-icon:focus-visible{background:#fff;color:#111;border-color:#fff;outline-offset:3px}
+
+/* Explicit icon foreground/background pairs work even when a theme keeps a dark footer in light mode. */
+[data-reader-theme=light] .public-site .editorial-footer .footer-social-links .footer-social-icon{background:#f1f3f5;color:#202124;border-color:#777}
+[data-reader-theme=light] .public-site .editorial-footer .footer-social-links .footer-social-icon:is(:hover,:focus-visible){background:#202124;color:#fff;border-color:#202124}
+.public-site .editorial-footer .footer-social-icon:focus-visible{outline:2px solid currentColor;outline-offset:3px}

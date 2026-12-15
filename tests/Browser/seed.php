@@ -4,6 +4,7 @@ $app=require __DIR__.'/../../bootstrap/app.php';
 $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 if(!app()->environment('testing'))throw new RuntimeException('Test fixtures require testing environment.');
 $site=\App\Models\Website::where('domain','127.0.0.1')->firstOrFail();
+$site->update(['social_links'=>array_replace($site->social_links??[],['facebook'=>'https://www.facebook.com/example','youtube'=>'https://www.youtube.com/@example'])]);
 $user=\App\Models\User::create(['name'=>'CI Editor','email'=>'ci-editor@example.test','password'=>'CI-only-password-123']);
 $site->members()->attach($user->id,['role'=>'owner']);
 app(\App\Tenancy\CurrentSite::class)->run($site,function()use($site,$user){
