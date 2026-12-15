@@ -19,6 +19,7 @@ SERVICE = "news-platform-news-platform-lkjt1j"
 LIMIT = 3
 RETRY_SECONDS = 900
 REFRESH_SECONDS = 300
+MANUAL_MIN_INTERVAL = 120
 STATUSES = {"ELIGIBLE", "OWNERSHIP_PENDING", "EXPIRED", "INELIGIBLE"}
 
 
@@ -45,6 +46,9 @@ def inventory(app):
                 or request < 1 or site in rows or row["status"] not in STATUSES
                 or not isinstance(row["hostname"], str)):
             raise ValueError("Invalid inventory entry")
+        refresh = row.get("refresh_requested_at", 0)
+        if type(refresh) is not int or refresh < 0:
+            raise ValueError("Invalid refresh request timestamp")
         rows[site] = row
     return rows
 
@@ -56,6 +60,11 @@ def candidates(rows, state, now):
             continue
         previous = state.get(str(row["request_id"]), {})
         due = previous.get("due", 0)
+        requested = row.get("refresh_requested_at", 0)
+        last_attempt = previous.get("attempted_at", max(0, due - RETRY_SECONDS))
+        consumed = previous.get("consumed_refresh", 0)
+        if consumed < requested <= now and now >= last_attempt + MANUAL_MIN_INTERVAL:
+            due = min(due, now)
         if due <= now:
             eligible.append((due, site))
     return [site for _, site in sorted(eligible)[:LIMIT]]
@@ -223,20 +232,31 @@ def main():
             except subprocess.TimeoutExpired:
                 print(f"website={site} cleanup=TIMEOUT")
                 failed = True
+        tls_ready = False
         for site in due:
             row = rows[site]
             key = str(row["request_id"])
             # Persist cooldown before executing so interruptions cannot cause rapid retries.
-            state[key] = {"due": int(time.time()) + RETRY_SECONDS}
+            started = int(time.time())
+            consumed = max(state.get(key, {}).get("consumed_refresh", 0),
+                           row.get("refresh_requested_at", 0))
+            state[key] = {"due": started + RETRY_SECONDS,
+                          "attempted_at": started, "consumed_refresh": consumed}
             save_state(state)
             try:
                 status, delay = attempt(app, row)
             except (RuntimeError, ValueError, subprocess.TimeoutExpired):
                 status, delay = "RETRY_REQUIRED", RETRY_SECONDS
-            state[key] = {"due": int(time.time()) + delay}
+            state[key] = {"due": int(time.time()) + delay,
+                          "attempted_at": started, "consumed_refresh": consumed}
+            tls_ready |= status == "TLS_READY"
             save_state(state)
             print(f"website={site} status={status}")
         save_state(state)
+        # A fresh attestation can unlock an already-consented activation.
+        # Still execute at most one approved operation per invocation.
+        if tls_ready:
+            process_approved_operation(app)
         return int(failed)
 
 
