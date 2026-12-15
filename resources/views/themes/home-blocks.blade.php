@@ -4,7 +4,7 @@
     $latestStories=$homepageFeeds['latest']??(array_intersect(['breaking','latest'],$blockTypes)?app(\App\Editorial\HomepageFeeds::class)->latest($en):collect());
     $tickerStories=$latestStories->take(5);
 @endphp
-<div class="builder-home">
+<div class="builder-home" data-homepage-layout="blocks">
 @foreach($blocks as $block)
     @php
         $blockTitle=($en?($block['title_en']??''):($block['title']??''));

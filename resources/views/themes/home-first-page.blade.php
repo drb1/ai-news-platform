@@ -1,7 +1,7 @@
-@if($d['template']==='nepal-hd')
-    @include('themes.nepal-hd.home')
-@elseif(\App\Themes\HomepageBuilder::enabled($d))
+@if(\App\Themes\HomepageBuilder::enabled($d))
     @include('themes.home-blocks')
+@elseif($d['template']==='nepal-hd')
+    @include('themes.nepal-hd.home')
 @else
 @php
         $hero=$homepageFeeds['hero']??($isLead?app(\App\Themes\Design::class)->heroVideo($d):['id'=>null,'article'=>null]);

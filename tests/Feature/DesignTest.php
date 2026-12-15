@@ -178,4 +178,29 @@ class DesignTest extends TestCase {
   $blocks=[['id'=>str_repeat('c',24),'type'=>'ad','placement'=>'home_top'],['id'=>str_repeat('d',24),'type'=>'ad','placement'=>'home_top']];
   $this->post($url,$this->data()+['homepage_mode'=>'blocks','homepage_blocks'=>$blocks])->assertSessionHasErrors('homepage_blocks');
  }
+
+ public function test_every_theme_honours_dynamic_video_shorts_and_banner_order():void{
+  [$s,$owner]=$this->publisher();
+  $s->update(['social_links'=>['facebook'=>'https://www.facebook.com/example','youtube'=>'https://www.youtube.com/@example']]);
+  app(CurrentSite::class)->run($s,function()use($owner){
+   $cat=Category::firstOrFail();
+   Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'dynamic-lead-story','title'=>'Dynamic lead story','body'=>'Lead content','status'=>'published','published_at'=>now()->subMinute()]);
+   Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'dynamic-short-story','title'=>'Dynamic short story','body'=>'Short content','youtube_id'=>'abcdefghijk','is_short'=>true,'status'=>'published','published_at'=>now()->subMinute()]);
+  });
+  $url=$this->url($s,'/newsroom/design');$home=$this->url($s,'/');
+  $this->actingAs($owner);
+  $revision=0;
+  foreach(array_keys(\App\Themes\Design::TEMPLATES) as $template){
+   $blocks=[['id'=>str_repeat('1',24),'type'=>'shorts','title'=>'Dynamic short heading'],['id'=>str_repeat('2',24),'type'=>'headlines','title'=>'Dynamic header heading'],['id'=>str_repeat('3',24),'type'=>'hero','title'=>'Dynamic video heading']];
+   $payload=array_replace($this->data($revision),['template'=>$template,'homepage_mode'=>'blocks','homepage_blocks'=>$blocks,'headline_layout'=>'image_stack','hero_video_mode'=>'manual','hero_youtube_id'=>'abcdefghijk']);
+   $this->post($url.'/draft',$payload)->assertRedirect()->assertSessionHasNoErrors();$revision++;
+   $this->get($url.'/preview')->assertOk()->assertSeeInOrder(['Dynamic short heading','Dynamic header heading','Dynamic video heading'])->assertSee('headline-lead-picture',false);
+   $this->post($url.'/publish',['revision'=>$revision])->assertRedirect();$revision++;
+   $this->get($home)->assertOk()->assertSee('data-homepage-layout="blocks"',false)->assertSeeInOrder(['Dynamic short heading','Dynamic header heading','Dynamic video heading'])->assertSee('id="homepage-youtube"',false)->assertSee('aria-label="Facebook"',false)->assertSee('class="footer-social-icon"',false)->assertSee('aria-label="YouTube"',false);
+   $payload['revision']=$revision;$payload['homepage_blocks']=[$blocks[1]];
+   $this->post($url.'/draft',$payload)->assertRedirect()->assertSessionHasNoErrors();$revision++;
+   $this->post($url.'/publish',['revision'=>$revision])->assertRedirect();$revision++;
+   $this->get($home)->assertOk()->assertSee('Dynamic header heading')->assertDontSee('id="shorts-feed"',false)->assertDontSee('id="homepage-youtube"',false);
+  }
+ }
 }
