@@ -72,8 +72,8 @@ final class PublisherOwnerSignInController
         abort_if($existing && $existing->id !== $owner->id, 409, 'Sign out of the other newsroom account first.');
         $request->session()->forget('publisher_sso_challenge');
         Auth::guard('web')->login($owner, false);
-        $request->session()->regenerate();
-        $request->session()->put('publisher_session_version', (int) $owner->session_version);
+        $request->session()->regenerate(true);
+        $request->session()->put(['publisher_session_version'=>(int)$owner->session_version,'publisher_session_site'=>(int)$site->id]);
         $request->session()->put('publisher_customer_sso', array_intersect_key($grant, array_flip([
             'customer_id', 'customer_version', 'user_id', 'user_version', 'website_id', 'hostname', 'portal_session',
         ])));
