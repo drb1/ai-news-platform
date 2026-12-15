@@ -46,7 +46,7 @@
   const url=targetUrl(submitter?.getAttribute('formaction')||form.action,target);
   if(url&&!event.defaultPrevented)start(url);
  });
- window.addEventListener('pageshow',stop);
+ window.addEventListener('pageshow',event=>{stop();if(event.persisted)location.reload();});
  window.addEventListener('pagehide',stop);
  window.addEventListener('keydown',event=>{if(event.key==='Escape')stop();});
 })();
