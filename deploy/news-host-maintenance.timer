@@ -1,0 +1,10 @@
+[Unit]
+Description=Reconcile news application DNS and trusted host utilities
+
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=2min
+Unit=news-host-maintenance.service
+
+[Install]
+WantedBy=timers.target
