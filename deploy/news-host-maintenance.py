@@ -45,11 +45,11 @@ def safe_root_path(path, directory=False):
 
 
 def dns_args(current):
-    if current == DNS:
+    if set(current) == set(DNS):
         return []
     # Preserve non-nameserver DNS options and service discovery.
-    return [item for address in current for item in ("--dns-rm", address)] + [
-        item for address in DNS for item in ("--dns-add", address)]
+    return [item for address in current if address not in DNS for item in ("--dns-rm", address)] + [
+        item for address in DNS if address not in current for item in ("--dns-add", address)]
 
 
 def service():
@@ -104,7 +104,7 @@ def dns_reconcile(spec, apply):
     atomic_file(stamp, str(int(time.time())).encode(), 0o600)
     checked(["docker", "service", "update", "--detach=false", *args, SERVICE], 180)
     latest = service()["Spec"]["TaskTemplate"]["ContainerSpec"].get("DNSConfig", {}).get("Nameservers", [])
-    if latest != DNS:
+    if set(latest or []) != set(DNS):
         raise RuntimeError("DNS update not confirmed")
     print("DNS=UPDATED")
     return True
