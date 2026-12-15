@@ -2,10 +2,8 @@
     $activityRoute=null;
     if(request()->routeIs('platform.*')){
         if(auth('platform')->check() && auth('platform')->user()->role==='platform_admin')$activityRoute='platform.activity';
-    }elseif(auth('web')->check() && app(\App\Editorial\Access::class)->role()){
+    }elseif(request()->is('newsroom','newsroom/*') && auth('web')->check() && app(\App\Editorial\Access::class)->member()){
         $activityRoute='admin.activity';
-    }elseif(auth('reader')->check()){
-        $activityRoute='reader.activity';
     }
 @endphp
 @if($activityRoute)
