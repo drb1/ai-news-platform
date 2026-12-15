@@ -13,8 +13,7 @@ final class DomainVerification
         if (!PlatformDomains::validHost($host) || strlen($host) > 238 || $token === '') {
             return 'OWNERSHIP_TXT_MISSING';
         }
-        $resolver ??= static fn (string $name, int $type) => @dns_get_record($name, $type);
-        $rows = $resolver('_news-platform.'.$host.'.', DNS_TXT);
+        $rows = \App\Tenancy\DomainDnsRetry::query('_news-platform.'.$host.'.', DNS_TXT, $resolver);
         if (!is_array($rows)) {
             return 'DNS_LOOKUP_FAILED';
         }
