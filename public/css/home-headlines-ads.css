@@ -48,8 +48,8 @@
 .public-site .reader-theme-toggle[hidden]{display:block;visibility:hidden}
 @media(max-width:600px){.public-site .edition-switch a{min-width:32px;min-height:32px}}
 
-/* Full-width lead photographs keep their intrinsic ratio; no letterboxing. */
-.public-site .headline-image-stack .headline-lead-picture img:not(.is-logo-fallback){display:block;width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto var(--thumbnail-ratio,3/2);object-fit:cover}
+/* Full-width headline photographs retain their ratio and fit below the sticky masthead. */
+.public-site .headline-image-stack .headline-lead-picture img:not(.is-logo-fallback){display:block;width:auto;max-width:100%;height:auto;max-height:max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px));max-height:max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px));aspect-ratio:auto var(--thumbnail-ratio,3/2);object-fit:contain;margin-inline:auto}
 .public-site .site-header .masthead-date time,.public-site .site-header .header-date-box{display:inline-block;max-width:100%;padding:6px 12px;border:1px solid currentColor;border-radius:999px;font-size:clamp(11px,1.1vw,14px);line-height:1.45;text-align:center}
 /* Only compositor-friendly ticker movement, not layout animation. */
 .public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){animation:lnn-ticker-scroll var(--ticker-duration,12s) linear both!important;animation-play-state:running!important;width:max-content;max-width:none;overflow:visible;white-space:nowrap;text-overflow:clip}
@@ -118,3 +118,15 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 .public-site .site-header .breaking-bar{position:relative;top:auto}
 .public-site .opening-notices:not([open]){display:none}
 .public-site .opening-notices[open]{display:block}
+
+/* The lead image alone is viewport-bounded; ordinary news cards keep their theme ratios. */
+.public-site .headline-image-stack .headline-lead-picture,
+.public-site .daily-briefing .briefing-image{max-height:max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px));max-height:max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px))}
+.public-site .daily-briefing .briefing-image img{object-fit:contain}
+.public-site .daily-briefing .briefing-image:hover img{transform:none}
+.public-site .main .lead-grid>.story.lead>.story-image,
+.public-site .main .journal-lead>.story>.story-image,
+.public-site.theme-nepal-hd .nnh-home .nnh-lead>.story>.story-image{max-height:max(1px,calc(100vh - var(--reader-sticky-height,100px) - 24px));max-height:max(1px,calc(100svh - var(--reader-sticky-height,100px) - 24px))}
+.public-site .main .lead-grid>.story.lead>.story-image img,
+.public-site .main .journal-lead>.story>.story-image img,
+.public-site.theme-nepal-hd .nnh-home .nnh-lead>.story>.story-image img{object-fit:contain}

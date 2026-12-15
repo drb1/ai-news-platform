@@ -15,7 +15,14 @@
                 @if(!empty($footerProfile[$en?'footer_description_en':'footer_description_ne']))
                     <p>{{ $footerProfile[$en?'footer_description_en':'footer_description_ne'] }}</p>
                 @endif
-                <div class="footer-social-links">@foreach(app(\App\Tenancy\CurrentSite::class)->get()->social_links??[] as $network=>$url)<a href="{{ $url }}" target="_blank" rel="noopener noreferrer">{{ ucfirst($network) }}</a> @endforeach</div>
+                <div class="footer-social-links" aria-label="{{ \App\Themes\Edition::say('सामाजिक सञ्जाल','Social media') }}">
+                    @foreach(app(\App\Tenancy\CurrentSite::class)->get()->social_links??[] as $network=>$url)
+                        @if(is_string($url) && in_array(strtolower((string)parse_url($url,PHP_URL_SCHEME)),['http','https'],true))
+                            @php($socialName=match(strtolower($network)){'twitter','x'=>'X','linkedin'=>'LinkedIn','youtube'=>'YouTube','tiktok'=>'TikTok','whatsapp'=>'WhatsApp',default=>ucfirst($network)})
+                            <a class="footer-social-icon" href="{{ $url }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $socialName }}" title="{{ $socialName }}">@include('themes.social-icon',['network'=>strtolower($network)])</a>
+                        @endif
+                    @endforeach
+                </div>
             </div>
             <div class="footer-links">
                 <h3>{{ \App\Themes\Edition::say('समाचार','Explore news') }}</h3>
