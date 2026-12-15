@@ -21,10 +21,13 @@
             <label>A record value<input readonly value="{{ $domainOrigin ?: 'Contact support for the origin IPv4' }}"></label>
         </div>
         <p class="muted">Use DNS-only records and remove conflicting A or AAAA records for this hostname. For a domain already serving a website, finish the content migration and backup before changing DNS; a DNS and certificate transition can cause a temporary interruption.</p>
+        @if($pendingDomain->refresh_requested_at)
+            <p>Last requested refresh: {{ $pendingDomain->refresh_requested_at }} (server time)</p>
+        @endif
         <p>Ownership: {{ $pendingDomain->ownership_verified_at ? 'Previously verified' : 'Waiting for the TXT record' }}</p>
         <p>HTTPS: {{ $pendingDomain->tls_verified_at && \Illuminate\Support\Carbon::parse($pendingDomain->tls_verified_at)->addMinutes(10)->isFuture() ? 'Recently verified' : 'Waiting for DNS / certificate' }}</p>
         @if($connectionOperation?->state==='waiting_dns')
-            <p><strong>Connection requested.</strong> DNS propagation and certificate provisioning are checked automatically. Refresh this page for the latest status.</p>
+            <p><strong>Connection requested.</strong> DNS propagation and certificate provisioning are checked automatically. @if($isCustomerDomain)Use Refresh domain status to request another check. @else Refresh this page for the latest status. @endif</p>
         @elseif(!$connectionBusy && $canConnect)
             <form method="post" action="{{ $connectUrl }}">
                 @csrf

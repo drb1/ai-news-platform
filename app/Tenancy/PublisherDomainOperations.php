@@ -161,6 +161,31 @@ final class PublisherDomainOperations
         }, 3);
     }
 
+    /** Request a fresh host check, without changing consent, DNS proof or operation state. */
+    public function refreshConnection(int $website, int $actor, string $kind, int $requestId): bool
+    {
+        return DB::transaction(function () use ($website, $actor, $kind, $requestId) {
+            $site = Website::whereKey($website)->lockForUpdate()->firstOrFail();
+            $this->requireActor($actor, $kind, $site);
+            $operation = DB::table('publisher_domain_operations')->where('website_id', $website)->lockForUpdate()->first();
+            $pending = DB::table('pending_publisher_domains')->where('website_id', $website)->lockForUpdate()->first();
+            if (config('remote.mode') || !config('custom-domain-management.cutover_enabled')
+                || !$site->active || $site->remote_server_id !== null || !$pending || (int) $pending->id !== $requestId
+                || !$operation || $operation->state !== 'waiting_dns' || $operation->action !== 'activate'
+                || $operation->target_id !== (string) $requestId || $operation->hostname !== $pending->hostname
+                || $operation->canonical_hostname !== $site->domain || $pending->original_hostname !== $site->domain
+                || !Carbon::parse($pending->expires_at)->isFuture() || !Carbon::parse($operation->expires_at)->isFuture()) {
+                throw ValidationException::withMessages(['domain_operation' => 'This connection is no longer waiting for DNS. Refresh the page to see its current status.']);
+            }
+            if ($pending->refresh_requested_at && Carbon::parse($pending->refresh_requested_at)->addMinutes(2)->isFuture()) {
+                return false;
+            }
+            DB::table('pending_publisher_domains')->where('id', $requestId)->update(['refresh_requested_at' => now()]);
+            $this->audit($actor, $website, 'website.domain_refresh_requested', ['request_id' => $requestId], $kind);
+            return true;
+        }, 3);
+    }
+
     public function cancelConnection(int $website, int $actor, string $kind, int $requestId): void
     {
         DB::transaction(function () use ($website, $actor, $kind, $requestId) {

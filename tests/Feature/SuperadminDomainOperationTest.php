@@ -137,6 +137,38 @@ final class SuperadminDomainOperationTest extends TestCase
         $this->assertSame($pending->original_hostname, $site->fresh()->domain);
     }
 
+    public function test_customer_refresh_requests_a_host_retry_without_changing_consent_or_tls_proof(): void
+    {
+        [$site, $pending] = $this->fixture();
+        $account = $this->customer($site);
+        $ops = app(PublisherDomainOperations::class);
+        $approval = $ops->connect($site->id, $account->id, 'customer', $pending->hostname);
+        $url = 'https://admin.example.com/platform-admin/customer/publishers/'.$site->id.'/domains';
+        $this->actingAs($account, 'customer')->withSession([
+            'customer_id' => $account->id, 'customer_version' => $account->session_version,
+        ]);
+        $this->get($url)->assertOk()->assertSee('Refresh domain status');
+        $this->assertNull(DB::table('pending_publisher_domains')->where('id', $pending->id)->value('refresh_requested_at'));
+        $this->post($url.'/refresh', ['request_id' => $pending->id + 1])->assertSessionHasErrors('domain_operation');
+        $this->post($url.'/refresh', ['request_id' => $pending->id])->assertRedirect();
+        $first = DB::table('pending_publisher_domains')->where('id', $pending->id)->first();
+        $this->assertNotNull($first->refresh_requested_at);
+        $this->travel(30)->seconds();
+        $this->post($url.'/refresh', ['request_id' => $pending->id])->assertRedirect();
+        $this->assertSame($first->refresh_requested_at, DB::table('pending_publisher_domains')->where('id', $pending->id)->value('refresh_requested_at'));
+        $this->travel(3)->minutes();
+        $this->post($url.'/refresh', ['request_id' => $pending->id])->assertRedirect();
+        $this->assertNotSame($first->refresh_requested_at, DB::table('pending_publisher_domains')->where('id', $pending->id)->value('refresh_requested_at'));
+        $this->assertDatabaseHas('publisher_domain_operations', ['operation_key' => $approval->operation_key, 'state' => 'waiting_dns']);
+        $this->assertSame($pending->original_hostname, $site->fresh()->domain);
+        $this->assertNull($ops->claim());
+        $other = $this->customer($site, 'refresh-other@example.org', false);
+        $this->actingAs($other, 'customer')->withSession([
+            'customer_id' => $other->id, 'customer_version' => $other->session_version,
+        ]);
+        $this->post($url.'/refresh', ['request_id' => $pending->id])->assertNotFound();
+    }
+
     public function test_customer_cannot_manage_another_publishers_hostname_or_operation(): void
     {
         [$site, $pending] = $this->fixture();
