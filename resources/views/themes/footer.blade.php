@@ -12,8 +12,13 @@
                     <p>{{ $d['tagline'] }}</p>
                 @endif
                 @php($footerProfile=app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile??[])
-                @if(!empty($footerProfile[$en?'footer_description_en':'footer_description_ne']))
-                    <p>{{ $footerProfile[$en?'footer_description_en':'footer_description_ne'] }}</p>
+                @php($footerField=$en?'footer_description_en':'footer_description_ne')
+                @if(!empty($footerProfile[$footerField]))
+                    @if(\App\Editorial\PublisherPageContent::format($footerProfile,$footerField)==='html')
+                        <div class="footer-profile-description">{!! \App\Editorial\PublisherPageContent::html($footerProfile,$footerField) !!}</div>
+                    @else
+                        <p>{{ $footerProfile[$footerField] }}</p>
+                    @endif
                 @endif
                 <div class="footer-social-links" aria-label="{{ \App\Themes\Edition::say('सामाजिक सञ्जाल','Social media') }}">
                     @foreach(app(\App\Tenancy\CurrentSite::class)->get()->social_links??[] as $network=>$url)
