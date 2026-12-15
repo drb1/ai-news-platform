@@ -22,7 +22,7 @@ final class PendingDomainInventory extends Command
             ->join('websites as w', 'w.id', '=', 'p.website_id')
             ->orderBy('p.website_id')
             ->get(['p.id as request_id', 'p.website_id', 'p.hostname', 'p.original_hostname',
-                'p.expires_at', 'p.ownership_verified_at', 'w.domain', 'w.active', 'w.remote_server_id']);
+                'p.expires_at', 'p.ownership_verified_at', 'p.refresh_requested_at', 'w.domain', 'w.active', 'w.remote_server_id']);
         $domains = [];
         foreach ($rows as $row) {
             $status = 'ELIGIBLE';
@@ -40,6 +40,9 @@ final class PendingDomainInventory extends Command
                 'hostname' => $row->hostname,
                 'status' => $status,
             ];
+            if ($row->refresh_requested_at) {
+                $domains[array_key_last($domains)]['refresh_requested_at'] = Carbon::parse($row->refresh_requested_at)->timestamp;
+            }
         }
         $this->line(json_encode(['mode' => 'read_only', 'domains' => $domains], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES));
         return self::SUCCESS;
