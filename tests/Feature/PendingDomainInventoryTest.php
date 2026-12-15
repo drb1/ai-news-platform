@@ -32,6 +32,8 @@ final class PendingDomainInventoryTest extends TestCase
             'request_id' => $pending->id, 'website_id' => $site->id,
             'hostname' => 'publisher.example.org', 'status' => 'OWNERSHIP_PENDING',
         ]]], $report());
+        DB::table('pending_publisher_domains')->where('id', $pending->id)->update(['refresh_requested_at' => now()]);
+        $this->assertSame(now()->timestamp, $report()['domains'][0]['refresh_requested_at']);
         $service->verify($site->id, fn () => [['txt' => 'news-platform='.$pending->verification_token]]);
         $this->assertSame('ELIGIBLE', $report()['domains'][0]['status']);
         $site->update(['active' => false]);
