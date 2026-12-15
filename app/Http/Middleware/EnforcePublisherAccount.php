@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Auth;
 
 final class EnforcePublisherAccount {
  public function handle(Request $r,Closure $next){
-  if($r->is('platform-admin','platform-admin/*'))return $next($r);
+  if($r->is('platform-admin','platform-admin/*')||strtolower($r->getHost())===\App\Tenancy\PlatformDomains::publicHost())return $next($r);
   $user=Auth::guard('web')->user();
   if(!$user)return $next($r);
   $site=app(\App\Tenancy\CurrentSite::class)->get();
