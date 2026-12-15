@@ -132,7 +132,7 @@ class EditorialController {
  public function staff(Access $access){$access->requireOwner();return view('admin.staff',['members'=>app(CurrentSite::class)->get()->members()->orderBy('name')->get(),'roles'=>app(\App\Editorial\EditorialRoles::class)->roles(app(CurrentSite::class)->id())]);}
  public function addStaff(Request $r,Access $access){
   $access->requireOwner();$site=app(CurrentSite::class)->get();
-  $v=Validator::make($r->only('name','email','password','role'),['name'=>'required|string|max:200','email'=>'required|email|max:255|unique:users,email','password'=>'required|string|min:16|max:72','role'=>'required|string|max:20']);
+  $v=Validator::make($r->only('name','email','password','role'),['name'=>'required|string|max:200','email'=>'required|email|max:255','password'=>'required|string|min:16|max:72','role'=>'required|string|max:20']);
   if($v->fails())return back()->withErrors($v);$d=$v->validated();
   DB::transaction(function()use($site,$d){
    Organisation::lockForUpdate()->findOrFail($site->organisation_id);\App\Models\Website::whereKey($site->id)->lockForUpdate()->firstOrFail();
@@ -141,15 +141,47 @@ class EditorialController {
    abort_unless($lic->isActive(),403);
    $count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();
    if($count>=$lic->plan->editor_limit)throw ValidationException::withMessages(['role'=>'Organisation seat limit reached.']);
+   if(User::whereRaw('LOWER(email) = ?', [mb_strtolower($d['email'])])->exists())throw ValidationException::withMessages(['email'=>'This account already exists. Use Add existing staff account below; their password and identity will remain unchanged.']);
    $u=User::create(['name'=>$d['name'],'email'=>$d['email'],'password'=>$d['password'],'role'=>'editor']);$site->members()->attach($u->id,['role'=>$d['role']]);
   },3);
   return back()->with('notice','Staff account created. Share credentials securely outside the platform.');
+ }
+ public function attachStaff(Request $r,Access $access){
+  $access->requireOwner();$site=app(CurrentSite::class)->get();
+  $d=$r->validate(['email'=>'required|email|max:255','role'=>'required|string|max:20','confirmed'=>'accepted']);
+  DB::transaction(function()use($site,$d,$access){
+   Organisation::lockForUpdate()->findOrFail($site->organisation_id);\App\Models\Website::whereKey($site->id)->lockForUpdate()->firstOrFail();
+   $access->requireOwner();
+   if(!app(\App\Editorial\EditorialRoles::class)->assignable($site->id,$d['role']))throw ValidationException::withMessages(['role'=>'Choose an available newsroom role.']);
+   $users=User::whereRaw('LOWER(email) = ?', [mb_strtolower($d['email'])])->lockForUpdate()->get();
+   $u=$users->count()===1?$users->first():null;
+   if(!$u||$u->role!=='editor'||$u->suspended_at||$u->password_setup_pending||$u->must_change_password)
+    throw ValidationException::withMessages(['email'=>'This account cannot be added. Check the email or contact the account holder to finish setup.']);
+   if($site->members()->where('users.id',$u->id)->exists())throw ValidationException::withMessages(['email'=>'This member is already assigned. Manage or restore their access in Members.']);
+   $lic=Licence::where('organisation_id',$site->organisation_id)->lockForUpdate()->firstOrFail();abort_unless($lic->isActive(),403);
+   $count=DB::table('website_members')->join('websites','websites.id','=','website_members.website_id')->where('websites.organisation_id',$site->organisation_id)->count();
+   if($count>=$lic->plan->editor_limit)throw ValidationException::withMessages(['role'=>'Organisation seat limit reached.']);
+   // Grant access only to this publisher. Do not reset the existing identity, password or other memberships.
+   $site->members()->attach($u->id,['role'=>$d['role']]);
+  },3);
+  return back()->with('notice','Existing staff account added. Ask the member to sign in using their existing credentials.');
+ }
+ public function deleteStaff(Request $r,Access $access,int $member){
+  $access->requireOwner();$r->validate(['confirmed'=>'accepted']);$site=app(CurrentSite::class)->get();
+  DB::transaction(function()use($site,$member,$access){
+   Organisation::lockForUpdate()->findOrFail($site->organisation_id);\App\Models\Website::whereKey($site->id)->lockForUpdate()->firstOrFail();
+   $access->requireOwner();
+   $u=$site->members()->where('users.id',$member)->firstOrFail();
+   abort_if($u->pivot->role==='owner'||$u->id===auth()->id(),403);
+   $site->members()->detach($member);
+  },3);
+  return back()->with('notice','Member removed from this newsroom. Their account and editorial history are retained.');
  }
  public function staffRole(Request $r,Access $access,int $member){
   $access->requireOwner();$d=$r->validate(['role'=>'required|string|max:20']);$site=app(CurrentSite::class)->get();
   DB::transaction(function()use($site,$member,$d){
    Organisation::lockForUpdate()->findOrFail($site->organisation_id);\App\Models\Website::whereKey($site->id)->lockForUpdate()->firstOrFail();
-   if($d['role']!=='remove'&&!app(\App\Editorial\EditorialRoles::class)->assignable($site->id,$d['role']))throw ValidationException::withMessages(['role'=>'Choose an available newsroom role.']);
+   if(!in_array($d['role'],['remove','suspended'],true)&&!app(\App\Editorial\EditorialRoles::class)->assignable($site->id,$d['role']))throw ValidationException::withMessages(['role'=>'Choose an available newsroom role.']);
    $u=$site->members()->where('users.id',$member)->firstOrFail();
    abort_if($u->pivot->role==='owner'||$u->id===auth()->id(),403);
    if($d['role']==='remove')$site->members()->detach($member);else $site->members()->updateExistingPivot($member,['role'=>$d['role']]);

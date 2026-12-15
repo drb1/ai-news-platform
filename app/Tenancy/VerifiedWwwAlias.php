@@ -77,6 +77,54 @@ final class VerifiedWwwAlias
         return hash('sha256', 'news-platform-www-v1|'.$alias->id.'|'.$host.'|'.$site->id.'|'.$alias->www_token);
     }
 
+    /**
+     * Reuse fresh canonical ownership for an ordinary, non-delegated www child.
+     * Existing separate TXT challenges remain valid, including delegated www.
+     */
+    private function dns(Website $site, object $alias, string $origin, ?callable $resolver): array
+    {
+        $lookup = $resolver ?? static fn (string $name, int $type) => @dns_get_record($name, $type);
+        $canonical = ExternalDomainReadiness::inspectDns($site->domain, (string) $site->domain_token, $origin, $resolver);
+        if ($canonical['status'] !== 'DNS_READY') {
+            return ExternalDomainReadiness::inspectDns($alias->hostname, $alias->www_token, $origin, $resolver);
+        }
+        // A delegated child is not necessarily controlled by the canonical owner.
+        $ns = $lookup($alias->hostname.'.', DNS_NS);
+        if (!is_array($ns) || array_filter($ns, fn ($record) => ($record['type'] ?? null) !== 'CNAME' || strtolower(rtrim((string) ($record['target'] ?? ''), '.')) !== $site->domain)) {
+            return ExternalDomainReadiness::inspectDns($alias->hostname, $alias->www_token, $origin, $resolver);
+        }
+        $a = $lookup($alias->hostname.'.', DNS_A);
+        $aaaa = $lookup($alias->hostname.'.', DNS_AAAA);
+        $cname = $lookup($alias->hostname.'.', DNS_CNAME);
+        if (!is_array($a) || !is_array($aaaa) || !is_array($cname)) {
+            return ['status'=>'DNS_LOOKUP_FAILED'];
+        }
+        $exactCname = static fn ($record) => ($record['type'] ?? null) === 'CNAME'
+            && strtolower(rtrim((string) ($record['target'] ?? ''), '.')) === $site->domain;
+        if ($cname !== []) {
+            if (count($cname) !== 1 || !$exactCname($cname[0])) {
+                return ['status'=>'ORIGIN_MISMATCH'];
+            }
+            // The canonical DNS check already verified the target A and AAAA.
+            foreach ($a as $record) {
+                if (!$exactCname($record) && ($record['ip'] ?? null) !== $origin) {
+                    return ['status'=>'ORIGIN_MISMATCH'];
+                }
+            }
+            foreach ($aaaa as $record) {
+                if (!$exactCname($record)) {
+                    return ['status'=>'ORIGIN_MISMATCH'];
+                }
+            }
+            return ['status'=>'DNS_READY'];
+        }
+        $ipv4 = array_values(array_unique(array_column($a, 'ip')));
+        if ($ipv4 !== [$origin] || $aaaa !== [] || count(array_filter($a, fn ($row) => ($row['ip'] ?? null) !== $origin))) {
+            return ['status'=>'ORIGIN_MISMATCH'];
+        }
+        return ['status'=>'DNS_READY'];
+    }
+
     public function plan(int $id, string $origin, ?callable $resolver = null): array
     {
         if (!ExternalDomainReadiness::validOrigin($origin)) {
@@ -90,7 +138,7 @@ final class VerifiedWwwAlias
         }
         $result = ['website_id' => $id, 'alias_id' => (int) $alias->id, 'hostname' => $alias->hostname,
             'canonical_hostname' => $site->domain, 'state' => $alias->www_state];
-        $dns = ExternalDomainReadiness::inspectDns($alias->hostname, $alias->www_token, $origin, $resolver);
+        $dns = $this->dns($site, $alias, $origin, $resolver);
         if ($dns['status'] !== 'DNS_READY') {
             // Preserve the existing www command's public status contract.
             $status = in_array($dns['status'], ['IPV4_MISSING', 'IPV6_REVIEW_REQUIRED'], true)

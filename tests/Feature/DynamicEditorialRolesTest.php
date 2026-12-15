@@ -121,6 +121,32 @@ final class DynamicEditorialRolesTest extends TestCase
         $this->assertDatabaseHas('articles', ['id' => $article->id, 'status' => 'published']);
     }
 
+    public function test_staff_suspension_removal_and_existing_email_reuse_preserve_identity(): void
+    {
+        [$site, $other, $owner, $staff] = $this->fixture();
+        $url = 'https://'.$site->domain.'/newsroom';
+        $password = $staff->password;
+        $other->members()->attach($staff->id,['role'=>'contributor']);
+        $this->signIn($owner);
+        $this->post($url.'/staff/'.$staff->id,['role'=>'suspended'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('website_members',['website_id'=>$site->id,'user_id'=>$staff->id,'role'=>'suspended']);
+        $this->signIn($staff);
+        $this->get($url)->assertForbidden();
+        $this->get('https://'.$other->domain.'/newsroom')->assertOk();
+        $this->signIn($owner);
+        $this->post($url.'/staff/'.$staff->id,['role'=>'editor'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->delete($url.'/staff/'.$owner->id,['confirmed'=>'1'])->assertForbidden();
+        $this->delete($url.'/staff/'.$staff->id,['confirmed'=>'1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseMissing('website_members',['website_id'=>$site->id,'user_id'=>$staff->id]);
+        $this->assertDatabaseHas('website_members',['website_id'=>$other->id,'user_id'=>$staff->id,'role'=>'contributor']);
+        $this->post($url.'/staff/existing',['email'=>$staff->email,'role'=>'contributor','confirmed'=>'1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('website_members',['website_id'=>$site->id,'user_id'=>$staff->id,'role'=>'contributor']);
+        $this->assertSame($password,$staff->fresh()->password);
+        $this->assertDatabaseCount('users',2);
+        $this->signIn($staff);
+        $this->delete($url.'/staff/'.$owner->id,['confirmed'=>'1'])->assertForbidden();
+    }
+
     public function test_owner_editorial_and_management_navigation_are_separate(): void
     {
         [$site, , $owner] = $this->fixture();
