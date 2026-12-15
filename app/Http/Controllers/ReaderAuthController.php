@@ -53,7 +53,7 @@ final class ReaderAuthController{
    $avatar=method_exists($identity,'getAvatar')?$identity->getAvatar():null;$u=is_string($avatar)&&strlen($avatar)<=2048?parse_url($avatar):false;$host=strtolower($u['host']??'');
    $allowed=is_array($u)&&($u['scheme']??'')==='https'&&!isset($u['user'])&&!isset($u['pass'])&&!isset($u['port'])&&!isset($u['fragment'])&&($provider==='google'?str_ends_with($host,'.googleusercontent.com'):str_ends_with($host,'.fbcdn.net'));
    $reader->update(['name'=>mb_substr(trim((string)$identity->getName())?:'Reader',0,150),'avatar_url'=>$allowed?$avatar:null]);
-   Auth::guard('reader')->login($reader);$r->session()->regenerate();$r->session()->regenerateToken();
+   Auth::guard('reader')->login($reader,false);$r->session()->regenerate(true);$r->session()->regenerateToken();
    $target=$this->returnPath($flow['return']);
    return redirect($target.(str_contains($target,'/news/')?'#comments':''))->header('Cache-Control','private, no-store');
   }catch(\Throwable $e){return $this->failure($r,$provider,$e,$flow['return']??null);}
@@ -63,6 +63,6 @@ final class ReaderAuthController{
   Log::warning('Reader OAuth failed',['website_id'=>app(CurrentSite::class)->id(),'provider'=>$provider,'exception'=>get_class($e)]);
   return redirect()->route('reader.login',['return'=>$this->returnPath($return??$r->input('return'))])->withErrors(['login'=>'Social sign-in failed. Please try again.']);
  }
- public function logout(Request $r){Auth::guard('reader')->logout();$r->session()->forget(['reader.oauth','state','code_verifier']);$r->session()->regenerate();$r->session()->regenerateToken();return redirect($this->returnPath($r->input('return')));}
+ public function logout(Request $r){Auth::guard('reader')->logout();$r->session()->forget(['reader.oauth','state','code_verifier']);$r->session()->regenerate(true);$r->session()->regenerateToken();return redirect($this->returnPath($r->input('return')))->header('Cache-Control','private, no-store');}
  private function returnPath(mixed $p):string{return is_string($p)&&($p==='/en'||$p==='/'||preg_match('~^/(?:en/)?news/[a-zA-Z0-9_-]+$~D',$p))?$p:'/';}
 }
