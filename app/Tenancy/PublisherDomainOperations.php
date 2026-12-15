@@ -327,6 +327,10 @@ final class PublisherDomainOperations
                 DB::table('publisher_domain_operations')->where('id', $row->id)->update([
                     'state' => 'waiting_dns', 'started_at' => null, 'result' => 'dns_retry_pending', 'updated_at' => now(),
                 ]);
+                DB::table('pending_publisher_domains')->where('website_id', $row->website_id)
+                    ->where('id', (int) $row->target_id)->update([
+                        'last_check_status' => 'ACTIVATION_RECHECK_FAILED', 'last_checked_at' => now(),
+                    ]);
                 return true;
             }
             DB::table('publisher_domain_operations')->where('id', $row->id)->update([

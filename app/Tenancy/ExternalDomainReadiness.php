@@ -61,13 +61,12 @@ final class ExternalDomainReadiness
         if (!PendingPublisherDomains::validExternalHost($host)) {
             return ['status' => 'INVALID_HOSTNAME'];
         }
-        $resolver ??= static fn (string $name, int $type) => @dns_get_record($name, $type);
         $ownership = DomainVerification::ownershipStatus($host, $token, $resolver);
         if ($ownership !== 'OWNERSHIP_VERIFIED') {
             return ['status' => $ownership];
         }
-        $a = $resolver($host.'.', DNS_A);
-        $aaaa = $resolver($host.'.', DNS_AAAA);
+        $a = DomainDnsRetry::query($host.'.', DNS_A, $resolver);
+        $aaaa = DomainDnsRetry::query($host.'.', DNS_AAAA, $resolver, false);
         if (!is_array($a) || !is_array($aaaa)) {
             return ['status' => 'DNS_LOOKUP_FAILED'];
         }

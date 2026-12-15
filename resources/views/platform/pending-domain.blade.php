@@ -24,6 +24,37 @@
         @if($pendingDomain->refresh_requested_at)
             <p>Last requested refresh: {{ $pendingDomain->refresh_requested_at }} (server time)</p>
         @endif
+        @php
+            $checkMessages = [
+                'OWNERSHIP_PENDING'=>'TXT ownership check pending.',
+                'OWNERSHIP_VERIFIED'=>'TXT ownership verified; checking destination and HTTPS.',
+                'OWNERSHIP_TXT_MISSING'=>'The required TXT value was not found. Check the exact name and value above.',
+                'DNS_LOOKUP_FAILED'=>'DNS resolver did not respond reliably. Automatic retry scheduled.',
+                'IPV4_MISSING'=>'No IPv4 A record was found.',
+                'IPV6_REVIEW_REQUIRED'=>'Remove conflicting AAAA records or contact support.',
+                'ORIGIN_MISMATCH'=>'The A record must point only to the origin IPv4 above.',
+                'DNS_READY'=>'DNS records match; HTTPS verification is pending.',
+                'TLS_PENDING'=>'DNS matched, but strict HTTPS verification is pending. Certificate provisioning can take several attempts.',
+                'TLS_READY'=>'DNS and HTTPS verified. Waiting for automatic publication.',
+                'ACTIVATION_RECHECK_FAILED'=>'The final verification before publication failed. The existing site is unchanged; the worker will retry.',
+                'ROUTING_REVIEW_REQUIRED'=>'Routing needs operator review or another routing operation is in progress.',
+                'REQUEST_CHANGED'=>'The connection changed during verification.',
+                'REQUEST_EXPIRED'=>'The connection expired.',
+                'SITE_CHANGED'=>'The publisher state changed; contact support.',
+                'HOSTNAME_CONFLICT'=>'The hostname is already assigned; contact support.',
+                'OWNERSHIP_NOT_VERIFIED'=>'TXT ownership has not been verified.',
+                'INVALID_HOSTNAME'=>'The requested hostname is invalid.',
+                'PROBE_RETRY_REQUIRED'=>'HTTPS or routing verification did not complete. Automatic retry scheduled.',
+                'RETRY_REQUIRED'=>'A verification attempt could not complete. Automatic retry scheduled.',
+            ];
+        @endphp
+        @if($pendingDomain->last_checked_at)
+            <p><strong>Latest verification:</strong> {{ $checkMessages[$pendingDomain->last_check_status] ?? 'Checking DNS and HTTPS.' }}</p>
+            <p>Last checked: {{ $pendingDomain->last_checked_at }} (server time)</p>
+            @if($pendingDomain->next_check_at)
+                <p>Scheduled retry: {{ $pendingDomain->next_check_at }} (server time). An eligible refresh may bring this forward.</p>
+            @endif
+        @endif
         <p>Ownership: {{ $pendingDomain->ownership_verified_at ? 'Previously verified' : 'Waiting for the TXT record' }}</p>
         <p>HTTPS: {{ $pendingDomain->tls_verified_at && \Illuminate\Support\Carbon::parse($pendingDomain->tls_verified_at)->addMinutes(10)->isFuture() ? 'Recently verified' : 'Waiting for DNS / certificate' }}</p>
         @if($connectionOperation?->state==='waiting_dns')

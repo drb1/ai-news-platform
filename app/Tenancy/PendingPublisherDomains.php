@@ -80,9 +80,9 @@ final class PendingPublisherDomains
             || !Carbon::parse($snapshot->expires_at)->isFuture()) {
             return false;
         }
-        $matched = DomainVerification::ownershipStatus($snapshot->hostname, $snapshot->verification_token, $resolver)
-            === 'OWNERSHIP_VERIFIED';
-        return DB::transaction(function () use ($websiteId, $snapshot, $matched) {
+        $status = DomainVerification::ownershipStatus($snapshot->hostname, $snapshot->verification_token, $resolver);
+        $matched = $status === 'OWNERSHIP_VERIFIED';
+        return DB::transaction(function () use ($websiteId, $snapshot, $matched, $status) {
             $site = $this->localActiveSite($websiteId);
             PublisherDomainOperations::assertIdle($websiteId, allowWaitingForDns: true);
             $current = DB::table('pending_publisher_domains')->where('website_id', $websiteId)->lockForUpdate()->first();
@@ -96,6 +96,8 @@ final class PendingPublisherDomains
             $this->assertAvailable($current->hostname);
             DB::table('pending_publisher_domains')->where('id', $current->id)->update([
                 'ownership_verified_at' => $matched ? now() : null,
+                'last_check_status' => $status,
+                'last_checked_at' => now(),
                 'tls_verified_at' => null,
                 'tls_origin_ipv4' => null,
                 'updated_at' => now(),

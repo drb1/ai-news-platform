@@ -78,6 +78,42 @@ final class ExternalDomainReadinessTest extends TestCase
         $this->assertSame('DNS_LOOKUP_FAILED', $service->report($site->id, '8.8.8.8', fn () => false)['status']);
     }
 
+    public function test_transient_empty_txt_and_failed_a_lookup_recover_without_accepting_conflicting_answers(): void
+    {
+        [$site, $pending] = $this->pending();
+        $counts = [];
+        $resolver = function ($name, $type) use ($pending, &$counts) {
+            $counts[$type] = ($counts[$type] ?? 0) + 1;
+            return match ($type) {
+                DNS_TXT => $counts[$type] < 3 ? [] : [['txt'=>'news-platform='.$pending->verification_token]],
+                DNS_A => $counts[$type] === 1 ? false : [['ip'=>'8.8.8.8']],
+                DNS_AAAA => [],
+            };
+        };
+        $this->assertSame('DNS_READY', app(ExternalDomainReadiness::class)->report($site->id, '8.8.8.8', $resolver)['status']);
+        $this->assertSame(3, $counts[DNS_TXT]);
+        $this->assertSame(2, $counts[DNS_A]);
+        $attempts = 0;
+        $this->assertSame('OWNERSHIP_TXT_MISSING', \App\Editorial\DomainVerification::ownershipStatus(
+            $pending->hostname, $pending->verification_token, function () use (&$attempts) {
+                $attempts++;
+                return [['txt'=>'news-platform=wrong']];
+            }
+        ));
+        $this->assertSame(1, $attempts);
+    }
+
+    public function test_host_diagnostics_are_allowlisted_and_scoped_to_the_exact_request(): void
+    {
+        [$site, $pending] = $this->pending();
+        $this->artisan('platform:domain-check-result', ['website'=>$site->id,'request'=>$pending->id,'status'=>'secret'])->assertExitCode(1);
+        $this->artisan('platform:domain-check-result', ['website'=>$site->id,'request'=>$pending->id+1,'status'=>'TLS_PENDING'])->assertExitCode(0);
+        $this->assertDatabaseHas('pending_publisher_domains', ['id'=>$pending->id,'last_check_status'=>'OWNERSHIP_VERIFIED']);
+        $this->artisan('platform:domain-check-result', ['website'=>$site->id,'request'=>$pending->id,'status'=>'TLS_PENDING','--retry-in'=>300])->assertExitCode(0);
+        $this->assertDatabaseHas('pending_publisher_domains', ['id'=>$pending->id,'last_check_status'=>'TLS_PENDING']);
+        $this->assertNotNull(DB::table('pending_publisher_domains')->where('id',$pending->id)->value('next_check_at'));
+    }
+
     public function test_expiry_and_site_changes_block_readiness_before_dns_lookup(): void
     {
         [$site, $pending] = $this->pending();
