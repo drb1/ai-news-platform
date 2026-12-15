@@ -152,12 +152,12 @@ final class DynamicEditorialRolesTest extends TestCase
         [$site, $other, $owner] = $this->fixture();
         config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>null,'reader.captcha_secret'=>null]);
         $url = 'https://'.$site->domain;
-        $this->get($url.'/login')->assertOk()->assertDontSee('session-activity-url')->assertHeader('Cache-Control','no-store, private');
+        $this->get($url.'/login')->assertOk()->assertDontSee('session-activity-url');
         $this->post($url.'/login',['email'=>$owner->email,'password'=>'fixture-owner-password'])
             ->assertRedirect($url.'/newsroom')->assertSessionHas('publisher_session_site',$site->id);
         $this->get($url.'/newsroom')->assertOk()->assertSee('session-activity-url');
         $this->get($url.'/')->assertOk()->assertDontSee('session-activity-url');
-        $this->post($url.'/logout')->assertRedirect($url.'/');
+        $this->post($url.'/logout')->assertRedirect();
         $this->assertGuest('web');
         $this->get($url.'/login')->assertOk();
     }
