@@ -97,6 +97,32 @@ def save_state(state):
         temp.unlink(missing_ok=True)
 
 
+DNS_FAILURES = {"OWNERSHIP_TXT_MISSING", "DNS_LOOKUP_FAILED", "IPV4_MISSING",
+                "IPV6_REVIEW_REQUIRED", "ORIGIN_MISMATCH", "REQUEST_CHANGED",
+                "REQUEST_EXPIRED", "SITE_CHANGED", "HOSTNAME_CONFLICT",
+                "OWNERSHIP_NOT_VERIFIED", "INVALID_HOSTNAME"}
+
+
+def probe_failure(result):
+    # Never log raw command output, ownership tokens, proof markers or secrets.
+    match = re.search(r'"status"\s*:\s*"([A-Z_]+)"', result.stdout)
+    if match and match.group(1) in DNS_FAILURES:
+        return match.group(1)
+    if "TLS_PROBE=PENDING_OR_FAILED; retry after checking ACME logs" in result.stdout.splitlines():
+        return "TLS_PENDING"
+    if any(text in result.stderr for text in ("requires review", "Existing probe differs", "Another reconciliation")):
+        return "ROUTING_REVIEW_REQUIRED"
+    return "PROBE_RETRY_REQUIRED"
+
+
+def record_check(app, row, status, delay):
+    result = run(["docker", "exec", app, "php", "artisan", "platform:domain-check-result",
+                  str(row["website_id"]), str(row["request_id"]), status,
+                  "--retry-in=" + str(delay), "--no-ansi"], 30)
+    if result.returncode:
+        print(f"website={row['website_id']} diagnostic_record=FAILED")
+
+
 def attempt(app, row):
     site = str(row["website_id"])
     if row["status"] == "OWNERSHIP_PENDING":
@@ -111,7 +137,7 @@ def attempt(app, row):
     result = run([PROBE, site, "--apply"], 120)
     if result.returncode == 0 and "TLS_PROBE=PASS" in result.stdout.splitlines():
         return "TLS_READY", REFRESH_SECONDS
-    return "PROBE_RETRY_REQUIRED", RETRY_SECONDS
+    return probe_failure(result), RETRY_SECONDS
 
 
 OPERATIONS = {
@@ -163,6 +189,7 @@ def process_approved_operation(app):
         if action == "activate":
             probe = run([PROBE, site, "--apply"], 120)
             if probe.returncode or "TLS_PROBE=PASS" not in probe.stdout.splitlines():
+                print(f"website={site} activation_probe={probe_failure(probe)}")
                 raise RuntimeError("Fresh restricted probe failed")
         cutover_invoked = True
         result = run([script, site, mode, "--confirm-host=" + operation["hostname"],
@@ -252,6 +279,10 @@ def main():
             tls_ready |= status == "TLS_READY"
             save_state(state)
             print(f"website={site} status={status}")
+            try:
+                record_check(app, row, status, delay)
+            except (OSError, subprocess.TimeoutExpired):
+                print(f"website={site} diagnostic_record=FAILED")
         save_state(state)
         # A fresh attestation can unlock an already-consented activation.
         # Still execute at most one approved operation per invocation.
