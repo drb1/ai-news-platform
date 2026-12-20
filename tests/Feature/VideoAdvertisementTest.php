@@ -97,7 +97,13 @@ final class VideoAdvertisementTest extends TestCase
         $designUrl=$url.'/newsroom/design';
         $data=['revision'=>0,'template'=>'lead','name'=>'Portrait news','accent'=>'#b4232b','header'=>'#142539','menu_mode'=>'all','vertical_slots'=>Design::VERTICAL_SLOTS];
         $this->actingAs($owner)->post($designUrl.'/draft',$data)->assertRedirect()->assertSessionHasNoErrors();
-        $this->get($designUrl.'/preview')->assertOk()->assertSee('data-ad-slot="home_vertical"',false)->assertSee('data-ad-video',false);
+        $preview=$this->get($designUrl.'/preview')->assertOk()->assertSee('data-ad-slot="home_vertical"',false)->assertSee('data-ad-video',false);
+        $dom=new \DOMDocument();
+        @$dom->loadHTML($preview->getContent());
+        $xpath=new \DOMXPath($dom);
+        $this->assertSame(1,$xpath->query('//aside[@data-ad-slot="home_vertical"]/a[@href="https://example.test"]/video[@data-ad-video and not(@controls)]')->length);
+        $this->assertSame(1,$xpath->query('//aside[@data-ad-slot="home_vertical"]/button[@data-ad-video-toggle]')->length);
+        $this->assertSame(1,$xpath->query('//aside[@data-ad-slot="home_vertical"]/a')->length);
         $this->get($url.'/')->assertOk()->assertDontSee('data-ad-slot="home_vertical"',false);
         $this->post($designUrl.'/publish',['revision'=>1])->assertRedirect();
         $revision=2;

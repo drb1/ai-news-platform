@@ -23,8 +23,10 @@
     @endphp
     <aside class="ad-banner lead-ad {{ $square?'square-ad':'' }}{{ $vertical?' vertical-ad':'' }}{{ $videoMime?' video-ad':'' }}" data-ad-slot="{{ $placement }}" aria-label="{{ \App\Themes\Edition::say('विज्ञापन','Advertisement') }}" @unless(app(\App\Themes\Design::class)->preview()) data-impression-url="{{ route('metrics.impression',$banner) }}" data-click-url="{{ route('metrics.click.record',$banner) }}" @endunless>
     @if($videoMime)
-        <video data-ad-video muted playsinline loop controls preload="none" aria-label="{{ $banner->media->alt_text ?: $banner->name }}" src="{{ \App\Editorial\CommercialMedia::url($banner) }}"></video>
-        <a class="ad-video-link" href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank">{{ \App\Themes\Edition::say('विज्ञापनदाताको वेबसाइट','Visit advertiser') }} <span aria-hidden="true">↗</span></a>
+        <a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank" aria-label="{{ $banner->media->alt_text ?: $banner->name }}">
+            <video data-ad-video muted playsinline loop preload="none" aria-hidden="true" src="{{ \App\Editorial\CommercialMedia::url($banner) }}"></video>
+        </a>
+        <button type="button" class="ad-video-toggle" data-ad-video-toggle data-play-label="{{ \App\Themes\Edition::say('विज्ञापन चलाउनुहोस्','Play advertisement') }}" data-pause-label="{{ \App\Themes\Edition::say('विज्ञापन रोक्नुहोस्','Pause advertisement') }}" aria-label="{{ \App\Themes\Edition::say('विज्ञापन चलाउनुहोस्','Play advertisement') }}" hidden>▶</button>
     @else
         <a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank"><img src="{{ \App\Editorial\CommercialMedia::url($banner) }}" alt="{{ $banner->media->alt_text ?: $banner->name }}" @if($adImage['dimensions']) width="{{ $adImage['dimensions'][0] }}" height="{{ $adImage['dimensions'][1] }}" style="--ad-ratio:{{ $adImage['dimensions'][0] }}/{{ $adImage['dimensions'][1] }}" @endif @if($adSources) srcset="{{ $adSources }}" sizes="{{ ($square||$vertical)?'(max-width: 340px) 90vw, 300px':'(max-width: 767px) 94vw, (max-width: 1240px) 96vw, 1208px' }}" @endif loading="lazy" decoding="async" fetchpriority="low"></a>
     @endif

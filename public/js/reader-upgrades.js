@@ -39,22 +39,23 @@
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&observer)for(const el of pending){observer.unobserve(el);observer.observe(el);}});
 
- // Autoplay only muted video in view. Native controls allow playback, pause and sound.
- if(!('IntersectionObserver'in window))return;
+ // Play muted advertising creatives only in view; a small overlay permits pausing.
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const states=new Map();
- const playback=new IntersectionObserver(entries=>{
+ const playback='IntersectionObserver'in window?new IntersectionObserver(entries=>{
   for(const entry of entries){
    const video=entry.target,state=states.get(video);
    state.visible=entry.intersectionRatio>=.5;
    sync(video,state);
   }
- },{threshold:.5});
+ },{threshold:.5}):null;
  function sync(video,state){
   if(!state.visible||document.hidden){
    if(!video.paused){state.resume=true;video.pause();}
    return;
   }
+  // Request metadata when visible so a paused video can show its first frame.
+  if(video.preload==='none'&&!navigator.connection?.saveData)video.preload='metadata';
   if(reduced.matches||navigator.connection?.saveData||(!state.first&&!state.resume))return;
   state.first=false;state.resume=false;
   video.muted=true;
@@ -62,9 +63,27 @@
  }
  document.querySelectorAll('video[data-ad-video]').forEach(video=>{
   const state={visible:false,first:true,resume:false};states.set(video,state);
-  video.addEventListener('play',()=>{state.first=false;});
-  video.addEventListener('error',()=>playback.unobserve(video),{once:true});
-  playback.observe(video);
+  const button=video.closest('.ad-banner')?.querySelector('[data-ad-video-toggle]');
+  const updateButton=()=>{
+   if(!button)return;
+   const paused=video.paused;
+   button.dataset.paused=String(paused);
+   button.textContent=paused?'▶':'Ⅱ';
+   button.setAttribute('aria-label',paused?button.dataset.playLabel:button.dataset.pauseLabel);
+  };
+  if(button){
+   button.hidden=false;
+   updateButton();
+   button.addEventListener('click',()=>{
+    state.first=false;state.resume=false;
+    if(video.paused){video.muted=true;video.play().catch(updateButton);}
+    else video.pause();
+   });
+  }
+  video.addEventListener('play',()=>{state.first=false;updateButton();});
+  video.addEventListener('pause',updateButton);
+  video.addEventListener('error',()=>playback?.unobserve(video),{once:true});
+  playback?.observe(video);
  });
  document.addEventListener('visibilitychange',()=>states.forEach((state,video)=>sync(video,state)));
  reduced.addEventListener?.('change',()=>states.forEach((state,video)=>{
