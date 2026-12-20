@@ -39,56 +39,38 @@
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&observer)for(const el of pending){observer.unobserve(el);observer.observe(el);}});
 
- // Play muted advertising creatives only in view; a small overlay permits pausing.
+ // Muted, control-free advertising creatives behave like GIFs while visible.
  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
  const states=new Map();
  const playback='IntersectionObserver'in window?new IntersectionObserver(entries=>{
   for(const entry of entries){
    const video=entry.target,state=states.get(video);
-   // An unrestricted portrait creative may be taller than the viewport; any visible portion must be able to play.
+   if(!state)continue;
+   // Very tall creatives can extend beyond the viewport.
    state.visible=entry.isIntersecting;
    sync(video,state);
   }
  },{threshold:0}):null;
  function sync(video,state){
   if(!state.visible||document.hidden){
-   if(!video.paused){state.resume=true;video.pause();}
+   if(!video.paused)video.pause();
    return;
   }
-  // Request metadata when visible so a paused video can show its first frame.
+  // Keep a still frame available for readers who prefer reduced motion.
   if(video.preload==='none'&&!navigator.connection?.saveData)video.preload='metadata';
-  if(reduced.matches||navigator.connection?.saveData||(!state.first&&!state.resume))return;
-  state.first=false;state.resume=false;
-  video.muted=true;
-  video.play().catch(()=>{});
+  if(reduced.matches||navigator.connection?.saveData){
+   if(!video.paused)video.pause();
+   return;
+  }
+  if(video.paused){video.muted=true;video.play().catch(()=>{});}
  }
  document.querySelectorAll('video[data-ad-video]').forEach(video=>{
-  const state={visible:false,first:true,resume:false};states.set(video,state);
-  const button=video.closest('.ad-banner')?.querySelector('[data-ad-video-toggle]');
-  const updateButton=()=>{
-   if(!button)return;
-   const paused=video.paused;
-   button.dataset.paused=String(paused);
-   button.textContent=paused?'▶':'Ⅱ';
-   button.setAttribute('aria-label',paused?button.dataset.playLabel:button.dataset.pauseLabel);
-  };
-  if(button){
-   button.hidden=false;
-   updateButton();
-   button.addEventListener('click',()=>{
-    state.first=false;state.resume=false;
-    if(video.paused){video.muted=true;video.play().catch(updateButton);}
-    else video.pause();
-   });
-  }
-  video.addEventListener('play',()=>{state.first=false;updateButton();});
-  video.addEventListener('pause',updateButton);
-  video.addEventListener('error',()=>playback?.unobserve(video),{once:true});
+  const state={visible:false};states.set(video,state);
+  video.addEventListener('error',()=>{playback?.unobserve(video);states.delete(video);},{once:true});
   playback?.observe(video);
  });
- document.addEventListener('visibilitychange',()=>states.forEach((state,video)=>sync(video,state)));
- reduced.addEventListener?.('change',()=>states.forEach((state,video)=>{
-  if(reduced.matches&&!video.paused){state.resume=false;video.pause();}
-  else sync(video,state);
- }));
+ const syncAll=()=>states.forEach((state,video)=>sync(video,state));
+ document.addEventListener('visibilitychange',syncAll);
+ reduced.addEventListener?.('change',syncAll);
+ navigator.connection?.addEventListener?.('change',syncAll);
 })();

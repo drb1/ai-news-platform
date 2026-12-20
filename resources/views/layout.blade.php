@@ -183,7 +183,7 @@
     <script src="/js/shorts-player.js?v=3" defer></script>
     <script src="/js/video-showcase.js?v=3" defer></script>
     <script src="/js/article-share.js?v=3" defer></script>
-<script src="/js/reader-upgrades.js?v=6" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/news-thumbnails.js?v=2" defer></script><script src="/js/media-quality.js?v=3" defer></script>@if((app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile['support_message_enabled']??false)===true && !$design->preview())
+<script src="/js/reader-upgrades.js?v=7" defer></script><script src="/js/reader-modal.js?v=1" defer></script><script src="/js/page-scroll-progress.js?v=1" defer></script><script src="/js/news-thumbnails.js?v=2" defer></script><script src="/js/media-quality.js?v=3" defer></script>@if((app(\App\Tenancy\CurrentSite::class)->get()->publisher_profile['support_message_enabled']??false)===true && !$design->preview())
 <details class="publisher-support-note"><summary>{{ \App\Themes\Edition::say('स्वतन्त्र पत्रकारितालाई सहयोग गर्नुहोस्','Support our journalism') }}</summary><p>{{ \App\Themes\Edition::say('विज्ञापन र प्रायोजनले हाम्रो पत्रकारितालाई सहयोग गर्छन्। समाचार पढ्न कुनै बाध्यता छैन।','Advertising and sponsorship help fund our journalism. Your privacy choices are respected, and you can continue reading without changing your settings.') }}</p></details>
 @endif
 </body>

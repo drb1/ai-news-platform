@@ -102,7 +102,7 @@ final class VideoAdvertisementTest extends TestCase
         @$dom->loadHTML($preview->getContent());
         $xpath=new \DOMXPath($dom);
         $this->assertSame(1,$xpath->query('//aside[@data-ad-slot="home_vertical"]/a[@href="https://example.test"]/video[@data-ad-video and not(@controls)]')->length);
-        $this->assertSame(1,$xpath->query('//aside[@data-ad-slot="home_vertical"]/button[@data-ad-video-toggle]')->length);
+        $this->assertSame(0,$xpath->query('//aside[@data-ad-slot="home_vertical"]//button')->length);
         $this->assertSame(1,$xpath->query('//aside[@data-ad-slot="home_vertical"]/a')->length);
         $this->get($url.'/')->assertOk()->assertDontSee('data-ad-slot="home_vertical"',false);
         $this->post($designUrl.'/publish',['revision'=>1])->assertRedirect();
