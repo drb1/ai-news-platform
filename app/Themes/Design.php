@@ -9,11 +9,12 @@ class Design {
  const CATEGORY_SLOTS=['category_top','category_middle','category_bottom_1','category_bottom_2','category_bottom_3'];
  const READER_SLOTS=['home_before_video','home_after_video','article_inline_1','article_inline_2'];
  const SQUARE_SLOTS=['spotlight_left','spotlight_right'];
- public static function allSlots():array{return array_merge(self::SLOTS,self::CATEGORY_SLOTS,self::SQUARE_SLOTS,self::READER_SLOTS);}
- public static function adSize(string $slot):string{return in_array($slot,self::SQUARE_SLOTS,true)?'300 × 300 px':'1200 × 100 px';}
+ const VERTICAL_SLOTS=['home_vertical','category_vertical','article_vertical'];
+ public static function allSlots():array{return array_merge(self::SLOTS,self::CATEGORY_SLOTS,self::SQUARE_SLOTS,self::READER_SLOTS,self::VERTICAL_SLOTS);}
+ public static function adSize(string $slot):string{return in_array($slot,self::VERTICAL_SLOTS,true)?'300 × 600 px':(in_array($slot,self::SQUARE_SLOTS,true)?'300 × 300 px':'1200 × 100 px');}
  public function defaults():array{
   $s=app(CurrentSite::class)->get();
-  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'recovery_placeholder_asset_id'=>$s->publisher_profile['recovery_placeholder_asset_id']??null,'logo_shape'=>'original','logo_trim'=>0,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true,'hero_youtube_id'=>null,'hero_video_mode'=>'latest','headline_layout'=>'briefing','category_slots'=>self::CATEGORY_SLOTS,'square_slots'=>self::SQUARE_SLOTS,'reader_slots'=>self::READER_SLOTS];
+  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'recovery_placeholder_asset_id'=>$s->publisher_profile['recovery_placeholder_asset_id']??null,'logo_shape'=>'original','logo_trim'=>0,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true,'hero_youtube_id'=>null,'hero_video_mode'=>'latest','headline_layout'=>'briefing','category_slots'=>self::CATEGORY_SLOTS,'square_slots'=>self::SQUARE_SLOTS,'vertical_slots'=>[],'reader_slots'=>self::READER_SLOTS];
  }
  /** Select the first item in the newest-published YouTube feed across both editions.
   * No category, featured flag or translation requirement; tenant scope is enforced by Article.

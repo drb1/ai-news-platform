@@ -43,3 +43,27 @@ test('homepage banners cover the viewport-bounded frame without stretching',asyn
   await expect(page.locator('.ad-banner[data-ad-slot="home_top"] img').first()).toHaveCSS('object-fit','cover');
  }
 });
+
+
+
+test('portrait and video ads preserve creative proportions on narrow and wide screens',async({page})=>{
+ for(const width of [320,768,1280]){
+  await page.setViewportSize({width,height:760});
+  await page.goto('/');
+  await page.locator('main').evaluate(main=>{
+   const portrait=document.createElement('aside');portrait.className='ad-banner vertical-ad';portrait.dataset.adFixture='portrait';
+   const anchor=document.createElement('a'),img=document.createElement('img');img.width=300;img.height=600;anchor.append(img);portrait.append(anchor);
+   const landscape=document.createElement('aside');landscape.className='ad-banner video-ad';landscape.dataset.adFixture='video';
+   const video=document.createElement('video');video.controls=true;landscape.append(video);
+   const portraitVideo=document.createElement('aside');portraitVideo.className='ad-banner vertical-ad video-ad';portraitVideo.dataset.adFixture='portrait-video';
+   portraitVideo.append(document.createElement('video'));main.prepend(portrait,landscape,portraitVideo);
+  });
+  const portrait=page.locator('[data-ad-fixture="portrait"] a');
+  await expect(portrait.locator('img')).toHaveCSS('object-fit','contain');
+  const size=await portrait.boundingBox();expect(size.width).toBeLessThanOrEqual(300);expect(Math.abs(size.height/size.width-2)).toBeLessThan(.02);
+  const landscape=page.locator('[data-ad-fixture="video"] video');
+  const landscapeSize=await landscape.boundingBox();expect(landscapeSize.width).toBeLessThanOrEqual(Math.min(640,width));expect(Math.abs(landscapeSize.width/landscapeSize.height-16/9)).toBeLessThan(.02);
+  const vertical=page.locator('[data-ad-fixture="portrait-video"] video');
+  const verticalSize=await vertical.boundingBox();expect(verticalSize.width).toBeLessThanOrEqual(300);expect(Math.abs(verticalSize.height/verticalSize.width-2)).toBeLessThan(.02);
+ }
+});

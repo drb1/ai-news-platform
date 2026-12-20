@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Log;
 final class CommercialMedia{
  public static function url(Advertisement $ad,?int $width=null):string{
   $site=app(CurrentSite::class)->get();$host=PublisherCdn::deliveryHost($site);
-  if($host&&($site->publisher_profile['commercial_cdn_enabled']??false)===true&&!app(Design::class)->preview()&&(int)$ad->website_id===(int)$site->id)
+  if(!$ad->media?->videoMime()&&$host&&($site->publisher_profile['commercial_cdn_enabled']??false)===true&&!app(Design::class)->preview()&&(int)$ad->website_id===(int)$site->id)
    return 'https://'.$host.'/media/'.$site->id.'/advertisements/'.$ad->id.'/image'.($width?'?w='.$width:'');
   return route('advertisement.image',$width?['advertisement'=>$ad->id,'w'=>$width]:['advertisement'=>$ad->id]);
  }
@@ -18,6 +18,10 @@ final class CommercialMedia{
   abort_unless($asset&&MediaObjects::owned($asset->path),404);
   $headers=['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff'];
   try{
+   if($asset->videoMime()){
+    abort_unless($width===null,404);
+    return AdCreative::videoResponse($asset,$headers+['Cross-Origin-Resource-Policy'=>'cross-origin']);
+   }
    if($width!==null){
     abort_unless(in_array($width,array_map('strval',AdImageDelivery::WIDTHS),true),404);
     $variant=AdImageDelivery::variant($asset,$width);

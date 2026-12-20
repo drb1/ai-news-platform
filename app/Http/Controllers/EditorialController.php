@@ -49,7 +49,7 @@ class EditorialController {
   if($r->expectsJson()){$r->session()->flash('notice',$notice);return response()->json(['uploaded'=>true,'asset_id'=>$asset->id,'redirect'=>route('editorial.media',[],false),'message'=>$notice],201);}
   return back()->with('notice',$notice);
  }
- public function mediaImage(MediaAsset $asset,Access $access){abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&($access->can('notices.manage')||$access->can('cms.content'))),403);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
+ public function mediaImage(MediaAsset $asset,Access $access){abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&($access->can('notices.manage')||$access->can('cms.content'))),403);if($asset->videoMime())return \App\Editorial\AdCreative::videoResponse($asset);if(($width=\App\Editorial\AdminImagePreview::requestedWidth())!==null)return app(\App\Editorial\AdminImagePreview::class)->response($asset->path,$width);return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);}
  public function ads(Request $r,Access $access){
   $access->requirePermission('ads.manage');
   $filter=$r->validate(['q'=>'nullable|string|max:100','status'=>'nullable|in:running,scheduled,paused,expired','placement'=>'nullable|string|max:50']);
@@ -80,7 +80,7 @@ class EditorialController {
  public function editorMedia(Request $r,Access $access){
   abort_unless($access->publisher()||$access->can('media.manage')||($access->custom()&&($access->can('notices.manage')||$access->can('cms.content'))),403);
   $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000','ids'=>'nullable|array|list|max:50','ids.*'=>'integer|min:1|distinct']);
-  $query=MediaAsset::query()->select(['id','name','alt_text']);
+  $query=MediaAsset::images()->select(['id','name','alt_text']);
   if(isset($d['ids'])){
    $rows=$query->whereIn('id',$d['ids'])->get();$more=false;
   }else{
@@ -94,8 +94,13 @@ class EditorialController {
   $access->requirePermission('ads.manage');
   $d=$r->validate(['q'=>'nullable|string|max:100','page'=>'nullable|integer|min:1|max:10000']);
   $q=trim($d['q']??'');
-  $rows=MediaAsset::query()->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))->orderByDesc('id')->simplePaginate(20,['id','name']);
-  return response()->json(['items'=>$rows->items(),'more'=>$rows->hasMorePages()])->header('Cache-Control','private, no-store');
+  $rows=MediaAsset::query()->when($q!=='',fn($b)=>$b->where('name','like','%'.$q.'%'))->orderByDesc('id')->simplePaginate(20,['id','name','path']);
+  return response()->json(['items'=>$rows->getCollection()->map(fn($asset)=>['id'=>$asset->id,'name'=>$asset->name,'type'=>$asset->videoMime()?'video':'image','url'=>route('editorial.ads.creative',$asset,false)])->values(),'more'=>$rows->hasMorePages()])->header('Cache-Control','private, no-store');
+ }
+ public function adCreative(MediaAsset $asset,Access $access){
+  $access->requirePermission('ads.manage');
+  if($asset->videoMime())return \App\Editorial\AdCreative::videoResponse($asset);
+  return \App\Editorial\MediaObjects::response($asset->path,['Cache-Control'=>'private, no-store','X-Content-Type-Options'=>'nosniff']);
  }
  public function toggleAd(Request $r,Access $access,Advertisement $ad){
   $access->requirePermission('ads.manage');$r->validate(['active'=>'required|boolean']);$ad->update(['active'=>$r->boolean('active')]);
@@ -106,10 +111,13 @@ class EditorialController {
   $allowed=array_unique(array_merge(array_keys(\App\Themes\HomepageBuilder::campaignPlacements(app(\App\Themes\Design::class))),$ad?->exists?$ad->placementKeys():[]));
   // Existing API clients may still submit one legacy placement.
   if(!$r->has('placements')&&is_string($r->input('placement')))$r->merge(['placements'=>[$r->input('placement')]]);
-  $d=$r->validate(['name'=>'required|string|max:200','placements'=>'required|array|list|min:1|max:60','placements.*'=>['required','string','distinct',Rule::in($allowed)],'media_asset_id'=>['nullable','required_without:creative_upload',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'creative_upload'=>'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240|dimensions:max_width=4096,max_height=4096','destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean','advertiser'=>'nullable|string|max:200','contract_currency'=>'nullable|in:GBP,NPR,USD,EUR,AUD|required_with:contract_minor','contract_minor'=>'nullable|integer|min:0|max:1000000000|required_with:contract_currency','contract_reference'=>'nullable|string|max:100']);
+  $upload=$r->file('creative_upload');
+  $video=$upload instanceof \Illuminate\Http\UploadedFile && $upload->isValid() && array_key_exists($upload->getMimeType(),\App\Editorial\AdCreative::VIDEO_TYPES);
+  $creativeRules=$video?'nullable|file|mimetypes:video/mp4,video/webm|max:'.\App\Editorial\AdCreative::VIDEO_MAX_KB:'nullable|image|mimes:jpg,jpeg,png,webp,gif|max:10240|dimensions:max_width=4096,max_height=4096';
+  $d=$r->validate(['name'=>'required|string|max:200','placements'=>'required|array|list|min:1|max:60','placements.*'=>['required','string','distinct',Rule::in($allowed)],'media_asset_id'=>['nullable','required_without:creative_upload',Rule::exists('media_assets','id')->where('website_id',app(CurrentSite::class)->id())],'creative_upload'=>$creativeRules,'destination'=>'required|url:https|max:2048','starts_at'=>'required|date','ends_at'=>'nullable|date|after:starts_at','active'=>'nullable|boolean','advertiser'=>'nullable|string|max:200','contract_currency'=>'nullable|in:GBP,NPR,USD,EUR,AUD|required_with:contract_minor','contract_minor'=>'nullable|integer|min:0|max:1000000000|required_with:contract_currency','contract_reference'=>'nullable|string|max:100']);
   $d['placement']=$d['placements'][0];$d['additional_placements']=array_slice($d['placements'],1);unset($d['placements']);
   $d['active']=$r->boolean('active');unset($d['creative_upload']);$path=null;
-  if($r->hasFile('creative_upload'))$path=\App\Editorial\MediaObjects::upload($r->file('creative_upload'),'library');
+  if($r->hasFile('creative_upload'))$path=\App\Editorial\AdCreative::upload($r->file('creative_upload'));
   try{
    DB::transaction(function()use($d,$path,$ad,$r){
     if($path){$asset=MediaAsset::create(['user_id'=>$r->user()->id,'name'=>$d['name'],'alt_text'=>$d['name'],'path'=>$path]);$d['media_asset_id']=$asset->id;}
@@ -121,7 +129,7 @@ class EditorialController {
  public function retryAdOptimisation(Access $access,Advertisement $ad){
   $access->requirePermission('ads.manage');$asset=$ad->media;abort_unless($asset,404);
   $result=\App\Editorial\AdOptimisation::retry($asset);
-  return back()->with('notice',match($result){'existing'=>'Creative is already optimised.','busy'=>'Optimisation is currently running.','queued'=>'Creative queued for optimisation.',default=>'Optimisation request received.'});
+  return back()->with('notice',match($result){'existing'=>'Creative is already optimised.','busy'=>'Optimisation is currently running.','queued'=>'Creative queued for optimisation.','video'=>'Video originals do not require image optimisation.',default=>'Optimisation request received.'});
  }
  public function adImage(Advertisement $advertisement){
   $ad=Advertisement::visible()->with('media')->findOrFail($advertisement->id);

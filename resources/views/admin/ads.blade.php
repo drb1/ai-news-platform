@@ -10,7 +10,7 @@
     <div class="card ad-stat"><span>Total impressions</span><strong>{{ number_format($totals->impressions) }}</strong></div>
     <div class="card ad-stat"><span>Total clicks</span><strong>{{ number_format($totals->clicks) }}</strong></div>
 </div>
-<p class="muted">Running means enabled and within scheduled dates; it is displayed only in a published, rendered placement. All active campaigns in the same placement are stacked, newest first. No separate extra slot is needed. Existing designs and campaign records are retained. Impressions are first-party viewable impressions, not unique people. Creative previews are available on the edit page to avoid downloading every banner. New and replaced creatives are optimised automatically by the scheduler; originals remain available.</p>
+<p class="muted">Running means enabled and within scheduled dates; it is displayed only in a published, rendered placement. All active campaigns in the same placement are stacked, newest first. No separate extra slot is needed. Existing designs and campaign records are retained. Impressions are first-party viewable impressions, not unique people. Creative previews are available on the edit page to avoid downloading every banner. New and replaced images are optimised automatically by the scheduler; videos and image originals remain available.</p>
 <div class="newsroom-actions">@if(app(\App\Editorial\Access::class)->role()==='owner')
 <a class="button secondary" href="{{ route('editorial.sponsorship.diagnostics') }}">Delivery diagnostics &amp; settings</a>
 @endif

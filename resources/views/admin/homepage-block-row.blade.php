@@ -17,7 +17,7 @@
         <label data-block-category>Featured video article ID (optional)<input type="number" min="1" name="homepage_blocks[{{ $i }}][video_featured_id]" value="{{ $block['video_featured_id']??'' }}"></label>
         <label data-block-ad>Placement<select name="homepage_blocks[{{ $i }}][placement]">
             <option value="custom" @selected(!in_array($block['placement']??'',\App\Themes\HomepageBuilder::legacyPlacements(),true))>Custom placement (stable for this block)</option>
-            @foreach(\App\Themes\HomepageBuilder::legacyPlacements() as $slot)<option value="{{ $slot }}" @selected(($block['placement']??'')===$slot)>{{ ucfirst(str_replace('_',' ',$slot)) }}</option>@endforeach
+            @foreach(\App\Themes\HomepageBuilder::legacyPlacements() as $slot)<option value="{{ $slot }}" @selected(($block['placement']??'')===$slot)>{{ ucfirst(str_replace('_',' ',$slot)) }} · {{ \App\Themes\Design::adSize($slot) }}</option>@endforeach
         </select><small>All active campaigns in this placement display, newest first. Save the draft before assigning campaigns in Advertisement management.</small></label>
     </div>
 </div>

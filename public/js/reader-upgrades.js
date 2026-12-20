@@ -5,35 +5,70 @@
   if(!url||!token||optedOut)return;
   fetch(url,{method:'POST',headers:{'X-CSRF-TOKEN':token,'Accept':'application/json'},credentials:'same-origin',keepalive:true}).catch(()=>{});
  };
+ const ready=media=>media instanceof HTMLVideoElement?media.readyState>=2&&media.videoWidth>0:media.complete&&media.naturalWidth>0;
  const pending=new Set();
  const observer=(!optedOut&&token&&'IntersectionObserver'in window)?new IntersectionObserver(entries=>{
   for(const entry of entries){
    if(entry.intersectionRatio<.5||document.hidden)continue;
-   const el=entry.target,img=el.querySelector('img');
-   if(el.hidden||!img?.complete||!img.naturalWidth||!el.getClientRects().length)continue;
-   const style=getComputedStyle(el),imageStyle=getComputedStyle(img);
-   if(style.visibility!=='visible'||Number(style.opacity)===0||imageStyle.display==='none'||imageStyle.visibility!=='visible'||Number(imageStyle.opacity)===0)continue;
+   const el=entry.target,media=el.querySelector('img,video');
+   if(el.hidden||!media||!ready(media)||!el.getClientRects().length)continue;
+   const style=getComputedStyle(el),mediaStyle=getComputedStyle(media);
+   if(style.visibility!=='visible'||Number(style.opacity)===0||mediaStyle.display==='none'||mediaStyle.visibility!=='visible'||Number(mediaStyle.opacity)===0)continue;
    observer.unobserve(el);pending.delete(el);
    send(el.dataset.impressionUrl);
   }
  },{threshold:.5}):null;
  document.querySelectorAll('.ad-banner').forEach(el=>{
-  const img=el.querySelector('img');if(!img)return;
+  const media=el.querySelector('img,video');if(!media)return;
+  const video=media instanceof HTMLVideoElement;
   let registered=false;
-  const failed=()=>{observer?.unobserve(el);pending.delete(el);el.hidden=true;el.style.display='none';};
+  const failed=()=>{observer?.unobserve(el);pending.delete(el);el.hidden=true;};
   const loaded=()=>{
-   if(!img.naturalWidth){failed();return;}
+   if(!ready(media)){if(!video)failed();return;}
    if(el.dataset.impressionUrl&&observer&&!registered){registered=true;pending.add(el);observer.observe(el);}
   };
-  img.addEventListener('error',failed);
-  img.addEventListener('load',loaded);
-  if(img.complete&&(img.currentSrc||img.getAttribute('src')))loaded();
+  media.addEventListener('error',failed);
+  media.addEventListener(video?'loadeddata':'load',loaded);
+  if(video?ready(media):media.complete&&(media.currentSrc||media.getAttribute('src')))loaded();
   const link=el.querySelector('a');
   if(el.dataset.clickUrl&&link){
-   const click=event=>{if(!img.complete||!img.naturalWidth||el.hidden||!el.getClientRects().length||event.defaultPrevented||(event.type==='auxclick'&&event.button!==1))return;send(el.dataset.clickUrl);};
+   const click=event=>{if((!video&&!ready(media))||el.hidden||!el.getClientRects().length||event.defaultPrevented||(event.type==='auxclick'&&event.button!==1))return;send(el.dataset.clickUrl);};
    link.addEventListener('click',click);
    link.addEventListener('auxclick',click);
   }
  });
  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&observer)for(const el of pending){observer.unobserve(el);observer.observe(el);}});
+
+ // Autoplay only muted video in view. Native controls allow playback, pause and sound.
+ if(!('IntersectionObserver'in window))return;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ const states=new Map();
+ const playback=new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   const video=entry.target,state=states.get(video);
+   state.visible=entry.intersectionRatio>=.5;
+   sync(video,state);
+  }
+ },{threshold:.5});
+ function sync(video,state){
+  if(!state.visible||document.hidden){
+   if(!video.paused){state.resume=true;video.pause();}
+   return;
+  }
+  if(reduced.matches||navigator.connection?.saveData||(!state.first&&!state.resume))return;
+  state.first=false;state.resume=false;
+  video.muted=true;
+  video.play().catch(()=>{});
+ }
+ document.querySelectorAll('video[data-ad-video]').forEach(video=>{
+  const state={visible:false,first:true,resume:false};states.set(video,state);
+  video.addEventListener('play',()=>{state.first=false;});
+  video.addEventListener('error',()=>playback.unobserve(video),{once:true});
+  playback.observe(video);
+ });
+ document.addEventListener('visibilitychange',()=>states.forEach((state,video)=>sync(video,state)));
+ reduced.addEventListener?.('change',()=>states.forEach((state,video)=>{
+  if(reduced.matches&&!video.paused){state.resume=false;video.pause();}
+  else sync(video,state);
+ }));
 })();

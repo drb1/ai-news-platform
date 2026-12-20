@@ -29,6 +29,7 @@ final class AdOptimisation{
  public static function status(?MediaAsset $asset):array{
   $empty=['status'=>'Unavailable','attempts'=>0,'original_bytes'=>null,'variants'=>[],'retry'=>false];
   if(!$asset||!MediaObjects::owned($asset->path)||(int)$asset->website_id!==app(CurrentSite::class)->id())return $empty;
+  if($asset->videoMime())return array_replace($empty,['status'=>'Video original']);
   $state=self::read(self::folder($asset));$meta=AdImageDelivery::manifest($asset);
   $bytes=$meta['original_bytes']??null;$variants=[];
   try{$disk=Storage::disk('local');if(!$bytes&&!MediaObjects::remote($asset->path)&&$disk->exists($asset->path))$bytes=$disk->size($asset->path);
@@ -43,6 +44,7 @@ final class AdOptimisation{
   return ['status'=>ucfirst($phase),'attempts'=>(int)($state['attempts']??0),'original_bytes'=>$bytes,'variants'=>$variants,'retry'=>in_array($phase,['failed','original retained','retry waiting'],true)];
  }
  public static function retry(MediaAsset $asset):string{
+  if($asset->videoMime())return 'video';
   $folder=self::folder($asset);
   return self::lock($folder,function()use($folder,$asset){
    if(AdImageDelivery::manifest($asset)['variants']??[])return 'existing';
@@ -50,7 +52,7 @@ final class AdOptimisation{
   });
  }
  public static function process(MediaAsset $asset):string{
-  if(!MediaObjects::owned($asset->path))return 'skipped';
+  if($asset->videoMime()||!MediaObjects::owned($asset->path))return 'skipped';
   $folder=self::folder($asset);$state=self::read($folder);$meta=AdImageDelivery::manifest($asset);
   if($meta['variants']??[])return 'skipped';
   if(($state['next_at']??0)>now()->timestamp||($state['status']??'')==='failed')return 'skipped';
@@ -78,6 +80,7 @@ final class AdOptimisation{
  public function run(int $limit=1):array{
   $limit=max(1,min(3,$limit));$processed=0;$failed=0;
   $query=DB::table('media_assets')->join('websites','websites.id','=','media_assets.website_id')->where('websites.active',true)->whereNull('websites.remote_server_id')
+   ->whereRaw('LOWER(media_assets.path) NOT LIKE ?', ['%.mp4'])->whereRaw('LOWER(media_assets.path) NOT LIKE ?', ['%.webm'])
    ->whereExists(fn($q)=>$q->selectRaw('1')->from('advertisements')->whereColumn('advertisements.media_asset_id','media_assets.id')->whereColumn('advertisements.website_id','media_assets.website_id'))
    ->select('media_assets.id','media_assets.website_id');
   $sites=[];
