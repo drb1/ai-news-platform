@@ -128,24 +128,41 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 /* The video creative remains a keyboard-focusable advertiser link without player controls. */
 .public-site .ad-banner.video-ad>a:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 
-/* Only the portrait rail is sticky. Top banners use the same normal
+/* Only the portrait rails are sticky. Top banners use the same normal
    full-width flow and intrinsic sizing as all other horizontal placements. */
 :root{
  --article-ad-anchor:var(--reader-sticky-height,92px);
  --article-ad-available:max(1px,calc(100svh - var(--article-ad-anchor) - 8px));
 }
 .public-site .article-sidebar-layout.has-vertical-ad{
- --article-vertical-fit-width:max(1px,calc((var(--article-ad-available) - var(--article-vertical-gaps,0px)) / var(--article-vertical-factor,2)));
+ --article-left-fit-width:max(1px,calc((var(--article-ad-available) - var(--article-left-gaps,0px)) / var(--article-left-factor,2)));
+ --article-right-fit-width:max(1px,calc((var(--article-ad-available) - var(--article-right-gaps,0px)) / var(--article-right-factor,2)));
  display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start
 }
 .public-site .article-sidebar-layout.has-vertical-ad>:is(.article-sidebar-main,.article-sidebar-rail){min-width:0}
+.public-site .has-vertical-ad>.article-sidebar-main{grid-area:main}
+.public-site .has-vertical-ad>.article-sidebar-left{grid-area:left;--article-vertical-fit-width:var(--article-left-fit-width)}
+.public-site .has-vertical-ad>.article-sidebar-right{grid-area:right;--article-vertical-fit-width:var(--article-right-fit-width)}
+.public-site .article-sidebar-layout.has-vertical-ad:has(>.article-sidebar-left .ad-banner:not([hidden])){grid-template-areas:"main" "left"}
+.public-site .article-sidebar-layout.has-vertical-ad:has(>.article-sidebar-right .ad-banner:not([hidden])){grid-template-areas:"main" "right"}
+.public-site .article-sidebar-layout.has-vertical-ad:has(>.article-sidebar-left .ad-banner:not([hidden])):has(>.article-sidebar-right .ad-banner:not([hidden])){
+ grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"main main" "left right"
+}
 @media(min-width:1024px){
- /* Unlike the normal centred news container, a portrait article uses all
-    available reading width. Only a small, symmetric edge gutter remains. */
+ /* Use the entire reading width, with equal outer gutters. The two rails
+    share a 40% width budget so the story keeps its reading space. */
  .public-site main.wrap.main:has(>.article-sidebar-layout.has-vertical-ad .article-vertical-ads>.ad-banner:not([hidden])){
   width:100%;max-width:none;margin-inline:0;padding-inline:12px
  }
- .public-site .article-sidebar-layout.has-vertical-ad{grid-template-columns:minmax(0,1fr) min(40%,var(--article-vertical-fit-width))}
+ .public-site .article-sidebar-layout.has-vertical-ad:has(>.article-sidebar-left .ad-banner:not([hidden])){
+  grid-template-columns:min(40%,var(--article-left-fit-width)) minmax(0,1fr);grid-template-areas:"left main"
+ }
+ .public-site .article-sidebar-layout.has-vertical-ad:has(>.article-sidebar-right .ad-banner:not([hidden])){
+  grid-template-columns:minmax(0,1fr) min(40%,var(--article-right-fit-width));grid-template-areas:"main right"
+ }
+ .public-site .article-sidebar-layout.has-vertical-ad:has(>.article-sidebar-left .ad-banner:not([hidden])):has(>.article-sidebar-right .ad-banner:not([hidden])){
+  grid-template-columns:min(20%,var(--article-left-fit-width)) minmax(0,1fr) min(20%,var(--article-right-fit-width));grid-template-areas:"left main right"
+ }
  .public-site .article-sidebar-layout.has-vertical-ad:has(.article-sidebar-rail .ad-banner:not([hidden])) .article-sidebar-main>.article-page{width:100%;max-width:none;margin:0}
 }
 .public-site .article-sidebar-layout.has-vertical-ad:not(:has(.article-sidebar-rail .ad-banner:not([hidden]))){display:block}

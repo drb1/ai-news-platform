@@ -21,7 +21,7 @@
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
 @section('description', $shareDescription)
 @section('meta')
-<script src="/js/article-sticky-ads.js?v=3" defer></script>
+<script src="/js/article-sticky-ads.js?v=4" defer></script>
 @include('themes.breadcrumbs-json',['crumbs'=>[['name'=>$english?'Home':'गृहपृष्ठ','url'=>route($english?'home.en':'home')],['name'=>$english?$article->category->name_en:$article->category->name_ne,'url'=>route($english?'category.en':'category',$article->category->slug)],['name'=>$headline,'url'=>$shareUrl]]])
 @if(!$article->is_demo)
 <script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
@@ -59,18 +59,25 @@
     $articleDesign=app(\App\Themes\Design::class)->current();
     $isNepalHd=$articleDesign['template']==='nepal-hd';
     $adService=app(\App\Editorial\PublicAdvertisements::class);
-    $verticalBanners=$adService->banners('article_vertical',$articleDesign);
+    $verticalRails=[];
+    $verticalStyles=[];
     // Known dimensions are resolved before rendering, not when a browser starts playback.
-    $stackFactor=fn($banners,$placement)=>max(.01,$banners->sum(fn($banner)=>1/\App\Editorial\AdCreative::layoutRatio(\App\Editorial\AdCreative::articlePresentation($banner->media)['dimensions'],$placement)));
-    $verticalFactor=$stackFactor($verticalBanners,'article_vertical');
-    $hasVerticalAds=$verticalBanners->isNotEmpty();
+    foreach(\App\Themes\Design::ARTICLE_VERTICAL_SLOTS as $side=>$placement){
+        $banners=$adService->banners($placement,$articleDesign);
+        if($banners->isEmpty())continue;
+        $verticalRails[$side]=$placement;
+        $factor=max(.01,$banners->sum(fn($banner)=>1/\App\Editorial\AdCreative::layoutRatio(\App\Editorial\AdCreative::articlePresentation($banner->media)['dimensions'],$placement)));
+        $verticalStyles[]="--article-{$side}-factor:".$factor;
+        $verticalStyles[]="--article-{$side}-gaps:".(max(0,$banners->count()-1)*4)."px";
+    }
+    $hasVerticalAds=!empty($verticalRails);
     $hasArticleSidebar=$isNepalHd||$hasVerticalAds;
 @endphp
 <script>
 (()=>{const header=document.querySelector('.site-header'),root=document.documentElement;if(!header)return;const style=getComputedStyle(header);const anchor=['sticky','fixed'].includes(style.position)?Math.max(0,Math.ceil(header.getBoundingClientRect().height+(parseFloat(style.top)||0))):0;root.style.setProperty('--article-ad-anchor',anchor+'px');root.style.setProperty('--article-ad-available',Math.max(1,Math.floor(Math.min(innerHeight,root.clientHeight||innerHeight,window.visualViewport?.height||innerHeight))-anchor-8)+'px');})();
 </script>
 @if($hasArticleSidebar)
-<div class="article-sidebar-layout{{ $isNepalHd?' nnh-article-layout':'' }}{{ $hasVerticalAds?' has-vertical-ad':'' }}" @if($hasVerticalAds) style="--article-vertical-factor:{{ $verticalFactor }};--article-vertical-gaps:{{ max(0,$verticalBanners->count()-1)*4 }}px" @endif>
+<div class="article-sidebar-layout{{ $isNepalHd?' nnh-article-layout':'' }}{{ $hasVerticalAds?' has-vertical-ad':'' }}" @if($hasVerticalAds) style="{{ implode(';',$verticalStyles) }}" @endif>
     <div class="article-sidebar-main{{ $isNepalHd?' nnh-article-column':'' }}">
 @endif
 <article class="article-page" data-gallery>
@@ -139,18 +146,20 @@
 @include('themes.comments')
 @if($hasArticleSidebar)
     </div>
-    <aside class="article-sidebar-rail{{ $isNepalHd?' nnh-article-sidebar':'' }}">
-        @if($hasVerticalAds)
+    @foreach($verticalRails as $side=>$placement)
+        <aside class="article-sidebar-rail article-sidebar-{{ $side }}" data-article-ad-side="{{ $side }}">
             <div class="article-vertical-track">
                 <div class="article-vertical-ads" data-article-vertical-ads>
-                    @include('advertisement',['placement'=>'article_vertical'])
+                    @include('advertisement',['placement'=>$placement])
                 </div>
             </div>
-        @endif
-        @if($isNepalHd&&!$hasVerticalAds)
+        </aside>
+    @endforeach
+    @if($isNepalHd&&!$hasVerticalAds)
+        <aside class="article-sidebar-rail nnh-article-sidebar">
             @include('themes.related')
-        @endif
-    </aside>
+        </aside>
+    @endif
 </div>
 @endif
 @if(!$isNepalHd||$hasVerticalAds)

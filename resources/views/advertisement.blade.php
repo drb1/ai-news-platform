@@ -18,7 +18,7 @@
 @forelse($banners as $banner)
     @php
         $videoMime=$banner->media->videoMime();
-        $articleLayout=in_array($placement,['article_top','article_vertical'],true);
+        $articleLayout=$placement==='article_top'||in_array($placement,\App\Themes\Design::ARTICLE_VERTICAL_SLOTS,true);
         $adImage=$articleLayout?\App\Editorial\AdCreative::articlePresentation($banner->media):($videoMime?['dimensions'=>null,'variants'=>[]]:\App\Editorial\AdImageDelivery::presentation($banner->media));
         $layoutRatio=$articleLayout?\App\Editorial\AdCreative::layoutRatio($adImage['dimensions'],$placement):null;
         $adSources=implode(', ',array_map(fn($w,$actual)=>\App\Editorial\CommercialMedia::url($banner,(int)$w).' '.$actual.'w',array_keys($adImage['variants']),array_values($adImage['variants'])));

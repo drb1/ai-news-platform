@@ -26,7 +26,7 @@ final class HomepageBuilder
  /** Existing placements stay assignable until the publisher explicitly publishes a new layout. */
  public static function campaignPlacements(Design $design):array{
   $row=$design->record();$slots=[];
-  foreach(Design::allSlots() as $slot)$slots[$slot]=ucfirst(str_replace('_',' ',$slot));
+  foreach(Design::allSlots() as $slot)$slots[$slot]=Design::adLabel($slot);
   foreach([$row?->published??[],$row?->draft??[]] as $settings)foreach(self::placements($settings) as $key=>$label)$slots[$key]=$label;
   return $slots;
  }
