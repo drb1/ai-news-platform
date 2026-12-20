@@ -18,13 +18,15 @@
 @forelse($banners as $banner)
     @php
         $videoMime=$banner->media->videoMime();
-        $adImage=$videoMime?['dimensions'=>null,'variants'=>[]]:\App\Editorial\AdImageDelivery::presentation($banner->media);
+        $articleLayout=in_array($placement,['article_top','article_vertical'],true);
+        $adImage=$articleLayout?\App\Editorial\AdCreative::articlePresentation($banner->media):($videoMime?['dimensions'=>null,'variants'=>[]]:\App\Editorial\AdImageDelivery::presentation($banner->media));
+        $layoutRatio=$articleLayout?\App\Editorial\AdCreative::layoutRatio($adImage['dimensions'],$placement):null;
         $adSources=implode(', ',array_map(fn($w,$actual)=>\App\Editorial\CommercialMedia::url($banner,(int)$w).' '.$actual.'w',array_keys($adImage['variants']),array_values($adImage['variants'])));
     @endphp
-    <aside class="ad-banner lead-ad {{ $square?'square-ad':'' }}{{ $vertical?' vertical-ad':'' }}{{ $videoMime?' video-ad':'' }}" data-ad-slot="{{ $placement }}" aria-label="{{ \App\Themes\Edition::say('विज्ञापन','Advertisement') }}" @unless(app(\App\Themes\Design::class)->preview()) data-impression-url="{{ route('metrics.impression',$banner) }}" data-click-url="{{ route('metrics.click.record',$banner) }}" @endunless>
+    <aside class="ad-banner lead-ad {{ $square?'square-ad':'' }}{{ $vertical?' vertical-ad':'' }}{{ $videoMime?' video-ad':'' }}" data-ad-slot="{{ $placement }}" @if($articleLayout) data-ad-layout-ratio="{{ $layoutRatio }}" @endif aria-label="{{ \App\Themes\Edition::say('विज्ञापन','Advertisement') }}" @unless(app(\App\Themes\Design::class)->preview()) data-impression-url="{{ route('metrics.impression',$banner) }}" data-click-url="{{ route('metrics.click.record',$banner) }}" @endunless>
     @if($videoMime)
         <a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank" aria-label="{{ $banner->media->alt_text ?: $banner->name }}">
-            <video data-ad-video muted playsinline loop preload="none" aria-hidden="true" src="{{ \App\Editorial\CommercialMedia::url($banner) }}"></video>
+            <video data-ad-video muted playsinline loop preload="none" aria-hidden="true" @if($adImage['dimensions']) width="{{ $adImage['dimensions'][0] }}" height="{{ $adImage['dimensions'][1] }}" style="--ad-ratio:{{ $adImage['dimensions'][0] }}/{{ $adImage['dimensions'][1] }}" @endif src="{{ \App\Editorial\CommercialMedia::url($banner) }}"></video>
         </a>
     @else
         <a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank"><img src="{{ \App\Editorial\CommercialMedia::url($banner) }}" alt="{{ $banner->media->alt_text ?: $banner->name }}" @if($adImage['dimensions']) width="{{ $adImage['dimensions'][0] }}" height="{{ $adImage['dimensions'][1] }}" style="--ad-ratio:{{ $adImage['dimensions'][0] }}/{{ $adImage['dimensions'][1] }}" @endif @if($adSources) srcset="{{ $adSources }}" sizes="{{ ($square||$vertical)?'(max-width: 340px) 90vw, 300px':'(max-width: 767px) 94vw, (max-width: 1240px) 96vw, 1208px' }}" @endif loading="lazy" decoding="async" fetchpriority="low"></a>

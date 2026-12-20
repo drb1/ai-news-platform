@@ -45,6 +45,7 @@ app(\App\Tenancy\CurrentSite::class)->run($stickySite,function()use($stickySite,
   \Illuminate\Support\Facades\Storage::disk('local')->put($path,base64_decode($data));
   $asset=\App\Models\MediaAsset::create(['user_id'=>$user->id,'name'=>$filename,'path'=>$path]);
   \App\Models\Advertisement::create(['name'=>$filename,'media_asset_id'=>$asset->id,'placement'=>$placement,'destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subMinute()]);
+  if($placement==='article_top')for($i=2;$i<=4;$i++)\App\Models\Advertisement::create(['name'=>'Sticky top '.$i,'media_asset_id'=>$asset->id,'placement'=>$placement,'destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subMinute()]);
  }
  $settings=array_replace(app(\App\Themes\Design::class)->defaults(),['slots'=>['article_top','article_bottom'],'vertical_slots'=>['article_vertical']]);
  \App\Models\WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);

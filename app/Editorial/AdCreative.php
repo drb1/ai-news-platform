@@ -4,6 +4,8 @@ namespace App\Editorial;
 use App\Models\MediaAsset;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Cache;
+use Symfony\Component\Process\Process;
 
 /** Advertisements can use private original video assets without image transcoding. */
 final class AdCreative
@@ -20,7 +22,97 @@ final class AdCreative
         if (!$stream) throw new \RuntimeException('Cannot read uploaded video.');
         try { MediaObjects::put($path, $stream); }
         finally { fclose($stream); }
+        // Dimensions are available from the upload before any public video request.
+        try {
+            if ($dimensions=self::probeFile($file->getRealPath(),$ext)) Cache::store('file')->forever(self::dimensionKey($path),$dimensions);
+        } catch (\Throwable) { /* a probe failure must not discard a valid creative */ }
         return $path;
+    }
+
+    private static function dimensionKey(string $path): string
+    {
+        return 'ad-layout-dimensions-v1:'.hash('sha256',$path);
+    }
+
+    /** Probe only bounded private originals. No video decode/transcode or external URLs. */
+    private static function probeFile(string $file, string $ext): ?array
+    {
+        if (!is_file($file)) return null;
+        if (!in_array($ext,['mp4','webm'],true)) {
+            $info=@getimagesize($file);
+            return $info && $info[0]>0 && $info[1]>0 ? [(int)$info[0],(int)$info[1]] : null;
+        }
+        $process=new Process(['ffprobe','-v','error','-protocol_whitelist','file','-f',$ext==='mp4'?'mov':'matroska','-select_streams','v:0','-show_entries','stream=width,height,sample_aspect_ratio:stream_side_data=rotation','-of','json','-i',$file]);
+        $process->setTimeout(5);
+        $process->mustRun();
+        $stream=json_decode($process->getOutput(),true,16,JSON_THROW_ON_ERROR)['streams'][0]??[];
+        $w=(int)($stream['width']??0);$h=(int)($stream['height']??0);
+        if ($w<1 || $h<1 || $w>32768 || $h>32768) return null;
+        if (preg_match('/^(\d+):(\d+)$/D',(string)($stream['sample_aspect_ratio']??''),$sar) && (int)$sar[1]>0 && (int)$sar[2]>0) {
+            $w=(int)round($w*(int)$sar[1]/(int)$sar[2]);
+        }
+        foreach ($stream['side_data_list']??[] as $side) {
+            if (abs((int)($side['rotation']??0))%180===90) {[$w,$h]=[$h,$w];break;}
+        }
+        return $w>0 && $h>0 && $w<=32768 && $h<=32768 ? [$w,$h] : null;
+    }
+
+    /** Existing creatives are probed once per private path; cache misses never resize the rail in the browser. */
+    private static function storedDimensions(MediaAsset $asset): ?array
+    {
+        $path=(string)$asset->path;
+        if (!MediaObjects::owned($path)) return null;
+        try {
+            $cache=Cache::store('file');$key=self::dimensionKey($path);
+            $meta=$cache->get($key);
+            if ($meta!==null) return is_array($meta)?$meta:null;
+            $dimensions=$cache->lock($key.':lock',60)->get(function()use($cache,$key,$path,$asset){
+                $meta=$cache->get($key);
+                if ($meta!==null) return is_array($meta)?$meta:null;
+                try {
+                    $disk=MediaObjects::disk($path);
+                    $ext=strtolower(pathinfo($path,PATHINFO_EXTENSION));
+                    $limit=$asset->videoMime()?self::VIDEO_MAX_KB*1024:10*1024*1024;
+                    $size=$disk->size($path);
+                    if ($size<1 || $size>$limit) throw new \RuntimeException('Unsupported creative size.');
+                    if (!MediaObjects::remote($path)) {
+                        $result=self::probeFile($disk->path($path),$ext);
+                    } else {
+                        $temp=tempnam(sys_get_temp_dir(),'ad-layout-');
+                        if ($temp===false) throw new \RuntimeException('Cannot create temporary creative.');
+                        $in=null;$out=null;
+                        try {
+                            $in=$disk->readStream($path);$out=fopen($temp,'wb');
+                            if (!is_resource($in)||!is_resource($out)||stream_copy_to_stream($in,$out,$limit+1)!==$size) throw new \RuntimeException('Incomplete creative read.');
+                            fclose($out);$out=null;
+                            $result=self::probeFile($temp,$ext);
+                        } finally {
+                            if (is_resource($in)) fclose($in);
+                            if (is_resource($out)) fclose($out);
+                            @unlink($temp);
+                        }
+                    }
+                    if ($result) {$cache->forever($key,$result);return $result;}
+                } catch (\Throwable) { /* retry later if storage or the probe is unavailable */ }
+                $cache->put($key,false,300);
+                return null;
+            });
+            return is_array($dimensions)?$dimensions:null;
+        } catch (\Throwable) {return null;}
+    }
+
+    /** Only article placements need a stable first-paint layout. Keep the ordinary image derivatives. */
+    public static function articlePresentation(MediaAsset $asset): array
+    {
+        $data=$asset->videoMime()?['dimensions'=>null,'variants'=>[]]:AdImageDelivery::presentation($asset);
+        if (!$data['dimensions']) $data['dimensions']=self::storedDimensions($asset);
+        return $data;
+    }
+
+    public static function layoutRatio(?array $dimensions, string $placement): float
+    {
+        if ($dimensions && $dimensions[0]>0 && $dimensions[1]>0) return max(.01,min(100,$dimensions[0]/$dimensions[1]));
+        return $placement==='article_vertical' ? .5 : 12;
     }
 
     /** A single byte range supports progressive playback on private remote storage too. */
