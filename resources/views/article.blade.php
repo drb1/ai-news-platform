@@ -54,7 +54,16 @@
 @endif
 @endsection
 @section('content')
-@if(app(\App\Themes\Design::class)->current()['template']==='nepal-hd')<div class="nnh-article-layout"><div class="nnh-article-column">@endif
+@php
+    $articleDesign=app(\App\Themes\Design::class)->current();
+    $isNepalHd=$articleDesign['template']==='nepal-hd';
+    $hasVerticalAds=app(\App\Editorial\PublicAdvertisements::class)->banners('article_vertical',$articleDesign)->isNotEmpty();
+    $hasArticleSidebar=$isNepalHd||$hasVerticalAds;
+@endphp
+@if($hasArticleSidebar)
+<div class="article-sidebar-layout{{ $isNepalHd?' nnh-article-layout':'' }}{{ $hasVerticalAds?' has-vertical-ad':'' }}">
+    <div class="article-sidebar-main{{ $isNepalHd?' nnh-article-column':'' }}">
+@endif
 <article class="article-page" data-gallery>@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
 @if($article->sponsor_name)<div class="sponsored-disclosure">{{ $english?'Sponsored content · Paid partnership with':'प्रायोजित सामग्री · प्रायोजक' }} <strong>{{ $article->sponsor_name }}</strong>@if($article->sponsor_url) · <a href="{{ $article->sponsor_url }}" rel="sponsored noopener noreferrer" target="_blank">{{ $english?'Sponsor website':'प्रायोजकको वेबसाइट' }}</a>@endif</div>@endif
 <div class="article-utility"><div class="article-meta"><div class="article-byline-date"><span class="article-author">{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} {{ $article->published_at->copy()->setTimezone(\App\Themes\Edition::timezone())->format('T') }}</time></div><span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
@@ -117,10 +126,19 @@
 </article>
 @include('themes.gallery')
 @include('themes.comments')
-@if(app(\App\Themes\Design::class)->current()['template']==='nepal-hd')
-</div><aside class="nnh-article-sidebar">@include('advertisement',['placement'=>'article_vertical'])@include('themes.related')</aside></div>
-@else
-@include('advertisement',['placement'=>'article_vertical'])
-@include('themes.related')
+@if($hasArticleSidebar)
+    </div>
+    <aside class="article-sidebar-rail{{ $isNepalHd?' nnh-article-sidebar':'' }}">
+        @if($hasVerticalAds)
+            @include('advertisement',['placement'=>'article_vertical'])
+        @endif
+        @if($isNepalHd)
+            @include('themes.related')
+        @endif
+    </aside>
+</div>
 @endif
+@unless($isNepalHd)
+    @include('themes.related')
+@endunless
 @endsection

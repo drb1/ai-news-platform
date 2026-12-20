@@ -94,6 +94,8 @@ final class VideoAdvertisementTest extends TestCase
             return $cat;
         });
         $this->get($url.'/')->assertOk()->assertDontSee('data-ad-slot="home_vertical"',false);
+        $articleUrl=$url.'/news/portrait-ad-story';
+        $this->get($articleUrl)->assertOk()->assertDontSee('data-ad-slot="article_vertical"',false)->assertDontSee('article-sidebar-layout',false);
         $designUrl=$url.'/newsroom/design';
         $data=['revision'=>0,'template'=>'lead','name'=>'Portrait news','accent'=>'#b4232b','header'=>'#142539','menu_mode'=>'all','vertical_slots'=>Design::VERTICAL_SLOTS];
         $this->actingAs($owner)->post($designUrl.'/draft',$data)->assertRedirect()->assertSessionHasNoErrors();
@@ -111,6 +113,15 @@ final class VideoAdvertisementTest extends TestCase
             $this->post($designUrl.'/draft',array_replace($data,['revision'=>$revision,'template'=>$template]))->assertRedirect()->assertSessionHasNoErrors();
             $this->post($designUrl.'/publish',['revision'=>++$revision])->assertRedirect();$revision++;
             $this->get($url.'/')->assertOk()->assertSee('vertical-ad video-ad',false)->assertSee('data-ad-slot="home_vertical"',false);
+            $articleResponse=$this->get($articleUrl)->assertOk()->assertSee('data-ad-slot="article_vertical"',false);
+            $articleDom=new \DOMDocument();
+            @$articleDom->loadHTML($articleResponse->getContent());
+            $articleXpath=new \DOMXPath($articleDom);
+            $layout='//div[contains(concat(" ",normalize-space(@class)," ")," article-sidebar-layout ") and contains(concat(" ",normalize-space(@class)," ")," has-vertical-ad ")]';
+            $this->assertSame(1,$articleXpath->query($layout.'/div[contains(@class,"article-sidebar-main")]/article')->length,$template);
+            $this->assertSame(1,$articleXpath->query($layout.'/aside[contains(@class,"article-sidebar-rail")]/aside[@data-ad-slot="article_vertical"]/a/video')->length,$template);
+            $this->assertSame(1,$articleXpath->query('//aside[@data-ad-slot="article_vertical"]')->length,$template);
+            $this->assertSame(0,$articleXpath->query('//article//aside[@data-ad-slot="article_vertical"]')->length,$template);
         }
         $this->get($url.'/category/'.$category->slug)->assertOk()->assertSee('data-ad-slot="category_vertical"',false);
         $this->get($url.'/news/portrait-ad-story')->assertOk()->assertSee('data-ad-slot="article_vertical"',false);
@@ -121,5 +132,10 @@ final class VideoAdvertisementTest extends TestCase
         $this->post($designUrl.'/draft',array_replace($data,['revision'=>$revision,'homepage_blocks'=>[['id'=>str_repeat('b',24),'type'=>'headlines']]]))->assertRedirect()->assertSessionHasNoErrors();
         $this->post($designUrl.'/publish',['revision'=>++$revision])->assertRedirect();
         $this->get($url.'/')->assertOk()->assertDontSee('data-ad-slot="home_vertical"',false);
+        // Keep the slot published but pause the only campaign: no ad-only rail.
+        $this->post($designUrl.'/draft',array_replace($data,['revision'=>$revision+1,'template'=>'lead']))->assertRedirect()->assertSessionHasNoErrors();
+        $this->post($designUrl.'/publish',['revision'=>$revision+2])->assertRedirect();
+        app(CurrentSite::class)->run($site,fn()=>Advertisement::where('name','Portrait campaign')->update(['active'=>false]));
+        $this->get($articleUrl)->assertOk()->assertDontSee('data-ad-slot="article_vertical"',false)->assertDontSee('article-sidebar-layout',false);
     }
 }

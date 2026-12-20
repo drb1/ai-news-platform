@@ -127,3 +127,17 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 
 /* The video creative remains a keyboard-focusable advertiser link without player controls. */
 .public-site .ad-banner.video-ad>a:focus-visible{outline:2px solid #fff;outline-offset:-4px}
+
+/* A published, running Article vertical campaign belongs beside the article.
+   Keep the normal full-width reading flow when no campaign is available.
+   The rail stacks after the article and comments on smaller screens. */
+.public-site .article-sidebar-layout.has-vertical-ad{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+.public-site .article-sidebar-layout.has-vertical-ad>:is(.article-sidebar-main,.article-sidebar-rail){min-width:0}
+@media(min-width:1024px){
+ .public-site .article-sidebar-layout.has-vertical-ad{grid-template-columns:minmax(0,1fr) 300px}
+ .public-site .article-sidebar-layout.has-vertical-ad:has(.article-sidebar-rail>.ad-banner:not([hidden])) .article-sidebar-main>.article-page{width:100%;max-width:none;margin:0}
+}
+/* If a creative fails to load, keep recommendations intact but avoid an
+   empty ad-only rail and let the article return to its original width. */
+.public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout):not(:has(.article-sidebar-rail>.ad-banner:not([hidden]))){display:block}
+.public-site .article-sidebar-layout:not(.nnh-article-layout) .article-sidebar-rail:not(:has(.ad-banner:not([hidden]))){display:none}
