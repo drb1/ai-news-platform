@@ -1,7 +1,6 @@
 (()=>{
- const top=document.querySelector('[data-article-top-ads]');
  const vertical=document.querySelector('[data-article-vertical-ads]');
- if(!top&&!vertical)return;
+ if(!vertical)return;
  const root=document.documentElement,header=document.querySelector('.site-header');
  const desktop=matchMedia('(min-width:1024px)');
  const layout=vertical?.closest('.article-sidebar-layout');
@@ -28,22 +27,17 @@
   const viewport=Math.floor(Math.min(window.innerHeight,root.clientHeight||window.innerHeight,window.visualViewport?.height||window.innerHeight));
   set(root,'--article-ad-anchor',anchor+'px');
   set(root,'--article-ad-available',Math.max(1,viewport-anchor-8)+'px');
-  stack(top,top,'top',12);
   stack(vertical,layout,'vertical',.5);
-  const topHeight=top?.getBoundingClientRect().height||0;
-  const topSticky=topHeight>0&&getComputedStyle(top).position==='sticky';
-  top?.toggleAttribute('data-sticky-ad',topSticky);
-  set(root,'--article-top-sticky-height',(topSticky?Math.ceil(topHeight):0)+'px');
   vertical?.toggleAttribute('data-sticky-ad',desktop.matches&&vertical.getBoundingClientRect().height>0&&getComputedStyle(vertical).position==='sticky');
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(refresh);}}
  if('ResizeObserver'in window){
   const observer=new ResizeObserver(schedule);
-  for(const el of [header,top,vertical])if(el)observer.observe(el);
+  for(const el of [header,vertical])if(el)observer.observe(el);
  }
  if('MutationObserver'in window){
   const observer=new MutationObserver(schedule);
-  for(const el of [top,vertical])if(el)observer.observe(el,{subtree:true,attributes:true,attributeFilter:['hidden']});
+  observer.observe(vertical,{subtree:true,attributes:true,attributeFilter:['hidden']});
  }
  window.addEventListener('resize',schedule,{passive:true});
  window.visualViewport?.addEventListener('resize',schedule,{passive:true});

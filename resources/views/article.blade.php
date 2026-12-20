@@ -21,7 +21,7 @@
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
 @section('description', $shareDescription)
 @section('meta')
-<script src="/js/article-sticky-ads.js?v=2" defer></script>
+<script src="/js/article-sticky-ads.js?v=3" defer></script>
 @include('themes.breadcrumbs-json',['crumbs'=>[['name'=>$english?'Home':'गृहपृष्ठ','url'=>route($english?'home.en':'home')],['name'=>$english?$article->category->name_en:$article->category->name_ne,'url'=>route($english?'category.en':'category',$article->category->slug)],['name'=>$headline,'url'=>$shareUrl]]])
 @if(!$article->is_demo)
 <script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
@@ -60,11 +60,9 @@
     $isNepalHd=$articleDesign['template']==='nepal-hd';
     $adService=app(\App\Editorial\PublicAdvertisements::class);
     $verticalBanners=$adService->banners('article_vertical',$articleDesign);
-    $topBanners=$adService->banners('article_top',$articleDesign);
     // Known dimensions are resolved before rendering, not when a browser starts playback.
     $stackFactor=fn($banners,$placement)=>max(.01,$banners->sum(fn($banner)=>1/\App\Editorial\AdCreative::layoutRatio(\App\Editorial\AdCreative::articlePresentation($banner->media)['dimensions'],$placement)));
     $verticalFactor=$stackFactor($verticalBanners,'article_vertical');
-    $topFactor=$topBanners->isEmpty()?1/12:$stackFactor($topBanners,'article_top');
     $hasVerticalAds=$verticalBanners->isNotEmpty();
     $hasArticleSidebar=$isNepalHd||$hasVerticalAds;
 @endphp
@@ -76,9 +74,7 @@
     <div class="article-sidebar-main{{ $isNepalHd?' nnh-article-column':'' }}">
 @endif
 <article class="article-page" data-gallery>
-    <div class="article-top-ads" data-article-top-ads style="--article-top-factor:{{ $topFactor }};--article-top-gaps:{{ max(0,$topBanners->count()-1)*4 }}px">
-        @include('advertisement',['placement'=>'article_top'])
-    </div>
+    @include('advertisement',['placement'=>'article_top'])
     <a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
 @if($article->sponsor_name)<div class="sponsored-disclosure">{{ $english?'Sponsored content · Paid partnership with':'प्रायोजित सामग्री · प्रायोजक' }} <strong>{{ $article->sponsor_name }}</strong>@if($article->sponsor_url) · <a href="{{ $article->sponsor_url }}" rel="sponsored noopener noreferrer" target="_blank">{{ $english?'Sponsor website':'प्रायोजकको वेबसाइट' }}</a>@endif</div>@endif
 <div class="article-utility"><div class="article-meta"><div class="article-byline-date"><span class="article-author">{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} {{ $article->published_at->copy()->setTimezone(\App\Themes\Edition::timezone())->format('T') }}</time></div><span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
@@ -151,13 +147,13 @@
                 </div>
             </div>
         @endif
-        @if($isNepalHd)
+        @if($isNepalHd&&!$hasVerticalAds)
             @include('themes.related')
         @endif
     </aside>
 </div>
 @endif
-@unless($isNepalHd)
+@if(!$isNepalHd||$hasVerticalAds)
     @include('themes.related')
-@endunless
+@endif
 @endsection

@@ -128,8 +128,8 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 /* The video creative remains a keyboard-focusable advertiser link without player controls. */
 .public-site .ad-banner.video-ad>a:focus-visible{outline:2px solid #fff;outline-offset:-4px}
 
-/* Article placements are sized before playback using the server's intrinsic
-   ratios. The height budget is shared by all ads in each stack. */
+/* Only the portrait rail is sticky. Top banners use the same normal
+   full-width flow and intrinsic sizing as all other horizontal placements. */
 :root{
  --article-ad-anchor:var(--reader-sticky-height,92px);
  --article-ad-available:max(1px,calc(100svh - var(--article-ad-anchor) - 8px));
@@ -140,35 +140,28 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 }
 .public-site .article-sidebar-layout.has-vertical-ad>:is(.article-sidebar-main,.article-sidebar-rail){min-width:0}
 @media(min-width:1024px){
- .public-site .article-sidebar-layout.has-vertical-ad{grid-template-columns:minmax(0,1fr) minmax(0,max(300px,min(40%,var(--article-vertical-fit-width))))}
- .public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout){grid-template-columns:minmax(0,1fr) min(40%,var(--article-vertical-fit-width))}
+ /* Unlike the normal centred news container, a portrait article uses all
+    available reading width. Only a small, symmetric edge gutter remains. */
+ .public-site main.wrap.main:has(>.article-sidebar-layout.has-vertical-ad .article-vertical-ads>.ad-banner:not([hidden])){
+  width:100%;max-width:none;margin-inline:0;padding-inline:12px
+ }
+ .public-site .article-sidebar-layout.has-vertical-ad{grid-template-columns:minmax(0,1fr) min(40%,var(--article-vertical-fit-width))}
  .public-site .article-sidebar-layout.has-vertical-ad:has(.article-sidebar-rail .ad-banner:not([hidden])) .article-sidebar-main>.article-page{width:100%;max-width:none;margin:0}
 }
-.public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout):not(:has(.article-sidebar-rail .ad-banner:not([hidden]))){display:block}
-.public-site .article-sidebar-layout:not(.nnh-article-layout) .article-sidebar-rail:not(:has(.ad-banner:not([hidden]))){display:none}
-.public-site .article-top-ads,.public-site .article-vertical-ads{display:grid;gap:4px;min-width:0;padding:0;border:0}
-.public-site .article-top-ads{
- --article-top-budget:max(1px,min(calc(var(--article-ad-available) * .42),calc(var(--article-ad-available) - 120px)));
- --article-top-fit-width:max(1px,calc((var(--article-top-budget) - var(--article-top-gaps,0px)) / var(--article-top-factor,.0833333)));
- margin:0 0 8px;position:sticky;top:var(--article-ad-anchor);z-index:20;background:var(--paper,#fff)
-}
-.public-site .article-page:has(.article-top-ads>:is(.ad-banner,.demo-ad):not([hidden])){padding-top:0}
-.public-site .article-top-ads>:is(.ad-banner,.demo-ad){width:min(100%,var(--article-top-fit-width));margin:0 auto}
+.public-site .article-sidebar-layout.has-vertical-ad:not(:has(.article-sidebar-rail .ad-banner:not([hidden]))){display:block}
+.public-site .article-vertical-ads{display:grid;gap:4px;min-width:0;padding:0;border:0;width:min(100%,var(--article-vertical-fit-width));margin-inline:auto}
 .public-site .article-vertical-ads>.ad-banner{width:100%;max-width:none;margin:0}
-.public-site .article-top-ads:not(:has(:is(.ad-banner,.demo-ad):not([hidden]))),
 .public-site .article-vertical-track:not(:has(.ad-banner:not([hidden]))){display:none}
-.public-site .article-sidebar-layout.has-vertical-ad>.article-sidebar-rail{display:flex;flex-direction:column;align-self:stretch;gap:8px;min-width:0;padding:0;background:transparent}
-.public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout)>.article-sidebar-rail:not(:has(.ad-banner:not([hidden]))){display:none}
+.public-site .article-sidebar-layout.has-vertical-ad>.article-sidebar-rail{display:flex;flex-direction:column;align-self:stretch;gap:0;min-width:0;padding:0;background:transparent}
+.public-site .article-sidebar-layout.has-vertical-ad>.article-sidebar-rail:not(:has(.ad-banner:not([hidden]))){display:none}
 .public-site .article-vertical-track{flex:1 0 auto;min-width:0}
-.public-site .article-vertical-ads{width:min(100%,var(--article-vertical-fit-width));margin-inline:0 auto}
 .public-site .ad-banner>a>video[width][height]{aspect-ratio:auto var(--ad-ratio)}
-/* Failed/unprobeable creatives keep their declared column stable; never create a letterboxed player. */
-.public-site :is(.article-top-ads,.article-vertical-ads) .ad-banner>a>video:not([width]){width:auto;max-width:100%;height:auto;max-height:var(--article-ad-available);margin:0}
-html:has(.article-top-ads[data-sticky-ad]){scroll-padding-top:calc(var(--article-ad-anchor) + var(--article-top-sticky-height,0px) + 8px)}
+/* If a damaged or unsupported original cannot be probed, keep the initial
+   column stable and avoid stretching its video. */
+.public-site .article-vertical-ads .ad-banner>a>video:not([width]){width:auto;max-width:100%;height:auto;max-height:var(--article-ad-available);margin-inline:auto}
 @media(min-width:1024px){
  .public-site .article-vertical-ads{position:sticky;top:var(--article-ad-anchor);z-index:19}
 }
 @media(max-height:320px){
- .public-site .article-top-ads,.public-site .article-vertical-ads{position:static}
- .public-site .article-top-ads>:is(.ad-banner,.demo-ad){width:100%}
+ .public-site .article-vertical-ads{position:static}
 }

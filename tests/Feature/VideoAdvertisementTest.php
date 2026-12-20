@@ -122,7 +122,7 @@ final class VideoAdvertisementTest extends TestCase
             $this->assertSame(1,$articleXpath->query($layout.'/aside[contains(@class,"article-sidebar-rail")]/div[contains(@class,"article-vertical-track")]/div[@data-article-vertical-ads]/aside[@data-ad-slot="article_vertical"]/a/video')->length,$template);
             $this->assertSame(1,$articleXpath->query('//aside[@data-ad-slot="article_vertical"]')->length,$template);
             $this->assertSame(0,$articleXpath->query('//article//aside[@data-ad-slot="article_vertical"]')->length,$template);
-            $this->assertSame(1,$articleXpath->query('//article/div[@data-article-top-ads]/aside[@data-ad-slot="article_top"]/a/video')->length,$template);
+            $this->assertSame(1,$articleXpath->query('//article/aside[@data-ad-slot="article_top"]/a/video')->length,$template);
             $this->assertSame(1,$articleXpath->query('//aside[@data-ad-slot="article_top"]')->length,$template);
         }
         $this->get($url.'/category/'.$category->slug)->assertOk()->assertSee('data-ad-slot="category_vertical"',false);
