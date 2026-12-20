@@ -50,6 +50,25 @@ app(\App\Tenancy\CurrentSite::class)->run($stickySite,function()use($stickySite,
  $settings=array_replace(app(\App\Themes\Design::class)->defaults(),['slots'=>['article_top','article_bottom'],'vertical_slots'=>['article_vertical']]);
  \App\Models\WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
 });
+// Independent left and right campaigns verify dual rails and responsive placement.
+$dualSite=\App\Models\Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Dual Ads','domain'=>'dual-ads.localhost','active'=>true]);
+$dualSite->members()->attach($user->id,['role'=>'owner']);
+app(\App\Tenancy\CurrentSite::class)->run($dualSite,function()use($dualSite,$site,$stickySite,$user){
+ $category=\App\Models\Category::create(['slug'=>'news','name_en'=>'News','name_ne'=>'समाचार']);
+ \App\Models\Article::create(['title'=>'Dual sidebar story','source_language'=>'en','body'=>str_repeat('<p>A long story lets readers scroll while both portrait advertisements remain alongside the article on desktop.</p>',45),'body_format'=>'html','status'=>'published','published_at'=>now()->subMinute(),'slug'=>'dual-sidebar-story','category_id'=>$category->id,'user_id'=>$user->id]);
+ $storage=\Illuminate\Support\Facades\Storage::disk('local');
+ foreach([
+  ['article_vertical_left','left-portrait.png','sites/'.$site->id.'/library/browser-sidebar-portrait.png'],
+  ['article_vertical','right-portrait.webm','sites/'.$stickySite->id.'/library/sticky-portrait.webm']
+ ] as [$placement,$filename,$source]){
+  $path='sites/'.$dualSite->id.'/library/'.$filename;
+  $storage->put($path,$storage->get($source));
+  $asset=\App\Models\MediaAsset::create(['user_id'=>$user->id,'name'=>$filename,'path'=>$path]);
+  \App\Models\Advertisement::create(['name'=>$filename,'media_asset_id'=>$asset->id,'placement'=>$placement,'destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subMinute()]);
+ }
+ $settings=array_replace(app(\App\Themes\Design::class)->defaults(),['vertical_slots'=>['article_vertical_left','article_vertical']]);
+ \App\Models\WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
+});
 // Standalone customer for real session-activity browser checks.
 \App\Models\CustomerAccount::create(['name'=>'CI Customer','email'=>'ci-customer@example.test','password'=>'CI-customer-password-123']);
 // Public marketing fixture; only the disposable browser test database.

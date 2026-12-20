@@ -112,7 +112,7 @@ final class AdCreative
     public static function layoutRatio(?array $dimensions, string $placement): float
     {
         if ($dimensions && $dimensions[0]>0 && $dimensions[1]>0) return max(.01,min(100,$dimensions[0]/$dimensions[1]));
-        return $placement==='article_vertical' ? .5 : 12;
+        return in_array($placement,\App\Themes\Design::ARTICLE_VERTICAL_SLOTS,true) ? .5 : 12;
     }
 
     /** A single byte range supports progressive playback on private remote storage too. */

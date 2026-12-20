@@ -18,9 +18,9 @@
     <label class="checkbox"><input type="checkbox" name="category_slots[]" value="{{ $slot }}" @checked(in_array($slot,$d['category_slots'],true))> {{ ucfirst(str_replace('_',' ',$slot)) }} · {{ \App\Themes\Design::adSize($slot) }}</label>
 @endforeach
 </section>
-<section class="card"><h2>Vertical advertisements</h2><p class="muted">300 × 600 px recommended portrait artwork. In dynamic homepage mode, add an Advertisement block and choose Home vertical. Article vertical stays beside the scrolling article on desktop when the creatives fit, scaled proportionally to the usable viewport height (below the article on smaller screens). Article and category placements work in either mode.</p>
+<section class="card"><h2>Vertical advertisements</h2><p class="muted">300 × 600 px recommended portrait artwork. In dynamic homepage mode, add an Advertisement block and choose Home vertical. Enable Article vertical left and Article vertical right independently. Both stay beside the scrolling article on desktop when the creatives fit, scaled proportionally to the usable viewport height. On smaller screens, both sides appear in a two-column row below the article; a single populated side is centred. Article and category placements work in either mode.</p>
 @foreach(\App\Themes\Design::VERTICAL_SLOTS as $slot)
-<label class="checkbox"><input type="checkbox" name="vertical_slots[]" value="{{ $slot }}" @checked(in_array($slot,$d['vertical_slots']??[],true))> {{ ucfirst(str_replace('_',' ',$slot)) }} · {{ \App\Themes\Design::adSize($slot) }}</label>
+<label class="checkbox"><input type="checkbox" name="vertical_slots[]" value="{{ $slot }}" @checked(in_array($slot,$d['vertical_slots']??[],true))> {{ \App\Themes\Design::adLabel($slot) }} · {{ \App\Themes\Design::adSize($slot) }}</label>
 @endforeach
 </section>
 <section class="card"><h2>Spotlight square advertisements</h2>@foreach(\App\Themes\Design::SQUARE_SLOTS as $slot)

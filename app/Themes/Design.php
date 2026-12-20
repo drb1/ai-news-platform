@@ -9,7 +9,9 @@ class Design {
  const CATEGORY_SLOTS=['category_top','category_middle','category_bottom_1','category_bottom_2','category_bottom_3'];
  const READER_SLOTS=['home_before_video','home_after_video','article_inline_1','article_inline_2'];
  const SQUARE_SLOTS=['spotlight_left','spotlight_right'];
- const VERTICAL_SLOTS=['home_vertical','category_vertical','article_vertical'];
+ const VERTICAL_SLOTS=['home_vertical','category_vertical','article_vertical','article_vertical_left'];
+ public const ARTICLE_VERTICAL_SLOTS=['left'=>'article_vertical_left','right'=>'article_vertical'];
+ public static function adLabel(string $slot):string{return $slot==='article_vertical'?'Article vertical right':ucfirst(str_replace('_',' ',$slot));}
  public static function allSlots():array{return array_merge(self::SLOTS,self::CATEGORY_SLOTS,self::SQUARE_SLOTS,self::READER_SLOTS,self::VERTICAL_SLOTS);}
  public static function adSize(string $slot):string{return in_array($slot,self::VERTICAL_SLOTS,true)?'300 × 600 px':(in_array($slot,self::SQUARE_SLOTS,true)?'300 × 300 px':'1200 × 100 px');}
  public function defaults():array{

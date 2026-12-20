@@ -1,9 +1,9 @@
 (()=>{
- const vertical=document.querySelector('[data-article-vertical-ads]');
- if(!vertical)return;
+ const groups=[...document.querySelectorAll('[data-article-vertical-ads]')];
+ if(!groups.length)return;
  const root=document.documentElement,header=document.querySelector('.site-header');
  const desktop=matchMedia('(min-width:1024px)');
- const layout=vertical?.closest('.article-sidebar-layout');
+ const layout=groups[0].closest('.article-sidebar-layout');
  let scheduled=false;
  const set=(el,property,value)=>{if(el&&el.style.getPropertyValue(property)!==value)el.style.setProperty(property,value);};
  // Use the declared server ratios only. In particular, loadedmetadata must
@@ -27,17 +27,20 @@
   const viewport=Math.floor(Math.min(window.innerHeight,root.clientHeight||window.innerHeight,window.visualViewport?.height||window.innerHeight));
   set(root,'--article-ad-anchor',anchor+'px');
   set(root,'--article-ad-available',Math.max(1,viewport-anchor-8)+'px');
-  stack(vertical,layout,'vertical',.5);
-  vertical?.toggleAttribute('data-sticky-ad',desktop.matches&&vertical.getBoundingClientRect().height>0&&getComputedStyle(vertical).position==='sticky');
+  for(const group of groups){
+   const side=group.closest('[data-article-ad-side]')?.dataset.articleAdSide;
+   if(side==='left'||side==='right')stack(group,layout,side,.5);
+   group.toggleAttribute('data-sticky-ad',desktop.matches&&group.getBoundingClientRect().height>0&&getComputedStyle(group).position==='sticky');
+  }
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(refresh);}}
  if('ResizeObserver'in window){
   const observer=new ResizeObserver(schedule);
-  for(const el of [header,vertical])if(el)observer.observe(el);
+  for(const el of [header,...groups])if(el)observer.observe(el);
  }
  if('MutationObserver'in window){
   const observer=new MutationObserver(schedule);
-  observer.observe(vertical,{subtree:true,attributes:true,attributeFilter:['hidden']});
+  for(const group of groups)observer.observe(group,{subtree:true,attributes:true,attributeFilter:['hidden']});
  }
  window.addEventListener('resize',schedule,{passive:true});
  window.visualViewport?.addEventListener('resize',schedule,{passive:true});
