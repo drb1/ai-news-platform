@@ -33,7 +33,7 @@
     </aside>
 @empty
 @if($demo && $enabled && !$vertical)
-    <aside class="demo-ad lead-ad {{ $square?'square-ad':'' }} demo-ad-{{ ($adNumber+(str_ends_with($placement,'_extra')?1:0))%4 }}" data-ad-slot="{{ $placement }}" @if($square) style="aspect-ratio:1;min-height:0" @endif>
+    <aside class="demo-ad lead-ad {{ $square?'square-ad':'' }} demo-ad-{{ ($adNumber+(str_ends_with($placement,'_extra')?1:0))%4 }}" data-ad-slot="{{ $placement }}" @if($square) style="min-height:0" @endif>
         <div class="demo-ad-brand">LNN <span>MEDIA</span></div><div class="demo-ad-copy"><small>DEMO ADVERTISEMENT</small><strong>{{ $adNumber%2===0?'Connect with the Nepali community':'Your brand. Our community.' }}</strong></div>
     </aside>
 @endif
