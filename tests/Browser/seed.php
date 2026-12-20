@@ -30,6 +30,25 @@ app(\App\Tenancy\CurrentSite::class)->run($site,function()use($site,$user){
  // Nepali homepage ticker needs at least two real, visible stories in its own edition.
  \App\Models\Article::create(['title'=>'समुदायको नयाँ कार्यक्रमबारे स्थानीय समाचार र आगामी कार्यक्रमको जानकारी','source_language'=>'ne','body'=>'Ticker regression fixture.','body_format'=>'plain','status'=>'published','published_at'=>now()->subMinutes(2),'slug'=>'browser-ticker-ne','category_id'=>\App\Models\Category::firstOrFail()->id,'user_id'=>$user->id,'image_path'=>$path]);
 });
+// Separate publisher exercises simultaneous sticky banner and portrait video without
+// changing the other browser tests' primary publisher advertisements.
+$stickySite=\App\Models\Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Sticky Ads','domain'=>'sticky-ads.localhost','active'=>true]);
+$stickySite->members()->attach($user->id,['role'=>'owner']);
+app(\App\Tenancy\CurrentSite::class)->run($stickySite,function()use($stickySite,$user){
+ $category=\App\Models\Category::create(['slug'=>'news','name_en'=>'News','name_ne'=>'समाचार']);
+ \App\Models\Article::create(['title'=>'Sticky article test','source_language'=>'en','body'=>str_repeat('<p>This news story has enough content to verify that both advertising placements remain visible while the reader scrolls through the article.</p>',35),'body_format'=>'html','status'=>'published','published_at'=>now()->subMinute(),'slug'=>'sticky-article','category_id'=>$category->id,'user_id'=>$user->id]);
+ foreach ([
+  ['article_vertical','sticky-portrait.webm','GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAI5EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggIj7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAgsAAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WIv0yrTDzJgoOcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4QL68IA4JCwgSi6gXiagQJVsIRVuYEBElTDZ/tzc59jwIBnyJlFo4dFTkNPREVSRIeMTGF2ZjYxLjcuMTAzc3PWY8CLY8WIv0yrTDzJgoNnyKFFo4dFTkNPREVSRIeUTGF2YzYxLjE5LjEwMSBsaWJ2cHhnyKFFo4hEVVJBVElPTkSHkzAwOjAwOjAwLjYwMDAwMDAwMAAfQ7Z1++eBAKPGgQAAgPADAJ0BKigAeAAARwiFhYiFhIgCAgJ1qgP4AgbBLNPqHDhw4cOHDhkA/v9NEv/8WFfxYV/FhX/xYV/8/M7txfzmAKOWgQDIANEBAAUQrAAYABhYL/QACJeYAKOWgQGQANEBAAUQrAAYABhYL/QACJeYABxTu2uRu4+zgQC3iveBAfGCAaPwgQM='],
+  ['article_top','sticky-top.png','iVBORw0KGgoAAAANSUhEUgAAAHgAAAAKCAIAAADw7A1PAAAAMklEQVR4nGNQCGgYRXRADAPughGCRgN6NKCHFxoN6NGAHl5oNKBHA3p4odGAHg3o4YUAPd5lPbi9HAIAAAAASUVORK5CYII=']
+ ] as [$placement,$filename,$data]){
+  $path='sites/'.$stickySite->id.'/library/'.$filename;
+  \Illuminate\Support\Facades\Storage::disk('local')->put($path,base64_decode($data));
+  $asset=\App\Models\MediaAsset::create(['user_id'=>$user->id,'name'=>$filename,'path'=>$path]);
+  \App\Models\Advertisement::create(['name'=>$filename,'media_asset_id'=>$asset->id,'placement'=>$placement,'destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subMinute()]);
+ }
+ $settings=array_replace(app(\App\Themes\Design::class)->defaults(),['slots'=>['article_top','article_bottom'],'vertical_slots'=>['article_vertical']]);
+ \App\Models\WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
+});
 // Standalone customer for real session-activity browser checks.
 \App\Models\CustomerAccount::create(['name'=>'CI Customer','email'=>'ci-customer@example.test','password'=>'CI-customer-password-123']);
 // Public marketing fixture; only the disposable browser test database.
