@@ -21,6 +21,7 @@
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
 @section('description', $shareDescription)
 @section('meta')
+<script src="/js/article-sticky-ads.js?v=1" defer></script>
 @include('themes.breadcrumbs-json',['crumbs'=>[['name'=>$english?'Home':'गृहपृष्ठ','url'=>route($english?'home.en':'home')],['name'=>$english?$article->category->name_en:$article->category->name_ne,'url'=>route($english?'category.en':'category',$article->category->slug)],['name'=>$headline,'url'=>$shareUrl]]])
 @if(!$article->is_demo)
 <script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
@@ -64,7 +65,11 @@
 <div class="article-sidebar-layout{{ $isNepalHd?' nnh-article-layout':'' }}{{ $hasVerticalAds?' has-vertical-ad':'' }}">
     <div class="article-sidebar-main{{ $isNepalHd?' nnh-article-column':'' }}">
 @endif
-<article class="article-page" data-gallery>@include('advertisement',['placement'=>'article_top'])<a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
+<article class="article-page" data-gallery>
+    <div class="article-top-ads" data-article-top-ads>
+        @include('advertisement',['placement'=>'article_top'])
+    </div>
+    <a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
 @if($article->sponsor_name)<div class="sponsored-disclosure">{{ $english?'Sponsored content · Paid partnership with':'प्रायोजित सामग्री · प्रायोजक' }} <strong>{{ $article->sponsor_name }}</strong>@if($article->sponsor_url) · <a href="{{ $article->sponsor_url }}" rel="sponsored noopener noreferrer" target="_blank">{{ $english?'Sponsor website':'प्रायोजकको वेबसाइट' }}</a>@endif</div>@endif
 <div class="article-utility"><div class="article-meta"><div class="article-byline-date"><span class="article-author">{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} {{ $article->published_at->copy()->setTimezone(\App\Themes\Edition::timezone())->format('T') }}</time></div><span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
 @include('themes.share')
@@ -130,7 +135,11 @@
     </div>
     <aside class="article-sidebar-rail{{ $isNepalHd?' nnh-article-sidebar':'' }}">
         @if($hasVerticalAds)
-            @include('advertisement',['placement'=>'article_vertical'])
+            <div class="article-vertical-track">
+                <div class="article-vertical-ads" data-article-vertical-ads>
+                    @include('advertisement',['placement'=>'article_vertical'])
+                </div>
+            </div>
         @endif
         @if($isNepalHd)
             @include('themes.related')

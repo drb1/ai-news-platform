@@ -135,9 +135,28 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 .public-site .article-sidebar-layout.has-vertical-ad>:is(.article-sidebar-main,.article-sidebar-rail){min-width:0}
 @media(min-width:1024px){
  .public-site .article-sidebar-layout.has-vertical-ad{grid-template-columns:minmax(0,1fr) 300px}
- .public-site .article-sidebar-layout.has-vertical-ad:has(.article-sidebar-rail>.ad-banner:not([hidden])) .article-sidebar-main>.article-page{width:100%;max-width:none;margin:0}
+ .public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout){grid-template-columns:minmax(0,1fr) minmax(0,var(--article-ad-rail-width,300px))}
+ .public-site .article-sidebar-layout.has-vertical-ad:has(.article-sidebar-rail .ad-banner:not([hidden])) .article-sidebar-main>.article-page{width:100%;max-width:none;margin:0}
 }
 /* If a creative fails to load, keep recommendations intact but avoid an
    empty ad-only rail and let the article return to its original width. */
-.public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout):not(:has(.article-sidebar-rail>.ad-banner:not([hidden]))){display:block}
+.public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout):not(:has(.article-sidebar-rail .ad-banner:not([hidden]))){display:block}
 .public-site .article-sidebar-layout:not(.nnh-article-layout) .article-sidebar-rail:not(:has(.ad-banner:not([hidden]))){display:none}
+
+/* Sticky advertising remains in normal document flow: no fixed-height player
+   frame, cloned creatives, spacer or independent scrolling container. */
+.public-site .article-top-ads,.public-site .article-vertical-ads{display:grid;gap:12px;min-width:0;padding:0;border:0}
+.public-site .article-top-ads{margin-bottom:12px}
+.public-site .article-top-ads>:is(.ad-banner,.demo-ad),
+.public-site .article-vertical-ads>.ad-banner{margin:0 auto}
+.public-site .article-top-ads:not(:has(:is(.ad-banner,.demo-ad):not([hidden]))),
+.public-site .article-vertical-track:not(:has(.ad-banner:not([hidden]))){display:none}
+.public-site .article-vertical-ads>.ad-banner{width:min(100%,var(--article-ad-fit-width,300px));max-width:300px}
+.public-site .article-sidebar-layout.has-vertical-ad>.article-sidebar-rail{display:flex;flex-direction:column;align-self:stretch;gap:12px;min-width:0;padding:0;background:transparent}
+.public-site .article-sidebar-layout.has-vertical-ad:not(.nnh-article-layout)>.article-sidebar-rail:not(:has(.ad-banner:not([hidden]))){display:none}
+.public-site .article-vertical-track{flex:1 0 auto;min-width:0}
+.public-site .article-top-ads[data-sticky-ad]{position:sticky;top:var(--article-ad-anchor,0px);z-index:20;background:var(--paper,#fff)}
+html:has(.article-top-ads[data-sticky-ad]){scroll-padding-top:calc(var(--article-ad-anchor,0px) + var(--article-top-sticky-height,0px) + 12px)}
+@media(min-width:1024px){
+ .public-site .article-vertical-ads[data-sticky-ad]{position:sticky;top:var(--article-ad-anchor,0px);z-index:19}
+}
