@@ -46,24 +46,41 @@ test('homepage banners cover the viewport-bounded frame without stretching',asyn
 
 
 
-test('portrait and video ads preserve creative proportions on narrow and wide screens',async({page})=>{
+test('video ads match GIF banner geometry without player chrome on narrow and wide screens',async({page})=>{
  for(const width of [320,768,1280]){
   await page.setViewportSize({width,height:760});
   await page.goto('/');
   await page.locator('main').evaluate(main=>{
-   const portrait=document.createElement('aside');portrait.className='ad-banner vertical-ad';portrait.dataset.adFixture='portrait';
-   const anchor=document.createElement('a'),img=document.createElement('img');img.width=300;img.height=600;anchor.append(img);portrait.append(anchor);
-   const landscape=document.createElement('aside');landscape.className='ad-banner video-ad';landscape.dataset.adFixture='video';
-   const video=document.createElement('video');video.controls=true;landscape.append(video);
-   const portraitVideo=document.createElement('aside');portraitVideo.className='ad-banner vertical-ad video-ad';portraitVideo.dataset.adFixture='portrait-video';
-   portraitVideo.append(document.createElement('video'));main.prepend(portrait,landscape,portraitVideo);
+   const makeAd=(kind,format='',video=false)=>{
+    const ad=document.createElement('aside');ad.className='ad-banner '+format+(video?' video-ad':'');ad.dataset.adFixture=kind;ad.dataset.adSlot='home_top';
+    const link=document.createElement('a');link.href='https://example.test';
+    const creative=document.createElement(video?'video':'img');
+    if(!video){creative.width=1200;creative.height=100;}
+    link.append(creative);ad.append(link);return ad;
+   };
+   const vertical=makeAd('portrait','vertical-ad');
+   const gif=makeAd('gif');
+   const banner=makeAd('video','',true);
+   const square=makeAd('square-video','square-ad',true);
+   const portraitVideo=makeAd('portrait-video','vertical-ad',true);
+   main.prepend(vertical,gif,banner,square,portraitVideo);
   });
+  const gif=page.locator('[data-ad-fixture="gif"] img');
+  const video=page.locator('[data-ad-fixture="video"] video');
+  const gifSize=await gif.boundingBox(),videoSize=await video.boundingBox();
+  expect(videoSize.width).toBeCloseTo(gifSize.width,0);
+  expect(videoSize.height).toBeCloseTo(gifSize.height,0);
+  expect(videoSize.height).toBeLessThanOrEqual(100);
+  await expect(video).toHaveCSS('object-fit','cover');
+  await expect(video).not.toHaveAttribute('controls','');
+  const videoFrame=await page.locator('[data-ad-fixture="video"]').boundingBox();
+  expect(videoFrame.height).toBeCloseTo(videoSize.height,0);
   const portrait=page.locator('[data-ad-fixture="portrait"] a');
   await expect(portrait.locator('img')).toHaveCSS('object-fit','contain');
   const size=await portrait.boundingBox();expect(size.width).toBeLessThanOrEqual(300);expect(Math.abs(size.height/size.width-2)).toBeLessThan(.02);
-  const landscape=page.locator('[data-ad-fixture="video"] video');
-  const landscapeSize=await landscape.boundingBox();expect(landscapeSize.width).toBeLessThanOrEqual(Math.min(640,width));expect(Math.abs(landscapeSize.width/landscapeSize.height-16/9)).toBeLessThan(.02);
-  const vertical=page.locator('[data-ad-fixture="portrait-video"] video');
-  const verticalSize=await vertical.boundingBox();expect(verticalSize.width).toBeLessThanOrEqual(300);expect(Math.abs(verticalSize.height/verticalSize.width-2)).toBeLessThan(.02);
+  const square=await page.locator('[data-ad-fixture="square-video"] video').boundingBox();
+  expect(square.width).toBeLessThanOrEqual(300);expect(Math.abs(square.height/square.width-1)).toBeLessThan(.02);
+  const verticalSize=await page.locator('[data-ad-fixture="portrait-video"] video').boundingBox();
+  expect(verticalSize.width).toBeLessThanOrEqual(300);expect(Math.abs(verticalSize.height/verticalSize.width-2)).toBeLessThan(.02);
  }
 });
