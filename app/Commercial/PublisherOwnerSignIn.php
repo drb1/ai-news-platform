@@ -34,16 +34,9 @@ final class PublisherOwnerSignIn
         return is_string($value) && preg_match('/^[a-f0-9]{64}$/D', $value) === 1;
     }
 
-    private function portalKey(string $session): string
-    {
-        return 'publisher-sso:portal:'.hash('sha256', $session);
-    }
-
     public function revokePortalSession(mixed $session): void
     {
-        if (self::validToken($session)) {
-            Cache::forget($this->portalKey($session));
-        }
+        app(CustomerSession::class)->revoke($session);
     }
 
     public function issue(CustomerAccount $customer, Website $site, string $challenge, string $portalSession): string
@@ -51,11 +44,8 @@ final class PublisherOwnerSignIn
         abort_unless(self::validToken($challenge) && self::validToken($portalSession), 403);
         $owner = $this->owner($customer, $site);
         abort_unless($owner, 403, 'No matching publisher owner is linked to this customer account.');
-        // The handoff remains revocable from the originating customer browser.
-        $portalKey = $this->portalKey($portalSession);
-        abort_unless(Cache::put($portalKey, [
-            'customer_id' => $customer->id, 'customer_version' => (int) $customer->session_version,
-        ], now()->addMinutes(max(1, min(1440, (int) config('session.lifetime', 90))))), 503);
+        // A handoff may use an existing live customer browser marker, never create or revive one.
+        abort_unless(app(CustomerSession::class)->remaining($portalSession, (int) $customer->id, (int) $customer->session_version) > 0, 403);
         $token = bin2hex(random_bytes(32));
         $key = 'publisher-sso:grant:'.hash('sha256', $token);
         abort_unless(Cache::add($key, [
@@ -98,9 +88,7 @@ final class PublisherOwnerSignIn
         if (!self::validToken($portalSession)) {
             return false;
         }
-        $portal = Cache::get($this->portalKey($portalSession));
-        if (!is_array($portal) || $portal['customer_id'] !== ($grant['customer_id'] ?? null)
-            || $portal['customer_version'] !== ($grant['customer_version'] ?? null)) {
+        if (!app(CustomerSession::class)->remaining($portalSession, (int) ($grant['customer_id'] ?? 0), (int) ($grant['customer_version'] ?? -1))) {
             return false;
         }
         $customer = CustomerAccount::find($grant['customer_id'] ?? 0);

@@ -1,6 +1,7 @@
 <?php
 namespace Tests\Feature;
 use App\Models\CustomerAccount;
+use App\Commercial\CustomerSession;
 use App\Security\PlatformTotp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\{Auth,DB,Hash,Crypt};
@@ -30,9 +31,13 @@ final class CustomerOnboardingTest extends TestCase{
  public function test_mfa_enrollment_replay_and_recovery_preserve_authenticator():void{
   $this->freezeTime();$a=CustomerAccount::create(['name'=>'Client','email'=>'mfa@example.test','password'=>'original-password-123']);
   $this->actingAs($a,'customer')->get(self::ROOT.'/mfa')->assertOk();
+  $oldMarker=session(CustomerSession::KEY);$oldVersion=$a->session_version;
   $secret=Crypt::decryptString(session('customer_enrollment'));$code=PlatformTotp::code($secret,intdiv(now()->timestamp,30));
   $this->post(self::ROOT.'/mfa',['code'=>$code,'password'=>'original-password-123','action'=>'verify'])->assertRedirect(self::ROOT);
   $this->assertSame($secret,$a->fresh()->totp_secret);
+  $this->assertNotSame($oldMarker,session(CustomerSession::KEY));
+  $this->assertSame(0,app(CustomerSession::class)->remaining($oldMarker,$a->id,$oldVersion));
+  $this->assertGreaterThan(0,app(CustomerSession::class)->remaining(session(CustomerSession::KEY),$a->id,$a->fresh()->session_version));
   Auth::forgetGuards();$this->actingAs($a->fresh(),'customer')->withSession(['customer_mfa'=>null]);
   $this->get(self::ROOT)->assertRedirect(self::ROOT.'/mfa');
   $this->post(self::ROOT.'/mfa',['code'=>$code,'password'=>'original-password-123','action'=>'verify'])->assertSessionHasErrors('code');

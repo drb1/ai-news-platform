@@ -1,6 +1,6 @@
 <?php
 namespace App\Http\Controllers;
-use App\Commercial\CustomerSecurity;
+use App\Commercial\{CustomerSecurity,CustomerSession};
 use App\Models\CustomerAccount;
 use App\Security\PlatformTotp;
 use Illuminate\Http\Request;
@@ -61,6 +61,11 @@ final class CustomerSecurityController{
    $r->session()->put(['customer_version'=>$fresh->session_version,'customer_mfa'=>[$fresh->id,$fresh->session_version]]);return true;
   });
   if(!$ok)return back()->withErrors(['code'=>'Verification failed or code already used.']);
-  $r->session()->forget('customer_enrollment');$r->session()->regenerate();return redirect()->route('platform.customer.index');
+  $r->session()->forget('customer_enrollment');
+  if((int)$r->session()->get('customer_version')!==(int)$a->session_version){
+   $sessions=app(CustomerSession::class);$sessions->revoke($r->session()->pull(CustomerSession::KEY));
+   $r->session()->put(CustomerSession::KEY,$sessions->start($a->fresh()));
+  }
+  $r->session()->regenerate(true);return redirect()->route('platform.customer.index');
  }
 }

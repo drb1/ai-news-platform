@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Commercial\CustomerAccess;
 use App\Commercial\CustomerSecurity;
+use App\Commercial\CustomerSession;
 use App\Commercial\PublisherOwnerSignIn;
 use App\Models\Website;
 use App\Models\User;
@@ -48,11 +49,8 @@ final class PublisherOwnerSignInController
         $site = Website::findOrFail($website);
         $challenge = $request->query('challenge');
         abort_unless(PublisherOwnerSignIn::validToken($challenge), 403);
-        $portalSession = $request->session()->get('publisher_sso_portal');
-        if (!PublisherOwnerSignIn::validToken($portalSession)) {
-            $portalSession = bin2hex(random_bytes(32));
-            $request->session()->put('publisher_sso_portal', $portalSession);
-        }
+        $portalSession = $request->session()->get(CustomerSession::KEY);
+        abort_unless(PublisherOwnerSignIn::validToken($portalSession), 403);
         $grant = $sso->issue($customer, $site, $challenge, $portalSession);
         return $this->privateRedirect('https://'.$site->domain.'/newsroom/customer-sign-in/complete?'.http_build_query(['grant' => $grant]));
     }

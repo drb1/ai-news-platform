@@ -1,6 +1,6 @@
 <?php
 namespace App\Http\Controllers;
-use App\Commercial\CustomerAccess;
+use App\Commercial\{CustomerAccess,CustomerSecurity,CustomerSession};
 use App\Hosting\HostingPayments;
 use App\Models\CustomerAccount;
 use Illuminate\Http\Request;
@@ -11,13 +11,18 @@ use Illuminate\Validation\ValidationException;
 final class CustomerPortalController{
  private function central():void{abort_if(config('remote.mode'),404);}
  private function id():int{return (int)Auth::guard('customer')->id();}
- public function loginForm(){$this->central();return view('customer.login');}
+ public function loginForm(Request $r){
+  $this->central();$a=Auth::guard('customer')->user();
+  if($a&&CustomerSecurity::sessionValid($r,$a)&&!Auth::guard('customer')->viaRemember())return redirect()->route('platform.customer.index');
+  if($a||$r->session()->has('customer_id')||$r->session()->has(CustomerSession::KEY))app(CustomerSession::class)->clear($r);
+  return view('customer.login');
+ }
  public function login(Request $r){
   $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
   if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
-  $a=Auth::guard('customer')->user();if(!\App\Commercial\CustomerSecurity::verified($a)){Auth::guard('customer')->logout();return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
-  app(\App\Commercial\PublisherOwnerSignIn::class)->revokePortalSession($r->session()->pull('publisher_sso_portal'));
-  $r->session()->regenerate();$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote','customer_agreement_quote','publisher_package_quote','publisher_package_nonce','publisher_package_agreement']);$r->session()->put(['customer_id'=>(int)Auth::guard('customer')->id(),'customer_version'=>(int)Auth::guard('customer')->user()->session_version]);
+  $a=Auth::guard('customer')->user();if(!CustomerSecurity::verified($a)){app(CustomerSession::class)->clear($r);return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
+  $sessions=app(CustomerSession::class);$sessions->revoke($r->session()->pull(CustomerSession::KEY));
+  $r->session()->regenerate(true);$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote','customer_agreement_quote','publisher_package_quote','publisher_package_nonce','publisher_package_agreement']);$r->session()->put(['customer_id'=>(int)$a->id,'customer_version'=>(int)$a->session_version,CustomerSession::KEY=>$sessions->start($a)]);
   return redirect()->route('platform.customer.index');
  }
  public function setupForm(){$this->central();return view('customer.setup');}
@@ -31,7 +36,7 @@ final class CustomerPortalController{
   });
   return redirect()->route('platform.customer.login')->with('notice','Password set. Sign in.');
  }
- public function logout(Request $r){app(\App\Commercial\PublisherOwnerSignIn::class)->revokePortalSession($r->session()->pull('publisher_sso_portal'));Auth::guard('customer')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('platform.customer.login');}
+ public function logout(Request $r){app(CustomerSession::class)->clear($r);return redirect()->route('platform.customer.login')->header('Cache-Control','private, no-store');}
  public function index(CustomerAccess $a){
   $id=$this->id();
   $sites=$a->sites($id)->select('id','name','domain','active','remote_server_id','domain_token','domain_verified_at')->orderBy('name')->paginate(20,['*'],'sites');

@@ -30,5 +30,7 @@ app(\App\Tenancy\CurrentSite::class)->run($site,function()use($site,$user){
  // Nepali homepage ticker needs at least two real, visible stories in its own edition.
  \App\Models\Article::create(['title'=>'समुदायको नयाँ कार्यक्रमबारे स्थानीय समाचार र आगामी कार्यक्रमको जानकारी','source_language'=>'ne','body'=>'Ticker regression fixture.','body_format'=>'plain','status'=>'published','published_at'=>now()->subMinutes(2),'slug'=>'browser-ticker-ne','category_id'=>\App\Models\Category::firstOrFail()->id,'user_id'=>$user->id,'image_path'=>$path]);
 });
+// Standalone customer for real session-activity browser checks.
+\App\Models\CustomerAccount::create(['name'=>'CI Customer','email'=>'ci-customer@example.test','password'=>'CI-customer-password-123']);
 // Public marketing fixture; only the disposable browser test database.
 app(\Database\Seeders\CommercialCatalogueV2Seeder::class)->run(true,true);

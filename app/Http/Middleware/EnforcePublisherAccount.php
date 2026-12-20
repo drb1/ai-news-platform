@@ -1,5 +1,6 @@
 <?php
 namespace App\Http\Middleware;
+use App\Commercial\CustomerSession;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +16,17 @@ final class EnforcePublisherAccount {
   $bound=$r->session()->get('publisher_session_site');
   $sso=$r->session()->get('publisher_customer_sso');
   $ssoValid=is_array($sso)&&($sso['user_id']??null)===$user->id&&($sso['hostname']??null)===strtolower($r->getHost())&&app(\App\Commercial\PublisherOwnerSignIn::class)->validSession($sso,app(\App\Tenancy\CurrentSite::class)->get());
+  if($ssoValid&&$r->is('newsroom','newsroom/*')){
+   $sessions=app(CustomerSession::class);
+   // Only trusted UI activity requests or document navigation extend the shared deadline.
+   // Background AI/status polling and ordinary public-reader requests must not keep it alive.
+   $interactive=$r->routeIs('admin.activity')?$r->isMethod('POST'):$r->headers->get('Sec-Fetch-Mode')==='navigate';
+   $remaining=$interactive
+    ?$sessions->touch($sso['portal_session'],(int)$sso['customer_id'],(int)$sso['customer_version'])
+    :$sessions->remaining($sso['portal_session'],(int)$sso['customer_id'],(int)$sso['customer_version']);
+   $ssoValid=$remaining>0;
+   if($ssoValid)$r->attributes->set('customer_session_remaining',$remaining);
+  }
   if(($bound!==null&&(int)$bound!==(int)$site->id)||Auth::guard('web')->viaRemember()||($sso!==null&&!$ssoValid)||$user->suspended_at||($user->password_setup_pending&&!$ssoValid)||(int)$r->session()->get('publisher_session_version',0)!==(int)$user->session_version){
    Auth::guard('web')->logout();$r->session()->invalidate();$r->session()->regenerateToken();
    if($r->expectsJson())return response()->json(['message'=>'Sign in again.'],401);
