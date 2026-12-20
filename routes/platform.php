@@ -21,12 +21,13 @@ Route::prefix('platform-admin')->name('platform.')->group(function(){
   Route::get('/security/{purpose}',[\App\Http\Controllers\CustomerSecurityController::class,'form'])->whereIn('purpose',['verify','reset'])->name('security.form');
   Route::post('/security/{purpose}/send',[\App\Http\Controllers\CustomerSecurityController::class,'send'])->whereIn('purpose',['verify','reset'])->middleware('throttle:3,1,customer-code:')->name('security.send');
   Route::post('/security/{purpose}',[\App\Http\Controllers\CustomerSecurityController::class,'consume'])->whereIn('purpose',['verify','reset'])->middleware('throttle:5,1,customer-consume:')->name('security.consume');
-  Route::get('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfaForm'])->name('mfa');
-  Route::post('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfa'])->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->middleware('throttle:5,1,customer-mfa:')->name('mfa.save');
   Route::get('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setupForm'])->name('setup');
   Route::post('/setup',[\App\Http\Controllers\CustomerPortalController::class,'setup'])->middleware('throttle:5,1,customer-setup:')->name('setup.save');
   Route::middleware(\App\Http\Middleware\RequireCustomer::class)->withoutMiddleware([\App\Http\Middleware\VerifyRecaptcha::class])->group(function(){
    Route::get('/',[\App\Http\Controllers\CustomerPortalController::class,'index'])->name('index');
+   Route::get('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfaForm'])->name('mfa');
+   Route::post('/mfa',[\App\Http\Controllers\CustomerSecurityController::class,'mfa'])->middleware('throttle:5,1,customer-mfa:')->name('mfa.save');
+   Route::match(['get','post'],'/session/activity',fn(\Illuminate\Http\Request $r)=>app(\App\Commercial\CustomerSession::class)->activityResponse($r))->middleware('throttle:30,1,customer-activity:')->name('activity');
    Route::post('/logout',[\App\Http\Controllers\CustomerPortalController::class,'logout'])->name('logout');
    Route::get('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopay'])->name('autopay');
    Route::post('/autopay',[\App\Http\Controllers\CustomerPortalController::class,'autopaySetup'])->middleware('throttle:5,1,platform-autopay-setup:')->name('autopay.setup');

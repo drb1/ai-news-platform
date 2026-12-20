@@ -40,7 +40,7 @@ final class CustomerSecurity{
   });
  }
  public static function sessionValid(\Illuminate\Http\Request $r,CustomerAccount $a):bool{
-  return $a->active&&$a->setup_hash===null&&self::verified($a)&&(int)$r->session()->get('customer_id',-1)===(int)$a->id&&(int)$r->session()->get('customer_version',-1)===$a->session_version;
+  return $a->active&&$a->setup_hash===null&&self::verified($a)&&(int)$r->session()->get('customer_id',-1)===(int)$a->id&&(int)$r->session()->get('customer_version',-1)===$a->session_version&&app(CustomerSession::class)->remaining($r->session()->get(CustomerSession::KEY),(int)$a->id,(int)$a->session_version)>0;
  }
  public static function mfaValid(\Illuminate\Http\Request $r,CustomerAccount $a):bool{
   return !$a->totp_secret||($r->session()->get('customer_mfa')===[$a->id,$a->session_version]);

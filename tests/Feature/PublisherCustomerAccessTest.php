@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Commercial\PublisherCustomerAccounts;
+use App\Commercial\CustomerSession;
 use App\Commercial\PublisherOwnerSignIn;
 use App\Models\CustomerAccount;
 use App\Models\Licence;
@@ -152,18 +153,20 @@ final class PublisherCustomerAccessTest extends TestCase
         DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
         $sso = app(PublisherOwnerSignIn::class);
         $challenge = str_repeat('a', 64);
-        $token = $sso->issue($customer, $site, $challenge, str_repeat('c', 64));
+        $sessions = app(CustomerSession::class);
+        $portalToken = $sessions->start($customer);
+        $token = $sso->issue($customer, $site, $challenge, $portalToken);
         $this->assertNull($sso->consume($otherSite, $token, $challenge));
         $this->assertNull($sso->consume($site, $token, str_repeat('b', 64)));
         $grant = $sso->consume($site, $token, $challenge);
         $this->assertSame($owner->id, $grant['user_id']);
         $this->assertNull($sso->consume($site, $token, $challenge));
         $this->assertTrue($sso->validSession($grant, $site));
-        $sso->revokePortalSession(str_repeat('c', 64));
+        $sso->revokePortalSession($portalToken);
         $this->assertFalse($sso->validSession($grant, $site));
         $owner->forceFill(['session_version' => $owner->session_version + 1])->save();
         $this->assertFalse($sso->validSession($grant, $site));
-        $second = $sso->issue($customer, $site, $challenge, str_repeat('c', 64));
+        $second = $sso->issue($customer, $site, $challenge, $sessions->start($customer));
         $customer->update(['active' => false]);
         $this->assertNull($sso->consume($site, $second, $challenge));
     }
@@ -192,5 +195,66 @@ final class PublisherCustomerAccessTest extends TestCase
         $customer->update(['session_version' => $customer->session_version + 1]);
         $this->get('https://'.$site->domain.'/newsroom/customer-sign-in')->assertRedirect();
         $this->assertGuest('web');
+    }
+
+    public function test_customer_and_linked_newsroom_share_activity_and_expiry(): void
+    {
+        $this->freezeTime();
+        $site = $this->site($this->configurePlatform(), 'idle-owner');
+        $customer = $this->customer('idle-owner@example.org');
+        $this->owner($site, $customer->email);
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $portal = 'https://admin.example.org/platform-admin/customer';
+        $newsroom = 'https://'.$site->domain.'/newsroom';
+        $this->actingAs($customer, 'customer');
+        $this->get($portal)->assertOk()->assertSee('session-idle-remaining', false);
+        $marker = session(CustomerSession::KEY);
+        $authorization = $this->get($newsroom.'/customer-sign-in')->assertRedirect()->headers->get('Location');
+        $callback = $this->get($authorization)->assertRedirect()->headers->get('Location');
+        $this->get($callback)->assertRedirect($newsroom);
+        Auth::shouldUse('web');
+
+        $this->travel(840)->seconds();
+        $this->getJson($newsroom.'/session/activity')->assertNoContent()->assertHeader('X-Session-Remaining','60');
+        $this->travel(30)->seconds();
+        $this->postJson($newsroom.'/session/activity')->assertNoContent()->assertHeader('X-Session-Remaining','900');
+        // Customer dashboard shares the newsroom's renewed deadline, not a separate lifetime.
+        $this->getJson($portal.'/session/activity')->assertNoContent()->assertHeader('X-Session-Remaining','900');
+        $this->travel(899)->seconds();
+        $this->getJson($portal.'/session/activity')->assertNoContent()->assertHeader('X-Session-Remaining','1');
+        $this->postJson($portal.'/session/activity')->assertNoContent()->assertHeader('X-Session-Remaining','900');
+        $this->getJson($newsroom.'/session/activity')->assertNoContent()->assertHeader('X-Session-Remaining','900');
+        $this->travel(900)->seconds();
+        $this->postJson($newsroom.'/session/activity')->assertUnauthorized();
+        $this->assertGuest('web');
+        // A separate host can still hold its own old cookie/session stamp. It cannot revive the marker.
+        $this->withSession(['customer_id'=>$customer->id,'customer_version'=>$customer->session_version,CustomerSession::KEY=>$marker]);
+        $this->get($portal)->assertRedirect($portal.'/login');
+        $this->assertGuest('customer');
+        $this->assertSame(0,app(CustomerSession::class)->touch($marker,$customer->id,$customer->session_version));
+        $this->get($portal)->assertRedirect($portal.'/login');
+    }
+
+    public function test_linked_newsroom_logout_revokes_only_its_originating_customer_browser(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'logout-owner');
+        $customer = $this->customer('logout-owner@example.org');
+        $this->owner($site, $customer->email);
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $portal = 'https://admin.example.org/platform-admin/customer';
+        $origin = 'https://'.$site->domain;
+        $this->actingAs($customer, 'customer');
+        $marker = session(CustomerSession::KEY);
+        $sessions=app(CustomerSession::class);
+        $otherBrowser=$sessions->start($customer);
+        $authorization = $this->get($origin.'/newsroom/customer-sign-in')->assertRedirect()->headers->get('Location');
+        $callback = $this->get($authorization)->assertRedirect()->headers->get('Location');
+        $this->get($callback)->assertRedirect($origin.'/newsroom');
+        Auth::shouldUse('web');
+        $this->post($origin.'/logout')->assertRedirect();
+        $this->assertSame(0,$sessions->remaining($marker,$customer->id,$customer->session_version));
+        $this->assertGreaterThan(0,$sessions->remaining($otherBrowser,$customer->id,$customer->session_version));
+        $this->withSession(['customer_id'=>$customer->id,'customer_version'=>$customer->session_version,CustomerSession::KEY=>$marker]);
+        $this->get($portal)->assertRedirect($portal.'/login');
     }
 }

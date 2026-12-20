@@ -20,5 +20,5 @@ class LoginController {
   $r->session()->regenerate(true);$r->session()->put(['publisher_session_version'=>(int)$user->session_version,'publisher_session_site'=>(int)$site->id]);
   return redirect()->route($user->must_change_password?'publisher.password.change':'admin.index');
  }
- public function logout(Request $r){Auth::guard('web')->logout();Auth::guard('reader')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('home')->header('Cache-Control','private, no-store');}
+ public function logout(Request $r){app(\App\Commercial\CustomerSession::class)->revoke($r->session()->get('publisher_customer_sso.portal_session'));Auth::guard('web')->logout();Auth::guard('reader')->logout();$r->session()->invalidate();$r->session()->regenerateToken();return redirect()->route('home')->header('Cache-Control','private, no-store');}
 }
