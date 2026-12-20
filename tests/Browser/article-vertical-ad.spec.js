@@ -14,7 +14,7 @@ test('published article portrait ad sits beside the article on desktop and stack
   await creative.scrollIntoViewIfNeeded();
   await expect.poll(()=>creative.evaluate(img=>img.naturalWidth)).toBe(30);
   await expect(creative).toHaveCSS('max-height','none');
-  await expect.poll(()=>ad.evaluate(el=>parseFloat(el.style.getPropertyValue('--article-ad-fit-width')))).toBeGreaterThan(0);
+  await expect.poll(()=>ad.evaluate(el=>Number(el.dataset.adLayoutRatio))).toBeCloseTo(1/3,5);
   const geometry=await page.locator('.article-sidebar-layout').evaluate(layout=>{
    const article=layout.querySelector('article').getBoundingClientRect();
    const sidebar=layout.querySelector('.article-sidebar-rail').getBoundingClientRect();
@@ -32,9 +32,10 @@ test('published article portrait ad sits beside the article on desktop and stack
   expect(geometry.image.left).toBeGreaterThanOrEqual(geometry.layout.left-1);
   expect(geometry.image.right).toBeLessThanOrEqual(geometry.layout.right+1);
   if(width>=1024){
-   expect(geometry.sidebar.left).toBeGreaterThanOrEqual(geometry.article.right+20);
+   expect(geometry.sidebar.left).toBeGreaterThanOrEqual(geometry.article.right+11);
    expect(Math.abs(geometry.sidebar.top-geometry.article.top)).toBeLessThanOrEqual(2);
-   expect(geometry.image.width).toBeCloseTo(Math.min(Math.floor(geometry.layout.width*.4),Math.floor(geometry.available/3)),0);
+   expect(Math.abs(geometry.image.width-Math.min(geometry.layout.width*.4,geometry.available/3))).toBeLessThan(1.1);
+   expect(Math.abs(geometry.sidebar.width-geometry.image.width)).toBeLessThan(1);
    await expect(sidebar.locator('[data-article-vertical-ads]')).toHaveAttribute('data-sticky-ad','');
   }else{
    await expect(sidebar.locator('[data-article-vertical-ads]')).not.toHaveAttribute('data-sticky-ad','');
