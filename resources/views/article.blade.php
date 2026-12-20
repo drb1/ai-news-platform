@@ -103,7 +103,7 @@
 @endif
 
 <div class="article-body formatted">
-@foreach(app(\App\Editorial\ArticleBlocks::class)->build($article,$body,$english) as $block)
+@foreach(app(\App\Editorial\ArticleBlocks::class)->forReader($article,$body,$english) as $block)
     @if($block['type']==='text')
         {!! $block['html'] !!}
     @elseif($block['type']==='image')
