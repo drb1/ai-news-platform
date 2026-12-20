@@ -9,3 +9,12 @@ Back up the database, rebuild the normal container and apply the additive migrat
 
 ## Verification
 Run CI, including AdvertisementDashboardTest, PublicAdvertisementSelectionTest, HomepageFragmentCacheTest and publisher migration suites. Verify legacy single-slot campaigns, multi-slot assignments, duplicate/foreign placement rejection, campaign filtering, CSV export, cache hits, expiry and pause, desktop/mobile banner geometry and square ads. No live browser or database validation is claimed.
+
+
+## Video and vertical creatives
+
+- Campaigns accept JPEG, PNG, WebP and GIF (up to 10 MB) or MP4 and WebM (up to 20 MB). Videos are original private media objects, reuse existing tenant quotas and backing storage, and are not sent to the image optimisation worker. Use web-compatible H.264 MP4 or VP8/VP9 WebM; the platform does not transcode videos or guarantee playback of every codec.
+- Horizontal image artwork keeps the existing 1200 × 100 recommendation; landscape video uses a responsive 16:9 box up to 640px wide. Square ads use the existing 300 × 300 placement; vertical ads use 300 × 600 portrait boxes, with contain fitting and no cropping. On mobile, boxes shrink to their available width.
+- Enable Home vertical, Category vertical and Article vertical in Website Design, then save and publish. In dynamic homepage mode, add an Advertisement block selecting Home vertical instead. Assign campaigns to one or more of these positions. They default to disabled; existing ads and themes are unchanged.
+- Videos start muted when at least half visible, pause when leaving the viewport, and expose native controls and a separate sponsor link. Reduced-motion preferences and supported data-saving mode suppress autoplay. Impression and sponsor-link click tracking retain the existing consent/opt-out and live campaign rules. No third-party player or embed is required.
+- The public video request uses the publisher's origin and supports byte ranges for both local and private object storage. The existing image route remains compatible; video derivative width parameters are rejected. Video does not use image CDN derivatives, and no schema change or additional environment variable is required.

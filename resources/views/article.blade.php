@@ -118,8 +118,9 @@
 @include('themes.gallery')
 @include('themes.comments')
 @if(app(\App\Themes\Design::class)->current()['template']==='nepal-hd')
-</div><aside class="nnh-article-sidebar">@include('themes.related')</aside></div>
+</div><aside class="nnh-article-sidebar">@include('advertisement',['placement'=>'article_vertical'])@include('themes.related')</aside></div>
 @else
+@include('advertisement',['placement'=>'article_vertical'])
 @include('themes.related')
 @endif
 @endsection

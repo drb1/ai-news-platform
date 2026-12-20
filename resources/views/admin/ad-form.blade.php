@@ -24,19 +24,23 @@
 </section>
 <section class="card ad-form-panel" data-ad-media-picker data-url="{{ route('editorial.ads.media',[],false) }}">
     <h2>Advertisement creative</h2>
-    <p class="muted">Choose a library image or upload a new one. Original GIF animation is retained. The scheduler automatically prepares smaller WebP variants after saving. Horizontal banners fill the content width, up to 100px high. For best results use 1200 × 100 px artwork; square placements remain unchanged.</p>
-    <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No library image selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
-    @if($selected)<details><summary>Preview current creative</summary><img class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.media.image',$selected) }}" alt="{{ $selected->name }}"></details>@endif
+    <p class="muted">Choose an image or video creative from the library, or upload a new one. Images: 1200 × 100 horizontal, 300 × 300 square, 300 × 600 vertical. Video uses 16:9 landscape, square or portrait according to the placement. GIF animation is retained; videos play muted when visible and keep their original format.</p>
+    <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No creative selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
+    <details data-creative-preview @unless($selected) hidden @endunless><summary>Preview selected creative</summary>
+    <div data-preview-container>@if($selected)
+        @if($selected->videoMime())<video class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.ads.creative',$selected) }}" controls muted playsinline preload="none"></video>
+        @else<img class="ad-edit-preview" data-current-preview data-src="{{ route('editorial.ads.creative',$selected) }}" alt="{{ $selected->name }}">@endif
+    @endif</div></details>
     <div class="ad-form-grid">
         <label>Search media library<input data-media-search type="search" maxlength="100" placeholder="Search by filename or name"></label>
-        <button type="button" class="button secondary" data-media-find>Find images</button>
+        <button type="button" class="button secondary" data-media-find>Find creatives</button>
     </div>
     <div data-media-results hidden>
         <label>Search results<select data-media-options></select></label>
-        <div class="ad-form-actions"><button type="button" class="button secondary" data-media-use>Use selected image</button><button type="button" class="button secondary" data-media-next disabled>More results</button></div>
+        <div class="ad-form-actions"><button type="button" class="button secondary" data-media-use>Use selected creative</button><button type="button" class="button secondary" data-media-next disabled>More results</button></div>
     </div>
     <p data-media-status role="status" class="muted"></p>
-    <label>Upload new creative<input type="file" name="creative_upload" accept="image/jpeg,image/png,image/webp,image/gif"><small>Up to 10 MB. Upload takes priority over selected media.</small></label>
+    <label>Upload new creative<input type="file" name="creative_upload" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm"><small>Images up to 10 MB; MP4 or WebM video up to 20 MB. Upload takes priority over selected media.</small></label>
 </section>
 <section class="card ad-form-panel">
     <h2>Schedule and visibility</h2>

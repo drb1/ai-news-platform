@@ -11,13 +11,13 @@
  .public-site .headline-image-stack .headline-lead-picture img{max-height:none}
 }
 /* Original banner aspect ratios (including animated GIFs), never a fixed 10:1 box. */
-.public-site .ad-banner:not(.square-ad){display:block;box-sizing:border-box;width:100%;max-width:none;height:auto;min-height:0;aspect-ratio:auto;margin:0 auto 16px;padding:0;border-radius:6px;overflow:hidden}
+.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad)){display:block;box-sizing:border-box;width:100%;max-width:none;height:auto;min-height:0;aspect-ratio:auto;margin:0 auto 16px;padding:0;border-radius:6px;overflow:hidden}
 .public-site .ad-banner>a{display:block;width:100%;height:auto;line-height:0}
-.public-site .ad-banner:not(.square-ad)>a>img{display:block;width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0}
+.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad))>a>img{display:block;width:100%;max-width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0}
 .public-site .ad-banner.square-ad{box-sizing:border-box;width:100%;max-width:300px;height:auto;min-height:0;aspect-ratio:auto;padding:0;overflow:hidden;margin:0 auto 12px}
 .public-site .ad-banner.square-ad>a>img{display:block;width:100%;height:auto;max-height:none;aspect-ratio:auto;object-fit:contain;margin:0}
 @media(max-width:600px){
- .public-site .ad-banner:not(.square-ad){margin-bottom:12px}
+ .public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad)){margin-bottom:12px}
  .public-site .ad-banner.square-ad{max-width:min(300px,100%)}
 }
 
@@ -60,19 +60,19 @@
 @media(prefers-reduced-motion:reduce){.public-site .breaking-bar.ticker-running .ticker-story:not([hidden]){animation:none!important;transform:none!important}}
 
 /* Keep horizontal advertising compact; square placements retain their own dimensions. */
-.public-site .ad-banner:not(.square-ad)>a>img{width:100%;height:auto;max-height:100px;object-fit:contain;aspect-ratio:var(--ad-ratio,auto)}
+.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad))>a>img{width:100%;height:auto;max-height:100px;object-fit:contain;aspect-ratio:var(--ad-ratio,auto)}
 .public-site .demo-ad:not(.square-ad){max-height:100px}
 @media(max-width:600px){.public-site .site-header .masthead-date{display:none}.public-site .drawer-date{display:inline-block;border:1px solid currentColor;border-radius:999px;padding:6px 12px;width:fit-content}}
 
 
 /* Horizontal creatives fill the complete content width. Reserve geometry before loading. */
-.public-site .ad-banner:not(.square-ad)>a{display:block;width:100%;height:clamp(50px,10vw,100px);overflow:hidden}
-.public-site .ad-banner:not(.square-ad)>a>img{display:block;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:fill;margin:0}
+.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad))>a{display:block;width:100%;height:clamp(50px,10vw,100px);overflow:hidden}
+.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad))>a>img{display:block;width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:fill;margin:0}
 
 /* A failed creative must not reserve a permanently empty banner. */
 .public-site .ad-banner[hidden]{display:none!important}
 
-@media(max-width:600px){.public-site .ad-banner:not(.square-ad)>a{height:50px}}
+@media(max-width:600px){.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad))>a{height:50px}}
 
 /* Stable masthead and ticker share one sticky region; avoid font clipping and glyph spacing. */
 .public-site .site-header{position:sticky;top:0;z-index:40;background:var(--paper);overflow:visible}
@@ -135,4 +135,17 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 
 /* Homepage advertising banners fill their assigned frame without distortion.
    Article and category placements retain their existing presentation. */
-.public-site .ad-banner:not(.square-ad):is([data-ad-slot^="home_"],[data-ad-slot^="hb_"])>a>img{object-fit:cover;object-position:center}
+.public-site .ad-banner:not(.square-ad):where(:not(.vertical-ad,.video-ad)):is([data-ad-slot^="home_"],[data-ad-slot^="hb_"])>a>img{object-fit:cover;object-position:center}
+
+
+/* Portrait and video creatives reserve space, preserve the artwork, and never overflow. */
+.public-site .ad-banner.vertical-ad{box-sizing:border-box;width:100%;max-width:300px;height:auto;min-height:0;padding:0;margin:0 auto 16px;overflow:hidden;border-radius:6px}
+.public-site .ad-banner.vertical-ad>a:not(.ad-video-link){height:auto;aspect-ratio:1/2;background:var(--paper,#fff)}
+.public-site .ad-banner.vertical-ad>a>img{width:100%;height:100%;max-height:none;aspect-ratio:auto;object-fit:contain}
+.public-site .ad-banner.video-ad{box-sizing:border-box;width:100%;max-width:640px;margin:0 auto 16px;padding:0;min-height:0;height:auto;overflow:hidden;border-radius:6px;background:#111}
+.public-site .ad-banner.video-ad.square-ad,.public-site .ad-banner.video-ad.vertical-ad{max-width:300px}
+.public-site .ad-banner.video-ad video{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:contain;background:#111}
+.public-site .ad-banner.video-ad.square-ad video{aspect-ratio:1}
+.public-site .ad-banner.video-ad.vertical-ad video{aspect-ratio:1/2}
+.public-site .ad-banner.video-ad>a.ad-video-link{box-sizing:border-box;display:block;height:auto;min-height:40px;line-height:1.4;padding:10px;text-align:center;color:#fff;background:#212121;font-size:13px;text-decoration:underline}
+.public-site .ad-video-link:focus-visible{outline:2px solid #fff;outline-offset:-4px}

@@ -99,3 +99,6 @@
     @include('advertisement',['placement'=>'home_bottom'])
 
 @endif
+@unless(\App\Themes\HomepageBuilder::enabled($d))
+    @include('advertisement',['placement'=>'home_vertical'])
+@endunless

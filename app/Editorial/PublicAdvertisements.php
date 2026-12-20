@@ -24,7 +24,7 @@ final class PublicAdvertisements{
 
  public function enabledSlots(array $design):array{
   $slots=[];
-  foreach(['slots'=>Design::SLOTS,'category_slots'=>Design::CATEGORY_SLOTS,'reader_slots'=>Design::READER_SLOTS,'square_slots'=>Design::SQUARE_SLOTS] as $key=>$allowed){
+  foreach(['slots'=>Design::SLOTS,'category_slots'=>Design::CATEGORY_SLOTS,'reader_slots'=>Design::READER_SLOTS,'square_slots'=>Design::SQUARE_SLOTS,'vertical_slots'=>Design::VERTICAL_SLOTS] as $key=>$allowed){
    $configured=$design[$key]??[];
    if(is_array($configured))foreach($allowed as $slot)if(in_array($slot,$configured,true))$slots[]=$slot;
   }

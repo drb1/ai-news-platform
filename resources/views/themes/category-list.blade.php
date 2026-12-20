@@ -20,6 +20,7 @@
     @endif
     @if($category)
         @include('advertisement',['placement'=>'category_middle'])
+        @include('advertisement',['placement'=>'category_vertical'])
     @endif
     @if($items->count()>$split)
         <div class="category-card-grid">
