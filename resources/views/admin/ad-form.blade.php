@@ -24,7 +24,7 @@
 </section>
 <section class="card ad-form-panel" data-ad-media-picker data-url="{{ route('editorial.ads.media',[],false) }}">
     <h2>Advertisement creative</h2>
-    <p class="muted">Choose an image or video creative from the library, or upload a new one. Recommended artwork for images and videos: 1200 × 100 horizontal, 300 × 300 square, 300 × 600 vertical. Videos fill the same banner frame as GIFs. GIF animation is retained; videos play muted when visible and keep their original format.</p>
+    <p class="muted">Choose an image or video creative from the library, or upload a new one. Recommended artwork for images and videos: 1200 × 100 horizontal, 300 × 300 square, 300 × 600 vertical. All creatives keep their original proportions and grow to their natural responsive height. These dimensions are artwork recommendations, not size restrictions. GIF animation is retained; videos play muted when visible and keep their original format.</p>
     <label>Selected media<select name="media_asset_id" data-media-selected><option value="">No creative selected</option>@if($selected)<option value="{{ $selected->id }}" selected>{{ $selected->name }}</option>@endif</select></label>
     <details data-creative-preview @unless($selected) hidden @endunless><summary>Preview selected creative</summary>
     <div data-preview-container>@if($selected)

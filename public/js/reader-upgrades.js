@@ -45,10 +45,11 @@
  const playback='IntersectionObserver'in window?new IntersectionObserver(entries=>{
   for(const entry of entries){
    const video=entry.target,state=states.get(video);
-   state.visible=entry.intersectionRatio>=.5;
+   // An unrestricted portrait creative may be taller than the viewport; any visible portion must be able to play.
+   state.visible=entry.isIntersecting;
    sync(video,state);
   }
- },{threshold:.5}):null;
+ },{threshold:0}):null;
  function sync(video,state){
   if(!state.visible||document.hidden){
    if(!video.paused){state.resume=true;video.pause();}

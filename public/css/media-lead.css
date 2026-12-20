@@ -67,7 +67,7 @@
 .theme-lead .block-shorts .story-image{aspect-ratio:9/16}
 .theme-lead .block-shorts .story h2,.theme-lead .block-grid4 .story h2{font-size:15px}
 .theme-lead .lead-ad{max-width:none;margin:0 0 15px;border-radius:5px;overflow:hidden}
-.theme-lead .ad-banner img{max-height:180px;object-fit:contain}
+.theme-lead .ad-banner img{height:auto;max-height:none;object-fit:contain}
 .theme-lead .demo-ad{min-height:0;aspect-ratio:11/1;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 22px;text-align:left;color:#142539;background:#e9f1fa}
 .theme-lead .demo-ad-1{background:var(--red);color:#fff}
 .theme-lead .demo-ad-2{background:#f7c84b;color:#172135}
