@@ -22,13 +22,17 @@
   const viewport=Math.floor(Math.min(window.innerHeight,root.clientHeight||window.innerHeight,window.visualViewport?.height||window.innerHeight));
   const available=Math.max(0,viewport-anchor-8);
   set(root,'--article-ad-anchor',anchor+'px');
+  // Portrait ads may grow wider than the ordinary 300px placement to use the
+  // available viewport height, while reserving most of the layout for reading.
+  const layoutWidth=layout?.clientWidth||root.clientWidth;
+  const widthLimit=Math.max(1,Math.floor(layoutWidth*(desktop.matches ? 0.4 : 1)));
   let railWidth=0;
   for(const banner of banners){
    if(banner.hidden)continue;
    const media=banner.querySelector('img,video');if(!media)continue;
    // Scale the WIDTH to fit the available height. Height remains auto, so
    // portrait images/videos never get an oversized letterboxed element.
-   const width=available>=120?Math.max(1,Math.min(300,Math.floor(available*ratio(media)))):300;
+   const width=available>=120?Math.max(1,Math.min(widthLimit,Math.floor(available*ratio(media)))):Math.min(300,widthLimit);
    set(banner,'--article-ad-fit-width',width+'px');
    railWidth=Math.max(railWidth,width);
   }

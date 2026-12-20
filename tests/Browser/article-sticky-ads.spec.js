@@ -40,6 +40,14 @@ test('top banner and viewport-fitted portrait video stay in place while the arti
  const second=await getPositions();
  expect(second.top).toBeCloseTo(first.top,0);
  expect(second.rail).toBeCloseTo(first.rail,0);
+ // A tall desktop viewport should not impose a fixed 300px width on the portrait.
+ await page.setViewportSize({width:1280,height:1250});
+ await expect.poll(()=>video.evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThan(300);
+ await expect.poll(()=>video.evaluate(el=>{
+  const anchor=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--article-ad-anchor'));
+  const available=Math.floor(Math.min(innerHeight,document.documentElement.clientHeight,visualViewport.height))-anchor-8;
+  return Math.abs(el.getBoundingClientRect().height-available);
+ })).toBeLessThan(4);
  await page.setViewportSize({width:390,height:800});
  await expect(vertical).not.toHaveAttribute('data-sticky-ad','');
  await expect(vertical).toHaveCSS('position','static');

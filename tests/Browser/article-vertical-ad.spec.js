@@ -24,7 +24,7 @@ test('published article portrait ad sits beside the article on desktop and stack
    return {article:article.toJSON(),sidebar:sidebar.toJSON(),image:image.toJSON(),frame:frame.toJSON(),available:Math.floor(Math.min(innerHeight,document.documentElement.clientHeight,visualViewport.height))-anchor-8,layout:layout.getBoundingClientRect().toJSON()};
   });
   expect(geometry.image.width).toBeGreaterThan(0);
-  expect(geometry.image.width).toBeLessThanOrEqual(300);
+  expect(geometry.image.width).toBeLessThanOrEqual(geometry.layout.width*(width>=1024 ? 0.4 : 1)+1);
   expect(Math.abs(geometry.image.height/geometry.image.width-3)).toBeLessThan(.02);
   expect(geometry.image.height).toBeLessThanOrEqual(geometry.available+1);
   expect(geometry.frame.height).toBeCloseTo(geometry.image.height,0);
@@ -34,7 +34,7 @@ test('published article portrait ad sits beside the article on desktop and stack
   if(width>=1024){
    expect(geometry.sidebar.left).toBeGreaterThanOrEqual(geometry.article.right+20);
    expect(Math.abs(geometry.sidebar.top-geometry.article.top)).toBeLessThanOrEqual(2);
-   expect(geometry.image.width).toBeCloseTo(Math.min(300,Math.floor(geometry.available/3)),0);
+   expect(geometry.image.width).toBeCloseTo(Math.min(Math.floor(geometry.layout.width*.4),Math.floor(geometry.available/3)),0);
    await expect(sidebar.locator('[data-article-vertical-ads]')).toHaveAttribute('data-sticky-ad','');
   }else{
    await expect(sidebar.locator('[data-article-vertical-ads]')).not.toHaveAttribute('data-sticky-ad','');
