@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 test('published article portrait ad sits beside the article on desktop and stacks on smaller screens',async({page})=>{
- for(const width of [320,768,1024,1280]){
+ for(const width of [320,768,1024,1280,1920]){
   await page.setViewportSize({width,height:800});
   await page.goto('/en/news/browser-test-article');
   const article=page.locator('.article-sidebar-main > article.article-page');
@@ -21,7 +21,7 @@ test('published article portrait ad sits beside the article on desktop and stack
    const image=layout.querySelector('[data-ad-slot="article_vertical"] img').getBoundingClientRect();
    const frame=layout.querySelector('[data-ad-slot="article_vertical"]').getBoundingClientRect();
    const anchor=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--article-ad-anchor'));
-   return {article:article.toJSON(),sidebar:sidebar.toJSON(),image:image.toJSON(),frame:frame.toJSON(),available:Math.floor(Math.min(innerHeight,document.documentElement.clientHeight,visualViewport.height))-anchor-8,layout:layout.getBoundingClientRect().toJSON()};
+   return {article:article.toJSON(),sidebar:sidebar.toJSON(),image:image.toJSON(),frame:frame.toJSON(),available:Math.floor(Math.min(innerHeight,document.documentElement.clientHeight,visualViewport.height))-anchor-8,viewportWidth:document.documentElement.clientWidth,layout:layout.getBoundingClientRect().toJSON()};
   });
   expect(geometry.image.width).toBeGreaterThan(0);
   expect(geometry.image.width).toBeLessThanOrEqual(geometry.layout.width*(width>=1024 ? 0.4 : 1)+1);
@@ -36,11 +36,14 @@ test('published article portrait ad sits beside the article on desktop and stack
    expect(Math.abs(geometry.sidebar.top-geometry.article.top)).toBeLessThanOrEqual(2);
    expect(Math.abs(geometry.image.width-Math.min(geometry.layout.width*.4,geometry.available/3))).toBeLessThan(1.1);
    expect(Math.abs(geometry.sidebar.width-geometry.image.width)).toBeLessThan(1);
+   expect(Math.abs(geometry.image.right-geometry.layout.right)).toBeLessThan(1);
+   expect(geometry.layout.left).toBeCloseTo(12,0);
+   expect(geometry.viewportWidth-geometry.image.right).toBeCloseTo(12,0);
    await expect(sidebar.locator('[data-article-vertical-ads]')).toHaveAttribute('data-sticky-ad','');
   }else{
    await expect(sidebar.locator('[data-article-vertical-ads]')).not.toHaveAttribute('data-sticky-ad','');
    expect(geometry.sidebar.top).toBeGreaterThanOrEqual(geometry.article.bottom);
-   expect(Math.abs(geometry.sidebar.left-geometry.layout.left)).toBeLessThanOrEqual(2);
+   expect(Math.abs((geometry.image.left-geometry.layout.left)-(geometry.layout.right-geometry.image.right))).toBeLessThan(2);
   }
  }
  // The JS failure handler hides a broken creative; an empty ad-only rail must collapse.
