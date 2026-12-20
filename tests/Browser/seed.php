@@ -12,6 +12,14 @@ app(\App\Tenancy\CurrentSite::class)->run($site,function()use($site,$user){
  $asset=\App\Models\MediaAsset::create(['user_id'=>$user->id,'name'=>'Browser test image','path'=>$path,'alt_text'=>'Browser test image']);
  $a=\App\Models\Article::create(['title'=>'Browser test article','source_language'=>'en','body'=>'<h2>Heading</h2><p>First paragraph.</p><p>Last paragraph.</p>','body_format'=>'html','status'=>'published','published_at'=>now()->subMinute(),'slug'=>'browser-test-article','category_id'=>\App\Models\Category::firstOrFail()->id,'user_id'=>$user->id,'image_path'=>$path,'inline_media'=>[['asset_id'=>$asset->id,'after'=>2,'caption_en'=>'Inline photo']]]);
 
+ // Real portrait ad fixture: verify the actual published article rail in the browser.
+ $adPath='sites/'.$site->id.'/library/browser-sidebar-portrait.png';
+ \Illuminate\Support\Facades\Storage::disk('local')->put($adPath,base64_decode('iVBORw0KGgoAAAANSUhEUgAAAB4AAABaCAIAAAAgm3GPAAAAOUlEQVR4nO3MMQEAAAgDIDW50X0tsA8C0LUVMqlYrVar1Wq1Wq1Wq9VqtVqtVqvVarVarVar1Wr1d17fATQh7O+oAAAAAElFTkSuQmCC'));
+ $adAsset=\App\Models\MediaAsset::create(['user_id'=>$user->id,'name'=>'Sidebar portrait creative','path'=>$adPath]);
+ \App\Models\Advertisement::create(['name'=>'Browser sidebar campaign','media_asset_id'=>$adAsset->id,'placement'=>'article_vertical','destination'=>'https://example.test','active'=>true,'starts_at'=>now()->subMinute()]);
+ $settings=array_replace(app(\App\Themes\Design::class)->defaults(),['vertical_slots'=>['article_vertical']]);
+ \App\Models\WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
+
  // Real bilingual homepage fixtures for headline overflow regression.
  foreach ([
   'en'=>'London community organisations announce new education, employment, housing and wellbeing initiatives for families across the United Kingdom, with additional services and practical guidance for residents throughout the coming months',

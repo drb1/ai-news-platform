@@ -1,0 +1,42 @@
+import {test,expect} from '@playwright/test';
+
+test('published article portrait ad sits beside the article on desktop and stacks on smaller screens',async({page})=>{
+ for(const width of [320,768,1024,1280]){
+  await page.setViewportSize({width,height:800});
+  await page.goto('/en/news/browser-test-article');
+  const article=page.locator('.article-sidebar-main > article.article-page');
+  const sidebar=page.locator('.article-sidebar-rail');
+  const ad=sidebar.locator('[data-ad-slot="article_vertical"]');
+  const creative=ad.locator('img');
+  await expect(article).toBeVisible();
+  await expect(ad).toHaveCount(1);
+  await expect(ad).toBeVisible();
+  await creative.scrollIntoViewIfNeeded();
+  await expect.poll(()=>creative.evaluate(img=>img.naturalWidth)).toBe(30);
+  await expect(creative).toHaveCSS('max-height','none');
+  const geometry=await page.locator('.article-sidebar-layout').evaluate(layout=>{
+   const article=layout.querySelector('article').getBoundingClientRect();
+   const sidebar=layout.querySelector('.article-sidebar-rail').getBoundingClientRect();
+   const image=layout.querySelector('[data-ad-slot="article_vertical"] img').getBoundingClientRect();
+   return {article:article.toJSON(),sidebar:sidebar.toJSON(),image:image.toJSON(),layout:layout.getBoundingClientRect().toJSON()};
+  });
+  expect(geometry.image.width).toBeGreaterThan(0);
+  expect(geometry.image.width).toBeLessThanOrEqual(300);
+  expect(Math.abs(geometry.image.height/geometry.image.width-3)).toBeLessThan(.02);
+  expect(geometry.image.left).toBeGreaterThanOrEqual(geometry.layout.left-1);
+  expect(geometry.image.right).toBeLessThanOrEqual(geometry.layout.right+1);
+  if(width>=1024){
+   expect(geometry.sidebar.left).toBeGreaterThanOrEqual(geometry.article.right+20);
+   expect(Math.abs(geometry.sidebar.top-geometry.article.top)).toBeLessThanOrEqual(2);
+   expect(geometry.image.width).toBeCloseTo(300,0);
+   expect(geometry.image.height).toBeGreaterThan(600);
+  }else{
+   expect(geometry.sidebar.top).toBeGreaterThanOrEqual(geometry.article.bottom);
+   expect(Math.abs(geometry.sidebar.left-geometry.layout.left)).toBeLessThanOrEqual(2);
+  }
+ }
+ // The JS failure handler hides a broken creative; an empty ad-only rail must collapse.
+ await page.locator('[data-ad-slot="article_vertical"]').evaluate(ad=>ad.hidden=true);
+ await expect(page.locator('.article-sidebar-rail')).toBeHidden();
+ await expect(page.locator('.article-sidebar-layout')).toHaveCSS('display','block');
+});
