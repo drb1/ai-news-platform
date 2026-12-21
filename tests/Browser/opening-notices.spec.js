@@ -7,10 +7,10 @@ test('opening notices use separate image-only dialogs, linked images and individ
   {id:4,version:1,rank:2,title:'Broken notice',image:'/notice-fixture-broken.png'},
   {id:1,version:1,rank:1,title:'First notice',image:'/notice-fixture-tall.png',link:'https://example.test/notice-destination',body:'Hidden first message',video:'https://example.test/video.mp4'}
  ];
- await page.route('**/website-notices',r=>r.fulfill({json:{notices}}));
- await page.route('**/notice-fixture-*.png',r=>{
+ await context.route('**/website-notices',r=>r.fulfill({json:{notices}}));
+ await context.route('**/notice-fixture-*.png',r=>{
   if(r.request().url().endsWith('broken.png'))return r.fulfill({status:404,body:'Missing image'});
-  const tall=r.request().url().endsWith('tall.png'),width=tall?800:1200,height=tall?1000:400;
+  const tall=r.request().url().endsWith('tall.png'),small=r.request().url().endsWith('small.png'),width=small?200:tall?800:1200,height=small?240:tall?1000:400;
   return r.fulfill({contentType:'image/svg+xml',body:`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#16443d"/></svg>`});
  });
  await context.route('https://example.test/notice-destination',r=>r.fulfill({contentType:'text/plain',body:'Destination'}));
@@ -32,13 +32,15 @@ test('opening notices use separate image-only dialogs, linked images and individ
   const g=await dialog.evaluate(el=>{
    const d=el.getBoundingClientRect(),i=el.querySelector('img').getBoundingClientRect(),b=el.querySelector('button').getBoundingClientRect();
    const img=el.querySelector('img');
-   return {d:d.toJSON(),i:i.toJSON(),b:b.toJSON(),naturalRatio:img.naturalWidth/img.naturalHeight,viewportWidth:innerWidth,viewportHeight:innerHeight};
+   return {d:d.toJSON(),i:i.toJSON(),b:b.toJSON(),naturalWidth:img.naturalWidth,naturalRatio:img.naturalWidth/img.naturalHeight,viewportWidth:innerWidth,viewportHeight:innerHeight};
   });
   expect(g.d.width).toBeCloseTo(g.i.width,0);
   expect(g.d.height).toBeCloseTo(g.i.height,0);
   expect(g.i.width/g.i.height).toBeCloseTo(g.naturalRatio,2);
-  expect(g.i.width).toBeLessThanOrEqual(g.viewportWidth-23);
-  expect(g.i.height).toBeLessThanOrEqual(g.viewportHeight-23);
+  expect(g.i.width).toBeLessThanOrEqual(g.viewportWidth-11);
+  expect(g.i.height).toBeLessThanOrEqual(g.viewportHeight-11);
+  const expectedWidth=Math.min(Math.ceil(g.naturalWidth*1.15),g.viewportWidth-12,(g.viewportHeight-12)*g.naturalRatio);
+  expect(Math.abs(g.i.width-expectedWidth)).toBeLessThanOrEqual(1.5);
   expect(g.b.right).toBeLessThanOrEqual(g.d.right);
   expect(g.b.top).toBeGreaterThanOrEqual(g.d.top);
  };
@@ -60,7 +62,55 @@ test('opening notices use separate image-only dialogs, linked images and individ
  await checkSize(second);
  await page.keyboard.press('Escape');
  await expect(opened).toHaveCount(0);
- await expect.poll(()=>page.evaluate(()=>JSON.parse(sessionStorage.getItem('opening-notices-v1')||'[]'))).toEqual(['127.0.0.1:8000:1:1','127.0.0.1:8000:2:1']);
+ await expect.poll(()=>page.evaluate(()=>[1,2].map(id=>localStorage.getItem('opening-notices-dismissed-v2:'+id)))).toEqual(['1','1']);
  await Promise.all([page.waitForResponse('**/website-notices'),page.reload()]);
  await expect(opened).toHaveCount(0);
+
+ // A different tab has a fresh session but must remember the article
+ // dismissals on the home page, even after the existing notice is edited.
+ notices[0].version=2;
+ notices[3].version=2;
+ notices.push({id:5,version:1,rank:4,title:'New notice',image:'/notice-fixture-small.png'});
+ const home=await context.newPage();
+ await home.goto('/en');
+ const newNotice=home.locator('dialog.opening-notices[open]');
+ await expect(newNotice).toHaveAttribute('data-notice-id','5');
+ await expect(newNotice.locator('img')).toHaveAttribute('alt','New notice');
+ await checkSize(newNotice);
+ expect(await newNotice.locator('img').evaluate(img=>img.getBoundingClientRect().width)).toBeCloseTo(230,0);
+ await newNotice.getByRole('button',{name:'Close notice'}).click();
+ await expect.poll(()=>home.evaluate(()=>localStorage.getItem('opening-notices-dismissed-v2:5'))).toBe('1');
+
+ // Navigating from the homepage to an article must not repeat that notice.
+ // Capture image requests so suppression is verified after the API responds.
+ const repeated=[];
+ home.on('request',request=>{if(/notice-fixture-(tall|wide|small)\.png/.test(request.url()))repeated.push(request.url())});
+ await Promise.all([home.waitForResponse('**/website-notices'),home.goto('/en/news/browser-test-article')]);
+ await home.waitForLoadState('networkidle');
+ await expect(newNotice).toHaveCount(0);
+ expect(repeated).toEqual([]);
+ await home.close();
+});
+
+test('previous session dismissals are migrated and simultaneous tabs sync on close',async({page,context})=>{
+ await page.addInitScript(()=>sessionStorage.setItem('opening-notices-v1',JSON.stringify([location.host+':41:1'])));
+ const notices=[
+  {id:41,version:8,rank:1,title:'Previously dismissed',image:'/notice-fixture-legacy.png'},
+  {id:42,version:1,rank:2,title:'Open in both tabs',image:'/notice-fixture-shared.png'}
+ ];
+ await context.route('**/website-notices',r=>r.fulfill({json:{notices}}));
+ await context.route('**/notice-fixture-*.png',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240"><rect width="100%" height="100%" fill="#16443d"/></svg>'}));
+ await page.goto('/en');
+ const first=page.locator('dialog.opening-notices[open]');
+ await expect(first).toHaveAttribute('data-notice-id','42');
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem('opening-notices-dismissed-v2:41'))).toBe('1');
+ const other=await context.newPage();
+ await other.goto('/en/news/browser-test-article');
+ const second=other.locator('dialog.opening-notices[open]');
+ await expect(second).toHaveAttribute('data-notice-id','42');
+ await second.getByRole('button',{name:'Close notice'}).click();
+ await expect(second).toHaveCount(0);
+ await expect(first).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>localStorage.getItem('opening-notices-dismissed-v2:42'))).toBe('1');
+ await other.close();
 });
