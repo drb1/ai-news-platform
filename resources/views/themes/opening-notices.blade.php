@@ -5,5 +5,5 @@
   <button type="button" data-notice-close aria-label="{{ \App\Themes\Edition::say('सूचना बन्द गर्नुहोस्','Close notice') }}" autofocus>×</button>
  </dialog>
 </template>
-<script src="/js/opening-notices.js?v=2" defer></script>
+<script src="/js/opening-notices.js?v=3" defer></script>
 @endunless
