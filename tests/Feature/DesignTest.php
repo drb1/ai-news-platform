@@ -203,4 +203,25 @@ class DesignTest extends TestCase {
    $this->get($home)->assertOk()->assertSee('Dynamic header heading')->assertDontSee('id="shorts-feed"',false)->assertDontSee('id="homepage-youtube"',false);
   }
  }
+
+ public function test_article_metadata_has_independent_published_theme_controls():void{
+  [$s,$owner]=$this->publisher();
+  app(CurrentSite::class)->run($s,function()use($owner){
+   Article::create(['category_id'=>Category::firstOrFail()->id,'user_id'=>$owner->id,'slug'=>'metadata-story','title'=>'Metadata story','body'=>'Public story content','status'=>'published','published_at'=>now()->subMinute()]);
+  });
+  $article=$this->url($s,'/news/metadata-story');$url=$this->url($s,'/newsroom/design');
+  $this->get($article)->assertOk()->assertDontSee('article-category-label',false)->assertDontSee('class="article-author"',false)->assertDontSee('class="article-date"',false)->assertSee('article-reading-time',false);
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('name="article_show_category"',false)->assertSee('name="article_show_author"',false)->assertSee('name="article_show_date"',false);
+  $this->post($url.'/draft',$this->data()+['article_show_date'=>1])->assertRedirect()->assertSessionHasNoErrors();
+  $this->get($article)->assertOk()->assertDontSee('class="article-date"',false);
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $this->get($article)->assertOk()->assertSee('class="article-date"',false)->assertDontSee('class="article-author"',false)->assertDontSee('article-category-label',false);
+  $revision=2;
+  foreach(array_keys(\App\Themes\Design::TEMPLATES) as $template){
+   $this->post($url.'/draft',array_replace($this->data($revision),['template'=>$template,'article_show_date'=>0,'article_show_author'=>1,'article_show_category'=>1]))->assertRedirect()->assertSessionHasNoErrors();$revision++;
+   $this->post($url.'/publish',['revision'=>$revision])->assertRedirect();$revision++;
+   $this->get($article)->assertOk()->assertSee('class="article-author"',false)->assertSee('article-category-label',false)->assertDontSee('class="article-date"',false)->assertSee('article-reading-time',false);
+  }
+  $this->post($url.'/draft',$this->data($revision)+['article_show_author'=>'invalid'])->assertSessionHasErrors('article_show_author');
+ }
 }

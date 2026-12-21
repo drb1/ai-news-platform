@@ -14,6 +14,7 @@ Route::get('/en/category/{category:slug}',[NewsController::class,'category'])->m
 Route::get('/en/search',[NewsController::class,'search'])->middleware('throttle:60,1')->name('search.en');
 Route::get('/en/news/{article:slug}',[NewsController::class,'english'])->name('article.en');
 Route::get('/news/{article:slug}/image',[NewsController::class,'image'])->name('article.image');
+Route::get('/news/{article:slug}/share-image/{edition}.jpg',[NewsController::class,'shareImage'])->whereIn('edition',['ne','en'])->name('article.shareImage');
 Route::get('/news/{article:slug}/audio',[NewsController::class,'audio'])->name('article.audio');
 Route::get('/archives/{legacy}',[NewsController::class,'legacy'])->whereNumber('legacy')->name('legacy');
 Route::get('/en/archives/{legacy}',[NewsController::class,'legacyTranslation'])->whereNumber('legacy')->name('legacy.en');
@@ -114,7 +115,19 @@ Route::post('/newsletter/confirm/{token}',[\App\Http\Controllers\NewsletterContr
 Route::get('/newsletter/unsubscribe/{token}',[\App\Http\Controllers\NewsletterController::class,'unsubscribeForm'])->where('token','[a-f0-9]{64}')->name('newsletter.unsubscribe');
 Route::post('/newsletter/unsubscribe/{token}',[\App\Http\Controllers\NewsletterController::class,'unsubscribe'])->where('token','[a-f0-9]{64}')->middleware('throttle:10,1')->name('newsletter.unsubscribe.submit');
 Route::middleware(['auth','editor'])->prefix('newsroom')->group(function(){Route::get('/reader-settings',[\App\Http\Controllers\NewsletterController::class,'index'])->name('publisher.readerSettings');Route::post('/reader-settings',[\App\Http\Controllers\NewsletterController::class,'settings'])->name('publisher.readerSettings.save');});
-Route::get('/robots.txt',function(){ $site=app(\App\Tenancy\CurrentSite::class)->get();$allow=app()->environment('production')&&config('lnn.deployment_role')==='production'&&$site->search_indexing;return response($allow?"User-agent: *\nDisallow: /newsroom/\nDisallow: /platform-admin/\nDisallow: /reader/\nDisallow: /newsletter/\nDisallow: /login\nDisallow: /forgot-password\nDisallow: /reset-password/\nSitemap: ".route('sitemap')."\n":"User-agent: *\nDisallow: /\n",200,['Content-Type'=>'text/plain; charset=UTF-8']);})->name('robots');
+Route::get('/robots.txt',function(){
+ $site=app(\App\Tenancy\CurrentSite::class)->get();
+ $allow=app()->environment('production')&&config('lnn.deployment_role')==='production'&&$site->search_indexing;
+ $rules=$allow?"User-agent: *\nDisallow: /newsroom/\nDisallow: /platform-admin/\nDisallow: /reader/\nDisallow: /newsletter/\nDisallow: /login\nDisallow: /forgot-password\nDisallow: /reset-password/\nSitemap: ".route('sitemap')."\n":"User-agent: *\nDisallow: /\n";
+ // Permit link-preview requests for public articles without enabling search
+ // indexing on a pre-launch or intentionally non-indexed publisher.
+ if(!$allow){
+  $rules.="\n";
+  foreach(['facebookexternalhit','Facebot','Twitterbot','LinkedInBot','WhatsApp','TelegramBot','Discordbot','Slackbot-LinkExpanding','Pinterestbot'] as $bot)$rules.="User-agent: ".$bot."\n";
+  $rules.="Disallow: /\nAllow: /news/\nAllow: /en/news/\nAllow: /archives/\nAllow: /en/archives/\nAllow: /ne/archives/\n";
+ }
+ return response($rules,200,['Content-Type'=>'text/plain; charset=UTF-8']);
+})->name('robots');
 
 Route::prefix('newsroom')->name('admin.')->middleware(['auth','editor'])->group(function(){Route::get('/articles/{article}/translations/{output}/edit',[\App\Http\Controllers\TranslationEditController::class,'edit'])->name('translationEdit');Route::post('/articles/{article}/translations/{output}/edit',[\App\Http\Controllers\TranslationEditController::class,'save'])->name('translationSave');});
 

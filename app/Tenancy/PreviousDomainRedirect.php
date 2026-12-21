@@ -12,7 +12,7 @@ final class PreviousDomainRedirect
 {
     private const PUBLIC_ROUTES = [
         'home', 'home.en', 'shorts', 'shorts.en', 'category', 'category.en',
-        'article', 'article.en', 'article.image', 'article.audio', 'article.inlineImage',
+        'article', 'article.en', 'article.image', 'article.shareImage', 'article.audio', 'article.inlineImage',
         'legacy', 'legacy.en', 'legacy.ne', 'search', 'search.en',
         'about', 'about.en', 'team', 'team.en', 'contact', 'contact.en',
         'privacy', 'privacy.en', 'terms', 'terms.en',
