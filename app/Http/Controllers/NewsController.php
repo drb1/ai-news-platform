@@ -63,6 +63,15 @@ class NewsController {
  }
  public function inlineImage(Article $article,int $asset){$article=$this->getPublic($article,[],[]);abort_unless(in_array($asset,array_map('intval',array_column(array_merge($article->inline_media??[],$article->retained_translation['inline_media']??[]),'asset_id')),true),404);$media=\App\Models\MediaAsset::findOrFail($asset);return $this->publicImageResponse($media->path);}
  public function image(Article $article){$edition=request('edition');$article=$this->getPublic($article,[],in_array($edition,['en','ne'],true)?['translation']:[]);$path=request('edition')==='en'?$article->editionImage(true):(request('edition')==='ne'?$article->editionImage(false):$article->image_path);abort_unless($path,404);return $this->publicImageResponse($path);}
+ public function shareImage(Article $article,string $edition){
+  $english=$edition==='en';$article=$this->getPublic($article,[],['translation']);
+  abort_unless($article->hasEdition($english),404);
+  try{return app(\App\Editorial\ArticleSocialPreview::class)->response($article,$english);}
+  catch(\League\Flysystem\FilesystemException|\Aws\Exception\AwsException $e){
+   \Illuminate\Support\Facades\Log::warning('Social image storage temporarily unavailable',['website_id'=>app(\App\Tenancy\CurrentSite::class)->id(),'exception'=>$e::class]);
+   return response('Image temporarily unavailable.',503,['Cache-Control'=>'private, no-store','Retry-After'=>'30','Content-Type'=>'text/plain']);
+  }
+ }
  private function publicImageResponse(string $path){
   $width=\App\Editorial\NewsImage::requestedWidth();
   try{$target=app(\App\Editorial\NewsImage::class)->path($path,$width);}

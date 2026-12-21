@@ -11,47 +11,52 @@
     $audioKind=$english?'audio_en':'audio';
     $audio=$article->approved($audioKind);
     if($audio&&!\App\Editorial\Narration::matches($article,$audioKind,$audio->payload))$audio=null;
-    $shareUrl=$article->publicUrl($english);
+    $shareUrl=\App\Editorial\ArticleSocialPreview::articleUrl($article,$english);
     $shareDescription=\Illuminate\Support\Str::limit(($original && $article->seo_description)?$article->seo_description:\App\Editorial\ArticleText::plain($body,$format),160);
     $editionImage=$article->editionImage($english);$editionCredit=$article->editionCredit($english);
-    $shareImage=$editionImage?\App\Editorial\CentralMedia::featured($article,$english,true,false):null;
+    $readerImage=$editionImage?\App\Editorial\CentralMedia::featured($article,$english,true,false):null;
+    $shareImage=\App\Editorial\ArticleSocialPreview::imageUrl($article,$english);
     $shareSite=app(\App\Themes\Design::class)->current()['name'];
 @endphp
 @section('lang', $english?'en':'ne')
 @section('title', $headline.' | '.app(\App\Themes\Design::class)->current()['name'])
 @section('description', $shareDescription)
 @section('meta')
-<script src="/js/article-sticky-ads.js?v=4" defer></script>
-@include('themes.breadcrumbs-json',['crumbs'=>[['name'=>$english?'Home':'गृहपृष्ठ','url'=>route($english?'home.en':'home')],['name'=>$english?$article->category->name_en:$article->category->name_ne,'url'=>route($english?'category.en':'category',$article->category->slug)],['name'=>$headline,'url'=>$shareUrl]]])
-@if(!$article->is_demo)
-<script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
-@endif
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="{{ $shareSite }}">
 <meta property="og:title" content="{{ $headline }}">
 <meta property="og:description" content="{{ $shareDescription }}">
 <meta property="og:url" content="{{ $shareUrl }}">
 <meta property="og:locale" content="{{ $english?'en_GB':'ne_NP' }}">
-@if($shareImage)
-    <meta property="og:image" content="{{ $shareImage }}">
-    <meta property="og:image:alt" content="{{ $headline }}">
+<meta property="og:image" content="{{ $shareImage }}">
+@if(str_starts_with($shareImage,'https://'))
+<meta property="og:image:secure_url" content="{{ $shareImage }}">
 @endif
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="{{ \App\Editorial\ArticleSocialPreview::WIDTH }}">
+<meta property="og:image:height" content="{{ \App\Editorial\ArticleSocialPreview::HEIGHT }}">
+<meta property="og:image:alt" content="{{ $headline }}">
 <meta property="article:published_time" content="{{ $article->published_at->toAtomString() }}">
-<meta name="twitter:card" content="{{ $shareImage?'summary_large_image':'summary' }}">
+<meta property="article:modified_time" content="{{ $article->updated_at->toAtomString() }}">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="{{ $headline }}">
 <meta name="twitter:description" content="{{ $shareDescription }}">
-@if($shareImage)
-    <meta name="twitter:image" content="{{ $shareImage }}">
-@endif
+<meta name="twitter:image" content="{{ $shareImage }}">
+<meta name="twitter:image:alt" content="{{ $headline }}">
 @if($article->is_demo)
 <meta name="robots" content="noindex,nofollow">
 @endif
 <link rel="canonical" href="{{ $shareUrl }}">
 @if($article->hasEdition(false))
-<link rel="alternate" hreflang="ne" href="{{ $article->publicUrl(false) }}">
+<link rel="alternate" hreflang="ne" href="{{ \App\Editorial\ArticleSocialPreview::articleUrl($article,false) }}">
 @endif
 @if($article->hasEdition(true))
-<link rel="alternate" hreflang="en" href="{{ $article->publicUrl(true) }}">
+<link rel="alternate" hreflang="en" href="{{ \App\Editorial\ArticleSocialPreview::articleUrl($article,true) }}">
+@endif
+<script src="/js/article-sticky-ads.js?v=4" defer></script>
+@include('themes.breadcrumbs-json',['crumbs'=>[['name'=>$english?'Home':'गृहपृष्ठ','url'=>route($english?'home.en':'home')],['name'=>$english?$article->category->name_en:$article->category->name_ne,'url'=>route($english?'category.en':'category',$article->category->slug)],['name'=>$headline,'url'=>$shareUrl]]])
+@if(!$article->is_demo)
+<script type="application/ld+json">{!! json_encode(['@context'=>'https://schema.org','@type'=>'NewsArticle','headline'=>$headline,'description'=>$shareDescription,'datePublished'=>$article->published_at->toAtomString(),'dateModified'=>$article->updated_at->toAtomString(),'inLanguage'=>$english?'en':'ne','mainEntityOfPage'=>$shareUrl,'author'=>['@type'=>'Person','name'=>$article->byline()],'publisher'=>['@type'=>'Organization','name'=>$shareSite],'image'=>$shareImage?[$shareImage]:[]],JSON_UNESCAPED_UNICODE|JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT|JSON_THROW_ON_ERROR) !!}</script>
 @endif
 @endsection
 @section('content')
@@ -82,9 +87,19 @@
 @endif
 <article class="article-page" data-gallery>
     @include('advertisement',['placement'=>'article_top'])
-    <a class="eyebrow" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a><h1>{{ $headline }}</h1>
+    @if($articleDesign['article_show_category'])
+        <a class="eyebrow article-category-label" href="{{ \App\Themes\Edition::route('category',$article->category->slug) }}">{{ $english?$article->category->name_en:$article->category->name_ne }}</a>
+    @endif
+    <h1>{{ $headline }}</h1>
 @if($article->sponsor_name)<div class="sponsored-disclosure">{{ $english?'Sponsored content · Paid partnership with':'प्रायोजित सामग्री · प्रायोजक' }} <strong>{{ $article->sponsor_name }}</strong>@if($article->sponsor_url) · <a href="{{ $article->sponsor_url }}" rel="sponsored noopener noreferrer" target="_blank">{{ $english?'Sponsor website':'प्रायोजकको वेबसाइट' }}</a>@endif</div>@endif
-<div class="article-utility"><div class="article-meta"><div class="article-byline-date"><span class="article-author">{{ $article->byline() }}</span><time datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} {{ $article->published_at->copy()->setTimezone(\App\Themes\Edition::timezone())->format('T') }}</time></div><span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
+<div class="article-utility"><div class="article-meta">
+@if($articleDesign['article_show_author']||$articleDesign['article_show_date'])
+    <div class="article-byline-date">
+        @if($articleDesign['article_show_author'])<span class="article-author">{{ $article->byline() }}</span>@endif
+        @if($articleDesign['article_show_date'])<time class="article-date" datetime="{{ $article->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($article->published_at,false,true) }} {{ $article->published_at->copy()->setTimezone(\App\Themes\Edition::timezone())->format('T') }}</time>@endif
+    </div>
+@endif
+<span class="article-reading-time" title="{{ $english?'Estimated reading time':'अनुमानित पढ्ने समय' }}"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>{{ $readingLabel }}</span></span></div>
 @include('themes.share')
 @if($translation)<a class="button secondary edition-article" href="{{ $article->publicUrl(!$english) }}">{{ $english?'नेपालीमा पढ्नुहोस्':'Read in English' }} ↗</a>@endif
 </div>
@@ -95,7 +110,7 @@
     @include('themes.article-video',['videoId'=>$article->youtube_id,'videoTitle'=>$headline])
 @elseif($editionImage)
     <figure>
-        <img class="article-image" @if($responsiveSources=\App\Editorial\NewsImage::srcset($shareImage)) srcset="{{ $responsiveSources }}" sizes="(max-width: 900px) 96vw, 900px" @endif src="{{ $shareImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
+        <img class="article-image" @if($responsiveSources=\App\Editorial\NewsImage::srcset($readerImage)) srcset="{{ $responsiveSources }}" sizes="(max-width: 900px) 96vw, 900px" @endif src="{{ $readerImage }}" alt="{{ $headline }}" data-gallery-image decoding="async" fetchpriority="high">
         @if($editionCredit)
             <figcaption>{{ $editionCredit==='AI-generated illustration'?($english?'Digitally generated illustration (not a photograph)':'डिजिटल रूपमा सिर्जित चित्र (वास्तविक तस्बिर होइन)'):'Photo: '.$editionCredit }}</figcaption>
         @endif
@@ -124,9 +139,6 @@
     @endforeach
     </ul>
 </section>
-@endif
-@if(!$original && !$article->is_demo)
-    <p class="disclosure">{{ $english?'Translated edition.':'अनूदित संस्करण।' }}</p>
 @endif
 
 <div class="article-body formatted">
