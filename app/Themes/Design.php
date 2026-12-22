@@ -14,17 +14,20 @@ class Design {
  public static function adLabel(string $slot):string{return $slot==='article_vertical'?'Article vertical right':ucfirst(str_replace('_',' ',$slot));}
  public static function allSlots():array{return array_merge(self::SLOTS,self::CATEGORY_SLOTS,self::SQUARE_SLOTS,self::READER_SLOTS,self::VERTICAL_SLOTS);}
  public static function adSize(string $slot):string{return in_array($slot,self::VERTICAL_SLOTS,true)?'300 × 600 px':(in_array($slot,self::SQUARE_SLOTS,true)?'300 × 300 px':'1200 × 100 px');}
+ public const CARD_METADATA=['card_show_category'=>'Category label','card_show_date'=>'Publication date','card_show_author'=>'Author name'];
+ public static function cardMetadataDefaults(string $template):array{return array_fill_keys(array_keys(self::CARD_METADATA),$template!=='lead');}
+ public static function showCard(string $field):bool{return (bool)(app(self::class)->current()['card_show_'.$field]??false);}
  public const ARTICLE_METADATA=['article_show_category'=>'Category label','article_show_date'=>'Publication date','article_show_author'=>'Author name'];
  public static function articleMetadataDefaults(string $template):array{
   return array_fill_keys(array_keys(self::ARTICLE_METADATA),$template!=='lead');
  }
  public function settings(array $stored=[]):array{
   $defaults=$this->defaults();
-  return array_replace($defaults,self::articleMetadataDefaults($stored['template']??$defaults['template']),$stored);
+  return array_replace($defaults,self::articleMetadataDefaults($stored['template']??$defaults['template']),self::cardMetadataDefaults($stored['template']??$defaults['template']),$stored);
  }
  public function defaults():array{
   $s=app(CurrentSite::class)->get();
-  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'recovery_placeholder_asset_id'=>$s->publisher_profile['recovery_placeholder_asset_id']??null,'logo_shape'=>'original','logo_trim'=>0,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true,'hero_youtube_id'=>null,'hero_video_mode'=>'latest','headline_layout'=>'briefing','category_slots'=>self::CATEGORY_SLOTS,'square_slots'=>self::SQUARE_SLOTS,'vertical_slots'=>[],'reader_slots'=>self::READER_SLOTS]+self::articleMetadataDefaults('lead');
+  return ['template'=>'lead','name'=>$s->name,'tagline'=>$s->tagline??'','accent'=>'#b4232b','header'=>'#142539','logo_id'=>null,'recovery_placeholder_asset_id'=>$s->publisher_profile['recovery_placeholder_asset_id']??null,'logo_shape'=>'original','logo_trim'=>0,'menu_mode'=>'all','menu'=>[],'sections'=>[],'slots'=>['home_top','article_bottom'],'footer'=>'','show_date'=>true,'hero_youtube_id'=>null,'hero_video_mode'=>'latest','headline_layout'=>'briefing','category_slots'=>self::CATEGORY_SLOTS,'square_slots'=>self::SQUARE_SLOTS,'vertical_slots'=>[],'reader_slots'=>self::READER_SLOTS]+self::articleMetadataDefaults('lead')+self::cardMetadataDefaults('lead');
  }
  /** Select the first item in the newest-published YouTube feed across both editions.
   * No category, featured flag or translation requirement; tenant scope is enforced by Article.

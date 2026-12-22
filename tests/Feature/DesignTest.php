@@ -224,4 +224,33 @@ class DesignTest extends TestCase {
   }
   $this->post($url.'/draft',$this->data($revision)+['article_show_author'=>'invalid'])->assertSessionHasErrors('article_show_author');
  }
+
+ public function test_card_controls_apply_to_home_and_category_without_changing_article_controls():void{
+  [$s,$owner]=$this->publisher();
+  $cat=app(CurrentSite::class)->run($s,function()use($owner){
+   $cat=Category::firstOrFail();
+   for($i=0;$i<5;$i++)Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'card-controls-'.$i,'title'=>'Card controls '.$i,'body'=>'Public story','status'=>'published','published_at'=>now()->subMinutes($i+1)]);
+   return $cat;
+  });
+  $home=$this->url($s,'/');$category=$this->url($s,'/category/'.$cat->slug);$url=$this->url($s,'/newsroom/design');
+  foreach([$home,$category] as $page)$this->get($page)->assertOk()->assertSee('Card controls')->assertDontSee('data-card-meta=',false);
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('name="card_show_author"',false)->assertSee('name="card_show_date"',false)->assertSee('name="card_show_category"',false);
+  $revision=0;
+  foreach(array_keys(\App\Themes\Design::TEMPLATES) as $template){
+   $payload=array_replace($this->data($revision),['template'=>$template,'card_show_author'=>1,'card_show_date'=>0,'card_show_category'=>1,'article_show_author'=>0,'article_show_date'=>0,'article_show_category'=>0]);
+   $this->post($url.'/draft',$payload)->assertRedirect()->assertSessionHasNoErrors();$revision++;
+   $this->get($category)->assertOk()->assertDontSee('data-card-meta=',false);
+   $this->post($url.'/publish',['revision'=>$revision])->assertRedirect();$revision++;
+   foreach([$home,$category] as $page)$this->get($page)->assertOk()->assertSee('data-card-meta="author"',false)->assertSee('data-card-meta="category"',false)->assertDontSee('data-card-meta="date"',false);
+   $this->get($this->url($s,'/news/card-controls-0'))->assertOk()->assertDontSee('class="article-author"',false)->assertDontSee('article-category-label',false)->assertDontSee('class="article-date"',false);
+   $payload=array_replace($payload,['revision'=>$revision,'card_show_author'=>0,'card_show_date'=>1,'card_show_category'=>0]);
+   $this->post($url.'/draft',$payload)->assertRedirect()->assertSessionHasNoErrors();$revision++;
+   $this->post($url.'/publish',['revision'=>$revision])->assertRedirect();$revision++;
+   foreach([$home,$category] as $page)$this->get($page)->assertOk()->assertSee('data-card-meta="date"',false)->assertDontSee('data-card-meta="author"',false)->assertDontSee('data-card-meta="category"',false);
+   $payload=array_replace($payload,['revision'=>$revision,'card_show_date'=>0]);
+   $this->post($url.'/draft',$payload)->assertRedirect()->assertSessionHasNoErrors();$revision++;
+   $this->post($url.'/publish',['revision'=>$revision])->assertRedirect();$revision++;
+   foreach([$home,$category] as $page)$this->get($page)->assertOk()->assertDontSee('data-card-meta=',false);
+  }
+ }
 }

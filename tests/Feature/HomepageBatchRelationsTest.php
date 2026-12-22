@@ -20,7 +20,7 @@ final class HomepageBatchRelationsTest extends TestCase{
     $sections[]=['category_id'=>$category->id,'layout'=>'grid4','title'=>$category->name_ne,'title_en'=>$category->name_en];
     for($i=0;$i<3;$i++)Article::create(['category_id'=>$category->id,'user_id'=>$author->id,'slug'=>'batch-'.$category->id.'-'.$i,'title'=>'Batch marker '.$category->id.' '.$i,'body'=>'Article body','status'=>'published','published_at'=>now()->subMinutes($i+1)]);
    }
-   $settings=array_replace(app(Design::class)->defaults(),['sections'=>$sections]);
+   $settings=array_replace(app(Design::class)->defaults(),['card_show_author'=>true,'card_show_category'=>true,'card_show_date'=>true,'sections'=>$sections]);
    WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
   });
   config(['lnn.public_feed_ttl'=>60]);

@@ -1,7 +1,7 @@
 @if($d['template']==='wire')
 <section class="theme-section wire-board"><div class="section-heading"><h1>{{ \App\Themes\Edition::say('मुख्य समाचार','Top stories') }}</h1></div>
 @foreach($articles->take(8) as $item)
-<article class="wire-row"><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at,false,true) }}</time><div><span class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span><h2><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2><span class="story-meta">{{ $item->byline() }}</span></div>
+<article class="wire-row" @if(!\App\Themes\Design::showCard('date')) style="--wire-columns:minmax(0,1fr) 132px" @endif>@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at,false,true) }}</time>@endif<div>@if(\App\Themes\Design::showCard('category'))<span data-card-meta="category" class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@endif<h2><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2>@if(\App\Themes\Design::showCard('author'))<span data-card-meta="author" class="story-meta">{{ $item->byline() }}</span>@endif</div>
 <a class="wire-thumb" href="{{ \App\Themes\Edition::route('article',$item) }}">@include('themes.story-thumbnail',['item'=>$item])</a>
 </article>
 @endforeach
