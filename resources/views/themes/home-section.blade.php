@@ -59,7 +59,8 @@
                 <div class="editorial-rows">
                     @foreach($stories as $item)
                         <article class="editorial-row story {{ $loop->even?'row-reverse':'' }}" data-reveal>
-                            @if(\App\Themes\Design::showCard('date')||\App\Themes\Design::showCard('author'))<div class="row-date story-meta">@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time>@endif@if(\App\Themes\Design::showCard('author'))<span data-card-meta="author">{{ $item->byline() }}</span>@endif</div>@endif
+                            @if(\App\Themes\Design::showCard('date')||\App\Themes\Design::showCard('author'))<div class="row-date story-meta">@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time>@endif
+@if(\App\Themes\Design::showCard('author'))<span data-card-meta="author">{{ $item->byline() }}</span>@endif</div>@endif
                             <div class="row-copy"><h2><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2><a class="row-more" href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::say('विस्तृतमा','Read more') }} <span>→</span></a></div>
                             <a class="row-picture story-image" href="{{ \App\Themes\Edition::route('article',$item) }}" aria-label="{{ \App\Themes\Edition::title($item) }}">
                                 @include('themes.story-thumbnail',['item'=>$item])

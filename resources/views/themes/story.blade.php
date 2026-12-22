@@ -26,7 +26,8 @@
         </a>
     @endif
     <div class="story-content">
-        @if(\App\Themes\Design::showCard('category'))<span data-card-meta="category" class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@endif@if($item->image_credit==='AI-generated illustration') <span class="story-meta">{{ \App\Themes\Edition::say('डिजिटल रूपमा सिर्जित चित्र','Digitally generated illustration') }}</span>@endif
+        @if(\App\Themes\Design::showCard('category'))<span data-card-meta="category" class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@endif
+@if($item->image_credit==='AI-generated illustration') <span class="story-meta">{{ \App\Themes\Edition::say('डिजिटल रूपमा सिर्जित चित्र','Digitally generated illustration') }}</span>@endif
         <h2>
             @if($isShort)
                 <button type="button" class="short-title-trigger">{{ $storyTitle }}</button>

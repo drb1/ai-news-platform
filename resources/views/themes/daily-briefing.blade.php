@@ -12,7 +12,8 @@
   <div class="briefing-kicker"><span class="briefing-marker"></span>{{ \App\Themes\Edition::say('प्रमुख समाचार','Top story') }} @if(\App\Themes\Design::showCard('category'))<span data-card-meta="category" class="briefing-category">{{ \App\Themes\Edition::category($lead->category) }}</span>@endif</div>
   <a class="briefing-image" href="{{ \App\Themes\Edition::route('article',$lead) }}" aria-label="{{ \App\Themes\Edition::title($lead) }}">@include('themes.story-thumbnail',['item'=>$lead,'priorityImage'=>true])</a>
   <h1><a href="{{ \App\Themes\Edition::route('article',$lead) }}">{{ \App\Themes\Edition::title($lead) }}</a></h1>
-  @if(\App\Themes\Design::showCard('date')||\App\Themes\Design::showCard('author'))<div class="story-meta briefing-meta">@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $lead->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($lead->published_at,false,true) }}</time>@endif@if(\App\Themes\Design::showCard('author'))<span data-card-meta="author">{{ $lead->byline() }}</span>@endif</div>@endif
+  @if(\App\Themes\Design::showCard('date')||\App\Themes\Design::showCard('author'))<div class="story-meta briefing-meta">@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $lead->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($lead->published_at,false,true) }}</time>@endif
+@if(\App\Themes\Design::showCard('author'))<span data-card-meta="author">{{ $lead->byline() }}</span>@endif</div>@endif
   <p class="briefing-intro">{{ \Illuminate\Support\Str::limit(\App\Themes\Edition::body($lead),240) }}</p>
   <a class="briefing-read" href="{{ \App\Themes\Edition::route('article',$lead) }}">{{ \App\Themes\Edition::say('पूरा समाचार','Read the story') }} <span aria-hidden="true">→</span></a>
  </article>
