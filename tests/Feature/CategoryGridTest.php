@@ -17,7 +17,7 @@ class CategoryGridTest extends TestCase {
     $article=Article::create(['category_id'=>$cat->id,'user_id'=>$owner->id,'slug'=>'grid-'.$i,'title'=>'Grid story '.$i,'body'=>'Fixture','status'=>'published','published_at'=>now()->subMinutes($i),'author_name'=>'Test Byline','youtube_id'=>'abcdefghijk']);
     $article->forceFill(['is_demo'=>true])->save();
    }
-   $settings=array_replace(app(Design::class)->defaults(),['sections'=>[['category_id'=>$cat->id,'layout'=>'shorts','title'=>'Short videos']]]);
+   $settings=array_replace(app(Design::class)->defaults(),['card_show_author'=>true,'card_show_category'=>true,'card_show_date'=>true,'sections'=>[['category_id'=>$cat->id,'layout'=>'shorts','title'=>'Short videos']]]);
    unset($settings['category_slots']); // Verify compatibility with an older saved design.
    WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1]);
    return $cat;
