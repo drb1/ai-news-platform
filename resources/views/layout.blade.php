@@ -50,7 +50,7 @@
         @endforeach
         <link rel="stylesheet" href="/build/public-reader.css?v={{ substr(hash_file('sha256',$readerBundle),0,16) }}">
     @else
-    <link rel="stylesheet" href="/css/news.css?v=3"><link rel="stylesheet" href="/css/video-showcase.css?v=1"><link rel="stylesheet" href="/css/themes.css?v=2"><link rel="stylesheet" href="/css/publisher-presets.css?v=1"><link rel="stylesheet" href="/css/media-lead.css?v=4"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
+    <link rel="stylesheet" href="/css/news.css?v=3"><link rel="stylesheet" href="/css/video-showcase.css?v=1"><link rel="stylesheet" href="/css/themes.css?v=2"><link rel="stylesheet" href="/css/publisher-presets.css?v=2"><link rel="stylesheet" href="/css/media-lead.css?v=4"><link rel="stylesheet" href="/css/masthead-refinement.css?v=1"><link rel="stylesheet" href="/css/editorial-grid.css?v=1"><link rel="stylesheet" href="/css/mobile-navigation.css?v=1"><link rel="stylesheet" href="/css/drawer-and-stories.css?v=1">
     <link rel="stylesheet" href="/css/edition-footer.css?v=4">
 <link rel="stylesheet" href="/css/reader-upgrades.css?v=6"><link rel="stylesheet" href="/css/reader-community.css?v=8">
 

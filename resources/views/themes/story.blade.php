@@ -26,7 +26,7 @@
         </a>
     @endif
     <div class="story-content">
-        <span class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@if($item->image_credit==='AI-generated illustration') <span class="story-meta">{{ \App\Themes\Edition::say('डिजिटल रूपमा सिर्जित चित्र','Digitally generated illustration') }}</span>@endif
+        @if(\App\Themes\Design::showCard('category'))<span data-card-meta="category" class="eyebrow">{{ \App\Themes\Edition::category($item->category) }}</span>@endif@if($item->image_credit==='AI-generated illustration') <span class="story-meta">{{ \App\Themes\Edition::say('डिजिटल रूपमा सिर्जित चित्र','Digitally generated illustration') }}</span>@endif
         <h2>
             @if($isShort)
                 <button type="button" class="short-title-trigger">{{ $storyTitle }}</button>
@@ -37,10 +37,10 @@
         @if(!empty($excerpt))
             <p>{{ \Illuminate\Support\Str::limit(\App\Themes\Edition::body($item),220) }}</p>
         @endif
-        <div class="story-meta">
-            <time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time>
-            <span class="story-author">{{ $item->byline() }}</span>
-        </div>
+        @if(\App\Themes\Design::showCard('date')||\App\Themes\Design::showCard('author'))<div class="story-meta">
+            @if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time>@endif
+            @if(\App\Themes\Design::showCard('author'))<span data-card-meta="author" class="story-author">{{ $item->byline() }}</span>@endif
+        </div>@endif
         @if($item->is_demo && $item->demo_media_type && !$shortId)
             <span class="watch-link">{{ \App\Themes\Edition::say('नमुना तस्बिर · भिडियो छैन','Demo thumbnail · no video') }}</span>
         @elseif($item->youtube_id && !$isShort)

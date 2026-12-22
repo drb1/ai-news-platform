@@ -38,7 +38,7 @@
                         @else
                             <h2 class="support-headline"><a href="{{ \App\Themes\Edition::route('article',$item) }}">{{ \App\Themes\Edition::title($item) }}</a></h2>
                         @endif
-                        <div class="headline-byline story-meta"><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time><span>{{ $item->byline() }}</span></div>
+                        @if(\App\Themes\Design::showCard('date')||\App\Themes\Design::showCard('author'))<div class="headline-byline story-meta">@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at) }}</time>@endif@if(\App\Themes\Design::showCard('author'))<span data-card-meta="author">{{ $item->byline() }}</span>@endif</div>@endif
                     @endforeach
                 </section>
             @endif
@@ -67,7 +67,7 @@
                             @foreach($latestStories as $item)
                                 <a href="{{ \App\Themes\Edition::route('article',$item) }}" class="latest-tile">
                                     @include('themes.story-thumbnail',['item'=>$item,'latestImage'=>true])
-                                    <span class="latest-copy"><strong>{{ \App\Themes\Edition::title($item) }}</strong><time datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at,false,true) }}</time><small>{{ $item->byline() }}</small></span>
+                                    <span class="latest-copy"><strong>{{ \App\Themes\Edition::title($item) }}</strong>@if(\App\Themes\Design::showCard('date'))<time data-card-meta="date" datetime="{{ $item->published_at->toAtomString() }}">{{ \App\Themes\Edition::date($item->published_at,false,true) }}</time>@endif@if(\App\Themes\Design::showCard('author'))<small data-card-meta="author">{{ $item->byline() }}</small>@endif</span>
                                 </a>
                             @endforeach
                         </div>
