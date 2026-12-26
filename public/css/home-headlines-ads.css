@@ -179,3 +179,11 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 @media(max-height:320px){
  .public-site .article-vertical-ads{position:static}
 }
+
+/* Keep the sponsor link usable when mobile playback is blocked or unsupported. */
+.public-site .ad-banner.video-ad{position:relative;background:var(--soft,#eee)}
+.public-site .ad-banner.video-ad>a{position:relative}
+.public-site .ad-banner [data-ad-video-fallback]:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;padding:4px;text-align:center;line-height:1.25;overflow-wrap:anywhere;background:var(--paper,#fff);color:var(--ink,#191a1d);font-size:clamp(10px,2vw,16px)}
+.public-site .ad-banner [data-ad-video-play]:not([hidden]){position:absolute;bottom:2px;left:50%;transform:translateX(-50%);max-width:100%;min-height:28px;padding:4px 8px;border:0;border-radius:4px;background:#161616;color:#fff;font:600 12px/1.2 system-ui,sans-serif;cursor:pointer;z-index:1}
+.public-site .ad-banner [data-ad-video-play][hidden],.public-site .ad-banner [data-ad-video-fallback][hidden]{display:none!important}
+.public-site .ad-banner [data-ad-video-failed]{visibility:hidden}

@@ -27,7 +27,9 @@
     @if($videoMime)
         <a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank" aria-label="{{ $banner->media->alt_text ?: $banner->name }}">
             <video data-ad-video muted playsinline loop preload="none" aria-hidden="true" @if($adImage['dimensions']) width="{{ $adImage['dimensions'][0] }}" height="{{ $adImage['dimensions'][1] }}" style="--ad-ratio:{{ $adImage['dimensions'][0] }}/{{ $adImage['dimensions'][1] }}" @endif src="{{ \App\Editorial\CommercialMedia::url($banner) }}"></video>
+            <span data-ad-video-fallback hidden>{{ $banner->media->alt_text ?: $banner->name }}</span>
         </a>
+        <button type="button" data-ad-video-play hidden>{{ \App\Themes\Edition::say('भिडियो हेर्नुहोस्','Play video ad') }}</button>
     @else
         <a href="{{ $banner->destination }}" rel="sponsored noopener noreferrer" target="_blank"><img src="{{ \App\Editorial\CommercialMedia::url($banner) }}" alt="{{ $banner->media->alt_text ?: $banner->name }}" @if($adImage['dimensions']) width="{{ $adImage['dimensions'][0] }}" height="{{ $adImage['dimensions'][1] }}" style="--ad-ratio:{{ $adImage['dimensions'][0] }}/{{ $adImage['dimensions'][1] }}" @endif @if($adSources) srcset="{{ $adSources }}" sizes="{{ ($square||$vertical)?'(max-width: 340px) 90vw, 300px':'(max-width: 767px) 94vw, (max-width: 1240px) 96vw, 1208px' }}" @endif loading="lazy" decoding="async" fetchpriority="low"></a>
     @endif
