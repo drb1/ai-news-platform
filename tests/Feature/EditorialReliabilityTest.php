@@ -30,6 +30,36 @@ class EditorialReliabilityTest extends TestCase{
   $this->assertTrue(\Illuminate\Support\Facades\Hash::check($data['password'],$u->fresh()->password));
   $this->post($url.'/reset-password',$data)->assertSessionHasErrors('email');
  }
+
+ public function test_newsroom_recovery_without_captcha_is_blocked_with_clear_message():void{
+  [$site,$u,$url]=$this->setupOwner();
+  config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>null,'reader.captcha_secret'=>null]);
+  $message=\App\Http\Middleware\VerifyRecaptcha::RECOVERY_UNAVAILABLE;
+  $this->get($url.'/forgot-password')->assertOk()->assertSee($message)->assertSee('disabled',false);
+  \Illuminate\Support\Facades\Mail::shouldReceive('raw')->never();
+  $this->post($url.'/forgot-password',['email'=>$u->email])->assertRedirect($url.'/forgot-password')->assertSessionHasErrors(['captcha'=>$message]);
+  $this->postJson($url.'/forgot-password',['email'=>$u->email])->assertStatus(503)->assertJsonPath('message',$message);
+  $this->assertDatabaseMissing('password_reset_tokens',['email'=>$u->email]);
+  $token=Password::broker('users')->createToken($u);
+  $this->get($url.'/reset-password/'.$token.'?email='.urlencode($u->email))->assertOk()->assertSee($message);
+  $data=['email'=>$u->email,'token'=>$token,'password'=>'replacement-password-123','password_confirmation'=>'replacement-password-123'];
+  $this->post($url.'/reset-password',$data)->assertRedirect($url.'/forgot-password')->assertSessionHasErrors(['captcha'=>$message]);
+  $this->assertTrue(Password::broker('users')->tokenExists($u,$token));
+  $this->assertTrue(\Illuminate\Support\Facades\Hash::check('original-password-123',$u->fresh()->password));
+  $this->postJson($url.'/newsletter/subscribe',['email'=>'reader@example.test'])->assertStatus(503);
+ }
+ public function test_configured_captcha_is_still_required_for_newsroom_recovery():void{
+  [$site,$u,$url]=$this->setupOwner();
+  $site->update(['integration_secrets'=>['recaptcha_site_key'=>'site-key','recaptcha_secret_key'=>'secret-key']]);
+  config(['reader.captcha_enabled'=>true,'mail.default'=>'array']);
+  $this->postJson($url.'/forgot-password',['email'=>$u->email])->assertUnprocessable()->assertJsonValidationErrors('captcha');
+  $this->assertDatabaseMissing('password_reset_tokens',['email'=>$u->email]);
+  \Illuminate\Support\Facades\Http::fake(['https://www.google.com/recaptcha/api/siteverify'=>\Illuminate\Support\Facades\Http::response(['success'=>true,'action'=>'form_submit','hostname'=>$site->domain,'score'=>0.9])]);
+  \Illuminate\Support\Facades\Mail::shouldReceive('raw')->once();
+  $this->from($url.'/forgot-password')->post($url.'/forgot-password',['email'=>$u->email,'_recaptcha'=>'valid-test-token'])
+   ->assertRedirect($url.'/forgot-password')->assertSessionHas('recovery_notice');
+  $this->assertDatabaseHas('password_reset_tokens',['email'=>$u->email]);
+ }
  public function test_newsletter_confirmation_and_unsubscribe_are_tenant_scoped():void{
   [$site,$u,$url]=$this->setupOwner();$token=str_repeat('a',64);$stop=str_repeat('b',64);$site->update(['newsletter_enabled'=>true]);
   DB::table('newsletter_subscribers')->insert(['website_id'=>$site->id,'email'=>'reader@example.test','language'=>'en','confirm_hash'=>hash('sha256',$token),'confirm_until'=>now()->addHour(),'unsubscribe_hash'=>hash('sha256',$stop),'created_at'=>now(),'updated_at'=>now()]);

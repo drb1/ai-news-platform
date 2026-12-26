@@ -7,8 +7,8 @@ use Illuminate\Support\Facades\{Storage,Cache,Log};
 use Illuminate\Contracts\Cache\LockTimeoutException;
 
 final class NewsImage{
- public const OPACITY=0.20;
- public const VERSION='center-alpha-v3';
+ public const OPACITY=0.10;
+ public const VERSION='center-alpha-v4';
  public const WIDTHS=[320,640,960,1280];
  public static function requestedWidth():?int{
   if(!config('lnn.responsive_news_images',false)||!request()->has('w'))return null;
