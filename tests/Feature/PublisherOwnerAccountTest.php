@@ -98,4 +98,36 @@ final class PublisherOwnerAccountTest extends TestCase {
   $this->assertSame(1,$updated->session_version);
   $this->assertFalse(\Illuminate\Support\Facades\Password::broker('users')->tokenExists($owner,$oldToken));
  }
+ public function test_owner_profile_validation_returns_to_publisher_instead_of_logo():void{
+  [$org,$site,$url]=$this->provision(['owner_name'=>'Owner','owner_email'=>'owner@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123']);
+  $owner=$site->members()->wherePivot('role','owner')->firstOrFail();
+  $publisher=route('platform.organisation',$org);
+  $logo=$url.'/branding/logo?v=1';
+  $this->withSession(['_previous'=>['url'=>$logo]])
+   ->post($url.'/owners/'.$owner->id.'/profile',['owner_name'=>'Edited Owner','owner_email'=>'operator@example.test'])
+   ->assertRedirect($publisher)->assertSessionHasErrors('owner_email')
+   ->assertSessionHas('owner_profile_edit',$site->id.':'.$owner->id)
+   ->assertSessionHasInput('owner_name','Edited Owner');
+  $this->assertSame('owner@example.test',$owner->fresh()->email);
+  $this->get($publisher)->assertOk()
+   ->assertSee('id="owner-profile-'.$site->id.'-'.$owner->id.'" open',false)
+   ->assertSee('value="Edited Owner"',false);
+ }
+
+ public function test_established_customer_email_rejection_stays_on_owner_form():void{
+  [$org,$site,$url]=$this->provision(['owner_name'=>'Owner','owner_email'=>'owner@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123']);
+  $owner=$site->members()->wherePivot('role','owner')->firstOrFail();
+  $customer=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site);
+  $this->assertNotNull($customer);
+  $customer->forceFill(['email_verified_at'=>now()])->save();
+  $publisher=route('platform.organisation',$org);
+  $this->withSession(['_previous'=>['url'=>$url.'/branding/logo?v=1']])
+   ->post($url.'/owners/'.$owner->id.'/profile',['owner_name'=>'Edited Owner','owner_email'=>'new-owner@example.test'])
+   ->assertRedirect($publisher)->assertSessionHasErrors(['owner_email'=>'This is an established commercial account. Changing its email requires verified ownership transfer, not a newsroom profile edit.'])
+   ->assertSessionHas('owner_profile_edit',$site->id.':'.$owner->id);
+  $this->assertSame('owner@example.test',$owner->fresh()->email);
+  $this->assertSame('owner@example.test',$customer->fresh()->email);
+  $this->assertSame(0,$owner->fresh()->session_version);
+ }
+
 }
