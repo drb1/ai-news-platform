@@ -47,6 +47,7 @@
   for(const entry of entries){
    const state=states.get(entry.target);
    if(!state)continue;
+   if(entry.isIntersecting&&!state.visible&&!state.failed){state.blocked=false;state.retried=false;}
    state.visible=entry.isIntersecting;
    sync(entry.target,state);
   }
@@ -59,6 +60,7 @@
   video.toggleAttribute('data-ad-video-failed',failed);
  }
  function stop(video,state){
+  video.autoplay=false;
   clearTimeout(state.timer);state.timer=null;
   state.attempt++;
   state.pending=false;
@@ -67,14 +69,16 @@
  function play(video,state){
   if(state.pending||state.failed)return;
   video.defaultMuted=true;video.muted=true;video.playsInline=true;
+  video.autoplay=!reduced.matches&&!navigator.connection?.saveData;
   video.preload='auto';
+  if(!video.getAttribute('src')&&video.dataset.adSrc)video.src=video.dataset.adSrc;
   state.pending=true;
   const attempt=++state.attempt;
   clearTimeout(state.timer);
   state.timer=setTimeout(()=>{
    if(attempt!==state.attempt||!state.visible||document.hidden)return;
    stop(video,state);fallback(video,state);
-  },8000);
+  },20000);
   const rejected=()=>{
    if(attempt!==state.attempt)return;
    clearTimeout(state.timer);state.timer=null;state.pending=false;
@@ -93,15 +97,22 @@
  document.querySelectorAll('video[data-ad-video]').forEach(video=>{
   const banner=video.closest('.ad-banner'),button=banner?.querySelector('[data-ad-video-play]'),label=banner?.querySelector('[data-ad-video-fallback]');
   if(!button||!label)return;
-  const state={visible:false,blocked:false,failed:false,manual:false,pending:false,attempt:0,timer:null,button,label};
+  const state={visible:false,blocked:false,failed:false,manual:false,retried:false,pending:false,attempt:0,timer:null,button,label};
   states.set(video,state);
   video.defaultMuted=true;video.muted=true;video.playsInline=true;
+  // No source is attached until visibility and reader preferences are checked.
+  video.autoplay=false;
   video.addEventListener('playing',()=>{
    if(!state.visible||document.hidden){stop(video,state);return;}
    clearTimeout(state.timer);state.timer=null;state.pending=false;state.blocked=false;
    button.hidden=true;label.hidden=true;
   });
   video.addEventListener('loadeddata',()=>{if(!state.failed)label.hidden=true;});
+  video.addEventListener('canplay',()=>{
+   if(state.blocked&&!state.failed&&!state.retried&&state.visible&&!document.hidden&&!reduced.matches&&!navigator.connection?.saveData){
+    state.retried=true;state.blocked=false;sync(video,state);
+   }
+  });
   video.addEventListener('error',()=>{stop(video,state);fallback(video,state,true);});
   button.addEventListener('click',()=>{
    if(state.failed)return;
@@ -115,7 +126,9 @@
  function checkGeometry(){
   states.forEach((state,video)=>{
    const r=video.getBoundingClientRect();
-   state.visible=r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;
+   const visible=r.width>0&&r.height>0&&r.bottom>0&&r.right>0&&r.top<innerHeight&&r.left<innerWidth;
+   if(visible&&!state.visible&&!state.failed){state.blocked=false;state.retried=false;}
+   state.visible=visible;
    sync(video,state);
   });
  }
@@ -127,7 +140,10 @@
   window.addEventListener('load',schedule,{once:true});
   checkGeometry();
  }
- document.addEventListener('visibilitychange',syncAll);
+ document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)states.forEach(state=>{if(!state.failed){state.blocked=false;state.retried=false;}});
+  syncAll();
+ });
  window.addEventListener('pageshow',()=>playback?syncAll():checkGeometry());
  reduced.addEventListener?.('change',()=>{states.forEach(state=>{state.manual=false;if(!reduced.matches&&!navigator.connection?.saveData)state.blocked=false;});syncAll();});
  navigator.connection?.addEventListener?.('change',()=>{states.forEach(state=>{state.manual=false;if(!reduced.matches&&!navigator.connection?.saveData)state.blocked=false;});syncAll();});
