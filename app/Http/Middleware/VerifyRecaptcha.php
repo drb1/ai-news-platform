@@ -5,6 +5,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 final class VerifyRecaptcha{
+ public const RECOVERY_UNAVAILABLE='Password recovery is temporarily unavailable because spam protection (reCAPTCHA) is not configured for this website. Please contact your website administrator.';
+ public static function recoveryUnavailable():bool{return (app()->environment('production')||config('reader.captcha_enabled'))&&(!config('reader.captcha_site_key')||!config('reader.captcha_secret'));}
  public static function protectedStaffRoute(Request $r):bool{
   // Only routes that enforce staff authorization qualify. Expired or unauthorized
   // sessions must reach their normal auth/role checks, not a misleading CAPTCHA 503.
@@ -20,6 +22,12 @@ final class VerifyRecaptcha{
    // has route throttling and mandatory browser-bound state verification.
    // Keep CAPTCHA fail-closed for all other public submissions.
    if($r->routeIs('login.authenticate','reader.auth'))return $next($r);
+   if($r->routeIs('password.email','password.update')){
+    $message=self::RECOVERY_UNAVAILABLE;
+    if($r->expectsJson())return response()->json(['message'=>$message,'errors'=>['captcha'=>[$message]]],503);
+    // Do not disclose or flash passwords, tokens, or the submitted account address.
+    return redirect()->route('password.request')->withErrors(['captcha'=>$message]);
+   }
    abort(503,'Spam protection is not configured.');
   }
   $token=$r->input('_recaptcha');$action=$r->routeIs('reader.comment')?'comment':'form_submit';$valid=false;
