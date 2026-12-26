@@ -109,9 +109,8 @@ final class PublisherOwnerAccountTest extends TestCase {
    ->assertSessionHas('owner_profile_edit',$site->id.':'.$owner->id)
    ->assertSessionHasInput('owner_name','Edited Owner');
   $this->assertSame('owner@example.test',$owner->fresh()->email);
-  $this->get($publisher)->assertOk()
-   ->assertSee('id="owner-profile-'.$site->id.'-'.$owner->id.'" open',false)
-   ->assertSee('value="Edited Owner"',false);
+  $page=$this->get($publisher)->assertOk()->assertSee('value="Edited Owner"',false);
+  $this->assertMatchesRegularExpression('/<details id="owner-profile-'.$site->id.'-'.$owner->id.'"\s+open\b/',$page->getContent());
  }
 
  public function test_established_customer_email_rejection_stays_on_owner_form():void{
