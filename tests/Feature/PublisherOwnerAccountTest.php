@@ -122,11 +122,127 @@ final class PublisherOwnerAccountTest extends TestCase {
   $publisher=route('platform.organisation',$org);
   $this->withSession(['_previous'=>['url'=>$url.'/branding/logo?v=1']])
    ->post($url.'/owners/'.$owner->id.'/profile',['owner_name'=>'Edited Owner','owner_email'=>'new-owner@example.test'])
-   ->assertRedirect($publisher)->assertSessionHasErrors(['owner_email'=>'This is an established commercial account. Changing its email requires verified ownership transfer, not a newsroom profile edit.'])
+   ->assertRedirect($publisher)->assertSessionHasErrors(['owner_email'=>'This is an established commercial account. Use Verified owner email change for the same owner; changing to a different owner requires verified ownership transfer.'])
    ->assertSessionHas('owner_profile_edit',$site->id.':'.$owner->id);
   $this->assertSame('owner@example.test',$owner->fresh()->email);
   $this->assertSame('owner@example.test',$customer->fresh()->email);
   $this->assertSame(0,$owner->fresh()->session_version);
+ }
+
+ public function test_verified_email_change_preserves_owner_customer_and_billing_identities():void{
+  [$org,$site,$url,$operator]=$this->provision(['owner_name'=>'Owner','owner_email'=>'owner@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123']);
+  $owner=$site->members()->wherePivot('role','owner')->firstOrFail();
+  $customer=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site);
+  $this->assertNotNull($customer);
+  $customer->forceFill(['email_verified_at'=>now(),'password'=>'customer-password-123','totp_secret'=>'JBSWY3DPEHPK3PXP'])->save();
+  $customerPassword=$customer->password;
+  $ownerPassword=$owner->password;
+  $oldReset=\Illuminate\Support\Facades\Password::broker('users')->createToken($owner);
+  $session=app(\App\Commercial\CustomerSession::class)->start($customer);
+  $db=\Illuminate\Support\Facades\DB::class;
+  $db::table('customer_security_tokens')->updateOrInsert(['customer_account_id'=>$customer->id,'purpose'=>'reset'],['digest'=>hash('sha256','old reset code'),'expires_at'=>now()->addHour()]);
+  $contract=$db::table('hosting_contracts')->where('publisher_site_id',$site->id)->value('id');
+  if(!$contract)$contract=$db::table('hosting_contracts')->insertGetId(['publisher_site_id'=>$site->id,'monthly_price_pence'=>1500,'billing_interval'=>'monthly','next_bill_on'=>now('UTC')->addMonth()->toDateString(),'created_at'=>now(),'updated_at'=>now()]);
+  $mandate=$db::table('hosting_autopay_mandates')->insertGetId(['customer_account_id'=>$customer->id,'kind'=>'shared','service_id'=>$contract,'reference'=>(string)\Illuminate\Support\Str::uuid(),'test_mode'=>true,'amount_pence'=>1500,'interval'=>'monthly','first_period'=>now('UTC')->toDateString(),'state'=>'active','consented_at'=>now(),'stripe_customer'=>'cus_email_change','stripe_method'=>'pm_email_change','created_at'=>now(),'updated_at'=>now()]);
+
+  $code=null;$recipients=[];
+  \Illuminate\Support\Facades\Mail::shouldReceive('raw')->twice()->andReturnUsing(function($body,$callback)use(&$code,&$recipients){
+   $message=new \Illuminate\Mail\Message(new \Symfony\Component\Mime\Email());
+   $callback($message);
+   $recipients[]=$message->getSymfonyMessage()->getTo()[0]->getAddress();
+   if(preg_match('/Verification code: ([a-f0-9]{64})/',$body,$matches))$code=$matches[1];
+   return null;
+  });
+  $endpoint=$url.'/owners/'.$owner->id.'/email-change';
+  $publisher=route('platform.organisation',$org);
+  $data=['new_owner_email'=>'new-owner@example.test','password'=>'operator-password-123','reason'=>'Owner confirmed the new mailbox','confirmed'=>'1'];
+  $this->post($endpoint,array_replace($data,['action'=>'request','password'=>'wrong-password']))->assertRedirect($publisher)->assertSessionHasErrors('password');
+  $this->assertDatabaseMissing('customer_security_tokens',['customer_account_id'=>$customer->id,'purpose'=>'email_change']);
+
+  $this->post($endpoint,$data+['action'=>'request'])->assertRedirect($publisher)->assertSessionHasNoErrors();
+  $this->assertIsString($code);
+  $this->assertSame(['new-owner@example.test'],$recipients);
+  $this->assertSame('owner@example.test',$customer->fresh()->email);
+  $this->assertSame('owner@example.test',$owner->fresh()->email);
+  $this->assertSame(0,$customer->fresh()->session_version);
+  $this->assertNotSame($code,$db::table('customer_security_tokens')->where('customer_account_id',$customer->id)->where('purpose','email_change')->value('digest'));
+
+  $this->post($endpoint,array_replace($data,['action'=>'confirm','new_owner_email'=>'wrong-target@example.test','email_change_code'=>$code]))->assertRedirect($publisher)->assertSessionHasErrors('email_change_code');
+  $this->assertNull(session()->getOldInput('email_change_code'));
+  $this->assertNull(session()->getOldInput('password'));
+  $this->post($endpoint,$data+['action'=>'confirm','email_change_code'=>str_repeat('0',64)])->assertRedirect($publisher)->assertSessionHasErrors('email_change_code');
+  $this->assertSame('owner@example.test',$owner->fresh()->email);
+
+  $this->post($endpoint,$data+['action'=>'confirm','email_change_code'=>$code])->assertRedirect($publisher)->assertSessionHasNoErrors();
+  $this->assertSame(['new-owner@example.test','owner@example.test'],$recipients);
+  $this->assertSame('new-owner@example.test',$customer->fresh()->email);
+  $this->assertSame('new-owner@example.test',$owner->fresh()->email);
+  $this->assertSame($customerPassword,$customer->fresh()->password);
+  $this->assertSame($ownerPassword,$owner->fresh()->password);
+  $this->assertSame('JBSWY3DPEHPK3PXP',$customer->fresh()->totp_secret);
+  $this->assertTrue(\App\Commercial\CustomerSecurity::verified($customer->fresh()));
+  $this->assertSame(1,$customer->fresh()->session_version);
+  $this->assertSame(1,$owner->fresh()->session_version);
+  $this->assertSame(0,app(\App\Commercial\CustomerSession::class)->remaining($session,$customer->id,$customer->fresh()->session_version));
+  $this->assertFalse(\Illuminate\Support\Facades\Password::broker('users')->tokenExists($owner,$oldReset));
+  $this->assertDatabaseMissing('customer_security_tokens',['customer_account_id'=>$customer->id]);
+  $this->assertDatabaseHas('customer_organisations',['customer_account_id'=>$customer->id,'organisation_id'=>$org->id]);
+  $this->assertDatabaseHas('website_members',['website_id'=>$site->id,'user_id'=>$owner->id,'role'=>'owner']);
+  $this->assertDatabaseHas('hosting_autopay_mandates',['id'=>$mandate,'customer_account_id'=>$customer->id,'state'=>'active']);
+  $this->assertSame($site->domain,$site->fresh()->domain);
+  $this->assertTrue(PlatformAudit::where('action','owner.email_change_verified')->where('subject_id',$owner->id)->exists());
+  $this->assertStringNotContainsString($code,PlatformAudit::all()->toJson());
+  // A code cannot be used to change to yet another email.
+  $this->post($endpoint,array_replace($data,['action'=>'confirm','new_owner_email'=>'another@example.test','email_change_code'=>$code]))->assertRedirect($publisher)->assertSessionHasErrors('email_change_code');
+  $this->assertSame('new-owner@example.test',$customer->fresh()->email);
+ }
+
+ public function test_verified_email_change_rejects_expired_or_stale_requests_without_mutating_accounts():void{
+  [$org,$site,$url]=$this->provision(['owner_name'=>'Owner','owner_email'=>'owner@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123']);
+  $owner=$site->members()->wherePivot('role','owner')->firstOrFail();
+  $customer=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site);
+  $this->assertNotNull($customer);
+  $customer->forceFill(['email_verified_at'=>now()])->save();
+  $code=null;
+  \Illuminate\Support\Facades\Mail::shouldReceive('raw')->twice()->andReturnUsing(function($body,$callback)use(&$code){
+   if(preg_match('/Verification code: ([a-f0-9]{64})/',$body,$matches))$code=$matches[1];
+   return null;
+  });
+  $endpoint=$url.'/owners/'.$owner->id.'/email-change';
+  $publisher=route('platform.organisation',$org);
+  $data=['new_owner_email'=>'new-owner@example.test','password'=>'operator-password-123','reason'=>'Same owner requests email correction','confirmed'=>'1'];
+  $this->post($endpoint,$data+['action'=>'request'])->assertRedirect($publisher)->assertSessionHasNoErrors();
+  $this->assertIsString($code);
+  $customer->forceFill(['session_version'=>1])->save();
+  $this->post($endpoint,$data+['action'=>'confirm','email_change_code'=>$code])->assertRedirect($publisher)->assertSessionHasErrors('email_change_code');
+  $this->travel(2)->minutes();
+  $this->post($endpoint,$data+['action'=>'request'])->assertRedirect($publisher)->assertSessionHasNoErrors();
+  $this->assertIsString($code);
+  $this->travel(16)->minutes();
+  $this->post($endpoint,$data+['action'=>'confirm','email_change_code'=>$code])->assertRedirect($publisher)->assertSessionHasErrors('email_change_code');
+  $this->assertSame('owner@example.test',$customer->fresh()->email);
+  $this->assertSame('owner@example.test',$owner->fresh()->email);
+  $this->assertSame(0,$owner->fresh()->session_version);
+ }
+
+ public function test_verified_email_change_rejects_duplicate_addresses_and_shared_customer_identity():void{
+  [$org,$site,$url]=$this->provision(['owner_name'=>'Owner','owner_email'=>'owner@example.test','password_setup'=>'manual','password'=>'temporary-password-123','password_confirmation'=>'temporary-password-123']);
+  $owner=$site->members()->wherePivot('role','owner')->firstOrFail();
+  $customer=app(\App\Commercial\PublisherCustomerAccounts::class)->linked($site);
+  $this->assertNotNull($customer);
+  $customer->forceFill(['email_verified_at'=>now()])->save();
+  \App\Models\CustomerAccount::create(['name'=>'Other','email'=>'taken@example.test','password'=>'other-customer-password']);
+  \Illuminate\Support\Facades\Mail::shouldReceive('raw')->never();
+  $endpoint=$url.'/owners/'.$owner->id.'/email-change';
+  $publisher=route('platform.organisation',$org);
+  $data=['password'=>'operator-password-123','reason'=>'Same owner requests email correction','confirmed'=>'1','action'=>'request'];
+  $this->post($endpoint,$data+['new_owner_email'=>'taken@example.test'])->assertRedirect($publisher)->assertSessionHasErrors('new_owner_email');
+  $other=Organisation::create(['name'=>'Other publisher','slug'=>'other-publisher']);
+  \Illuminate\Support\Facades\DB::table('customer_organisations')->insert(['organisation_id'=>$other->id,'customer_account_id'=>$customer->id]);
+  $this->post($endpoint,$data+['new_owner_email'=>'new-owner@example.test'])->assertRedirect($publisher)->assertSessionHasErrors('new_owner_email');
+  $this->assertDatabaseMissing('customer_security_tokens',['customer_account_id'=>$customer->id,'purpose'=>'email_change']);
+  $this->assertSame('owner@example.test',$customer->fresh()->email);
+  $this->assertSame('owner@example.test',$owner->fresh()->email);
  }
 
 }

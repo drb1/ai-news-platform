@@ -98,7 +98,7 @@ final class PublisherCustomerAccounts
             || DB::table('commercial_orders')->where('customer_account_id', $account->id)->exists()
             || DB::table('hosting_autopay_mandates')->where('customer_account_id', $account->id)->exists()
             || CustomerAccount::whereRaw('LOWER(email) = ?', [$email])->where('id', '!=', $account->id)->exists()) {
-            throw ValidationException::withMessages(['owner_email' => 'This is an established commercial account. Changing its email requires verified ownership transfer, not a newsroom profile edit.']);
+            throw ValidationException::withMessages(['owner_email' => 'This is an established commercial account. Use Verified owner email change for the same owner; changing to a different owner requires verified ownership transfer.']);
         }
         DB::table('customer_security_tokens')->where('customer_account_id', $account->id)->delete();
         $account->forceFill(['email' => $email, 'name' => mb_substr($name, 0, 150), 'password' => Str::random(64),
