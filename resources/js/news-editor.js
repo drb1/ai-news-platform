@@ -89,18 +89,102 @@ if(host&&raw&&format&&bar){
  function restoreImages(){if(!media)return;let rows=[];try{rows=JSON.parse(media.value)||[]}catch{};const positions=[0];let pos=0;editor.state.doc.forEach(n=>{pos+=n.nodeSize;positions.push(pos)});for(const m of [...rows].reverse()){if(!lookup(m.asset_id))continue;const at=positions[Math.max(0,Math.min(positions.length-1,Number(m.after)||0))];editor.commands.insertContentAt(at,{type:'newsPhoto',attrs:attributes(m)},{updateSelection:false})}}
  function sync(){const doc=editor.getJSON(),rows=[],texts=[];let count=0;for(const n of doc.content||[]){if(n.type==='newsPhoto'){rows.push({asset_id:n.attrs.assetId,after:count,caption:n.attrs.caption,caption_en:n.attrs.captionEn});continue}texts.push(n);count++}let nested=false;const check=n=>{if(n.type==='newsPhoto')nested=true;(n.content||[]).forEach(check)};texts.forEach(check);if(nested){by('editor-help').textContent='Move images outside lists or quotes before saving.';return false}const textDoc=editor.schema.nodeFromJSON({type:'doc',content:texts.length?texts:[{type:'paragraph'}]});// Serialize with a detached ProseMirror document using the schema
  const holder=document.createElement('div');holder.append(DOMSerializer.fromSchema(editor.schema).serializeFragment(textDoc.content));const html=holder.innerHTML;if(originalHtml!==null&&html===originalHtml){raw.value=originalBody;format.value=originalFormat}else{raw.value=html;format.value='html'};if(media)media.value=JSON.stringify(rows);return true}
- let editPos=null,insertPos=null;
- function openImage(p=null){if(!dialog)return;editPos=p;const sel=editor.state.selection.$from;insertPos=sel.depth?sel.after(1):sel.pos;const n=p===null?null:editor.state.doc.nodeAt(p);asset.value=n?.attrs.assetId||'';by('editor-upload').value='';by('editor-caption').value=n?.attrs.caption||'';by('editor-caption-en').value=n?.attrs.captionEn||'';by('editor-alt').value=n?.attrs.alt||'';by('editor-credit').value='';by('editor-image-error').textContent='';dialog.showModal()}
- if(dialog){by('insert-inline-image')?.addEventListener('click',()=>openImage());dialog.querySelector('[data-image-cancel]').onclick=()=>dialog.close();by('editor-image-confirm').onclick=async()=>{const b=by('editor-image-confirm');b.disabled=true;try{let id=asset.value;const file=by('editor-upload').files[0];if(file){const data=new FormData();data.append('image',file);data.append('credit',by('editor-credit').value);data.append('alt_text',by('editor-alt').value);const r=await fetch(form.dataset.uploadUrl,{method:'POST',headers:{'X-CSRF-TOKEN':form.querySelector('[name=_token]').value,Accept:'application/json'},body:data});if(!r.ok)throw Error('Upload failed. Check file type, size and session.');const a=await r.json();const o=new Option(a.name,a.id);o.dataset.preview=a.url;o.dataset.alt=a.alt_text||'';asset.append(o);id=String(a.id)}if(!lookup(id))throw Error('Choose or upload an image.');const attrs=attributes({asset_id:id,caption:by('editor-caption').value,caption_en:by('editor-caption-en').value});if(editPos!==null){editor.view.dispatch(editor.state.tr.setNodeMarkup(editPos,undefined,attrs))}else{editor.chain().insertContentAt(insertPos,[{type:'newsPhoto',attrs},{type:'paragraph'}]).focus().run()}dialog.close();sync();form.dispatchEvent(new Event('input',{bubbles:true}))}catch(e){by('editor-image-error').textContent=e.message}finally{b.disabled=false}}}
+ let editPos=null,insertPos=null,uploading=false;
+ const uploaded=new Map();
+ function openImage(position=null){
+  if(!dialog||form.dataset.editorBusy)return;
+  editPos=position;
+  const selection=editor.state.selection.$from;
+  insertPos=selection.depth?selection.after(1):selection.pos;
+  const node=position===null?null:editor.state.doc.nodeAt(position);
+  asset.multiple=!node;
+  by('editor-upload').multiple=!node;
+  for(const option of asset.options)option.selected=option.value===String(node?.attrs.assetId??'');
+  if(!node)asset.selectedIndex=-1;
+  by('editor-image-title').textContent=node?'Edit image':'Insert images';
+  by('editor-image-confirm').textContent=node?'Save image':'Insert images';
+  by('editor-upload').value='';
+  uploaded.clear();
+  by('editor-caption').value=node?.attrs.caption||'';
+  by('editor-caption-en').value=node?.attrs.captionEn||'';
+  by('editor-alt').value='';
+  by('editor-credit').value='';
+  by('editor-image-error').textContent='';
+  asset.dispatchEvent(new Event('change',{bubbles:true}));
+  dialog.showModal();
+  dialog.dispatchEvent(new Event('editor-media:open'));
+ }
+ if(dialog){
+  const input=by('editor-upload');
+  const confirm=by('editor-image-confirm');
+  const cancel=dialog.querySelector('[data-image-cancel]');
+  const fields=dialog.querySelector('.form-grid');
+  const status=by('editor-image-error');
+  by('insert-inline-image')?.addEventListener('click',()=>openImage());
+  cancel.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('cancel',event=>{if(uploading)event.preventDefault();});
+  input.addEventListener('change',()=>uploaded.clear());
+  confirm.addEventListener('click',async()=>{
+   if(uploading)return;
+   const files=Array.from(input.files);
+   let ids=Array.from(asset.selectedOptions,option=>option.value).filter(Boolean);
+   if(editPos!==null&&files.length)ids=[];
+   if(!files.length&&!ids.length){status.textContent='Choose or upload an image.';return;}
+   if(files.length>20){status.textContent='Choose up to 20 files at a time.';return;}
+   if(files.some(file=>!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>5*1024*1024)){
+    status.textContent='Each file must be a JPEG, PNG or WebP image up to 5 MB.';return;
+   }
+   uploading=true;
+   form.dataset.editorBusy='true';
+   cancel.disabled=true;
+   fields.inert=true;
+   try{
+    for(const [index,file] of files.entries()){
+     status.textContent='Uploading image '+(index+1)+' of '+files.length+'…';
+     if(!uploaded.has(file)){
+      const data=new FormData();
+      data.append('image',file);
+      data.append('credit',by('editor-credit').value);
+      data.append('alt_text',by('editor-alt').value);
+      const response=await fetch(form.dataset.uploadUrl,{method:'POST',headers:{'X-CSRF-TOKEN':form.querySelector('[name=_token]').value,Accept:'application/json'},body:data,signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(60000):undefined});
+      if(!response.ok||response.redirected)throw Error('Upload failed for '+file.name+'. Check your session and try again.');
+      const image=await response.json();
+      if(!image.id||!image.url)throw Error('The upload did not return an image.');
+      const option=new Option(image.name,image.id);
+      option.dataset.preview=image.url;
+      option.dataset.alt=image.alt_text||'';
+      asset.append(option);
+      uploaded.set(file,option.value);
+     }
+     ids.push(uploaded.get(file));
+    }
+    const photos=ids.map(id=>({type:'newsPhoto',attrs:attributes({asset_id:id,caption:by('editor-caption').value,caption_en:by('editor-caption-en').value})}));
+    if(editPos!==null)editor.view.dispatch(editor.state.tr.setNodeMarkup(editPos,undefined,photos[0].attrs));
+    else if(!editor.commands.insertContentAt(insertPos,[...photos,{type:'paragraph'}]))throw Error('Unable to insert images at this position.');
+    dialog.close();
+    editor.commands.focus();
+    sync();
+    form.dispatchEvent(new Event('input',{bubbles:true}));
+   }catch(error){
+    status.textContent=error.message;
+   }finally{
+    uploading=false;
+    delete form.dataset.editorBusy;
+    cancel.disabled=false;
+    fields.inert=false;
+    if(dialog.open)confirm.focus();
+   }
+  });
+ }
  const commands={bold:'toggleBold',italic:'toggleItalic',underline:'toggleUnderline',insertUnorderedList:'toggleBulletList',insertOrderedList:'toggleOrderedList',undo:'undo',redo:'redo'};
  bar.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
  bar.addEventListener('click',e=>{const key=e.target.closest('[data-command]')?.dataset.command;if(commands[key])editor.chain().focus()[commands[key]]().run();if(key==='createLink'){const href=prompt('Enter an HTTP or HTTPS URL');if(href&&/^https?:\/\//i.test(href))editor.chain().focus().setLink({href}).run()}});
  bar.addEventListener('change',e=>{if(e.target.dataset.command!=='formatBlock')return;const val=e.target.value;if(val==='p')editor.chain().focus().setParagraph().run();else if(val==='blockquote')editor.chain().focus().toggleBlockquote().run();else editor.chain().focus().toggleHeading({level:Number(val[1])}).run()});
  // Initialize without losing the original submitted format if the bundle is unavailable.
  restoreImages();const initial=raw.value;sync();originalHtml=raw.value;raw.value=originalBody;format.value=originalFormat;restoring=false;host.hidden=false;bar.hidden=false;raw.hidden=true;raw.required=false;form.dataset.editorReady='tiptap';by('editor-engine').textContent='Tiptap · Structured editor';by('editor-engine').classList.add('ready');by('editor-help').textContent='Paste rich text, links and supported images directly. Drag images to reorder; review formatting before saving.';
- form.addEventListener('submit',e=>{if(pasting){e.preventDefault();alert('Wait until the pasted images finish uploading.');return}if(!sync()){e.preventDefault();alert('Move images outside lists or quotes before saving.')}});
+ form.addEventListener('submit',e=>{if(dialog?.open){e.preventDefault();return}if(pasting||uploading){e.preventDefault();alert('Wait until the images finish uploading.');return}if(!sync()){e.preventDefault();alert('Move images outside lists or quotes before saving.')}});
  form.addEventListener('draft:sync',()=>sync());
- form.addEventListener('draft:restore',()=>{if(pasting)return;restoring=true;const m=media?.value;editor.commands.setContent(format.value==='html'?raw.value:{type:'doc',content:raw.value.split(/\n\s*\n/).map(t=>({type:'paragraph',content:t?[{type:'text',text:t}]:[]}))},{emitUpdate:false});if(media)media.value=m;restoreImages();restoring=false;sync()});
+ form.addEventListener('draft:restore',()=>{if(pasting||uploading)return;restoring=true;const m=media?.value;editor.commands.setContent(format.value==='html'?raw.value:{type:'doc',content:raw.value.split(/\n\s*\n/).map(t=>({type:'paragraph',content:t?[{type:'text',text:t}]:[]}))},{emitUpdate:false});if(media)media.value=m;restoreImages();restoring=false;sync()});
 }
 import {DOMSerializer} from '@tiptap/pm/model';
 
