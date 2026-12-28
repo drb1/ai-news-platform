@@ -53,6 +53,7 @@ final class PublisherOwnerAccountTest extends TestCase {
   $this->assertFalse($owner->fresh()->must_change_password);
   Auth::forgetGuards();
   $this->actingAs($owner->fresh(),'web')->withSession(['publisher_session_version'=>1])->get($base.'/newsroom')->assertOk();
+  $this->get($base.'/login')->assertRedirect($base.'/newsroom');
   $owner->fresh()->forceFill(['session_version'=>2])->save();
   $this->actingAs($owner->fresh(),'web')->withSession(['publisher_session_version'=>1])->get($base.'/newsroom')->assertRedirect($base.'/login');
  }
