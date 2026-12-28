@@ -101,3 +101,106 @@ body.admin-body .newsroom-workspace .newsroom-auth-card .button:not(.secondary){
  .admin-body .newsroom-workspace .split-editor{height:calc(100dvh - 220px);min-height:360px;align-items:stretch;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
  .admin-body .newsroom-workspace .split-editor>.editor-post-pane,.admin-body .newsroom-workspace .split-editor>.ai-panel{min-height:0;max-height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior-y:contain;scrollbar-gutter:stable;position:relative;top:auto;align-self:stretch;overflow-wrap:anywhere}
 }
+
+.admin-body [data-editor-media-picker] {
+    min-width: 0;
+    margin-block: 4px;
+}
+.admin-body [data-editor-media-picker] summary {
+    cursor: pointer;
+    font-weight: 650;
+    padding-block: 8px;
+}
+.admin-body .editor-media-search {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+}
+.admin-body .editor-media-search label {
+    flex: 1 1 160px;
+    margin: 0;
+}
+.admin-body .editor-media-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 105px), 1fr));
+    gap: 8px;
+}
+.admin-body .editor-media-grid button {
+    display: grid;
+    align-content: start;
+    gap: 6px;
+    min-width: 0;
+    padding: 5px;
+    border: 2px solid var(--nr-border);
+    border-radius: 8px;
+    background: var(--nr-surface);
+    color: var(--nr-ink);
+    text-align: start;
+    cursor: pointer;
+}
+.admin-body .editor-media-grid button[aria-pressed="true"] {
+    border-color: var(--red);
+    background: color-mix(in srgb, var(--red) 9%, white);
+    font-weight: 700;
+}
+.admin-body .editor-media-grid img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 4px;
+    background: #f4f6f9;
+}
+.admin-body .editor-media-grid span {
+    font-size: .8rem;
+    overflow-wrap: anywhere;
+}
+.admin-body [data-editor-media-next] {
+    margin-top: 8px;
+}
+.admin-body .editor-image-dialog {
+    width: min(660px, calc(100% - 24px));
+    max-height: calc(100dvh - 32px);
+}
+.admin-body .editor-image-dialog .editor-media-grid {
+    max-height: 36dvh;
+    overflow-y: auto;
+    padding: 3px;
+}
+@media (max-width: 600px) {
+    body.admin-body .newsroom-workspace > .main {
+        padding-inline: 12px;
+    }
+    .admin-body .newsroom-shell .newsroom-sidebar {
+        width: min(248px, calc(100vw - 44px));
+    }
+    .admin-body .newsroom-topbar {
+        align-items: flex-start;
+    }
+    .admin-body .newsroom-topbar .newsroom-account {
+        min-width: 0;
+        justify-content: flex-end;
+    }
+    .admin-body .newsroom-topbar .newsroom-account > a {
+        white-space: normal;
+    }
+    .admin-body .newsroom-workspace .newsroom-menu-toggle,
+    .admin-body .newsroom-workspace .visual-toolbar button,
+    .admin-body .newsroom-workspace .inline-preview-actions button,
+    .admin-body .editor-image-dialog-heading button {
+        min-height: 44px;
+        min-width: 44px;
+    }
+    .admin-body .newsroom-workspace :is(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+        font-size: 16px;
+    }
+    .admin-body .newsroom-workspace .newsroom-headline {
+        min-width: 180px;
+    }
+    .admin-body .newsroom-workspace .structured-editor-heading {
+        flex-wrap: wrap;
+    }
+    .admin-body .editor-image-dialog {
+        padding: 12px;
+    }
+}
