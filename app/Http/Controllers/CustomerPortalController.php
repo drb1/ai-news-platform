@@ -1,10 +1,10 @@
 <?php
 namespace App\Http\Controllers;
-use App\Commercial\{CustomerAccess,CustomerSecurity,CustomerSession};
+use App\Commercial\{CustomerAccess,CustomerSecurity,CustomerSession,PublisherCustomerAccounts};
 use App\Hosting\HostingPayments;
 use App\Models\CustomerAccount;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\{Auth,DB,Hash};
+use Illuminate\Support\Facades\{Auth,DB,Hash,RateLimiter};
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -19,7 +19,22 @@ final class CustomerPortalController{
  }
  public function login(Request $r){
   $this->central();$d=$r->validate(['email'=>'required|email|max:254','password'=>'required|string|max:1024']);
-  if(!Auth::guard('customer')->attempt(['email'=>strtolower($d['email']),'password'=>$d['password'],'active'=>true,'setup_hash'=>null]))throw ValidationException::withMessages(['email'=>'Invalid sign-in details.']);
+  $email=strtolower($d['email']);
+  $key='customer-account:'.hash('sha256',$email);
+  if(RateLimiter::tooManyAttempts($key,8))throw ValidationException::withMessages(['email'=>'Too many sign-in attempts. Try again shortly.']);
+  RateLimiter::hit($key,60);
+  if(!Auth::guard('customer')->attempt(['email'=>$email,'password'=>$d['password'],'active'=>true,'setup_hash'=>null])){
+   $account=CustomerAccount::where('email',$email)->first();
+   if($account&&app(PublisherCustomerAccounts::class)->matchesNewsroomPassword($account,$d['password'])){
+    $purpose=CustomerSecurity::verified($account)?'reset':'verify';
+    app(CustomerSecurity::class)->issue($account,$purpose);
+    return redirect()->route('platform.customer.security.form',$purpose)
+     ->with('customer_password_email',$email)
+     ->with('notice','Your newsroom password was recognised. Enter the email code to set your customer password. You can choose the same password as your newsroom. If you already have a code, use it; otherwise check your email or request another code.');
+   }
+   throw ValidationException::withMessages(['email'=>'Invalid customer email or password. If you already use the newsroom, verify your customer email or reset your customer password.']);
+  }
+  RateLimiter::clear($key);
   $a=Auth::guard('customer')->user();if(!CustomerSecurity::verified($a)){app(CustomerSession::class)->clear($r);return redirect()->route('platform.customer.security.form','verify')->with('notice','Verify your email before signing in.');}
   $sessions=app(CustomerSession::class);$sessions->revoke($r->session()->pull(CustomerSession::KEY));
   $r->session()->regenerate(true);$r->session()->forget(['customer_cart','customer_order_nonce','customer_order_quote','customer_mfa','customer_enrollment','customer_promotion','customer_promotion_quote','customer_agreement_quote','publisher_package_quote','publisher_package_nonce','publisher_package_agreement']);$r->session()->put(['customer_id'=>(int)$a->id,'customer_version'=>(int)$a->session_version,CustomerSession::KEY=>$sessions->start($a)]);
