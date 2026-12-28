@@ -32,11 +32,11 @@ class IndependentPlatformTest extends TestCase {
  private function assertPublisherIsolation(bool $sharedBase):void{
   $this->hosts($sharedBase);$this->artisan('platform:initialize')->assertSuccessful();
   $base=config('lnn.publisher_base_domain');$admin=config('lnn.platform_host');
-  $plan=Plan::firstOrFail();$operator=User::create(['name'=>'Operator','email'=>'platform-operator@example.test','password'=>'long-test-password','role'=>'platform_admin']);
+  $plan=Plan::where('code','essential')->where('active',true)->firstOrFail();$operator=User::create(['name'=>'Operator','email'=>'platform-operator@example.test','password'=>'long-test-password','role'=>'platform_admin']);
   $this->actingAs($operator,'platform');
   $root='https://'.$admin.'/platform-admin';
   $data=['name'=>'Alpha News','slug'=>'alpha','plan_id'=>$plan->id,'kind'=>'lifetime','owner_name'=>'Alpha Owner','owner_email'=>'alpha-owner@example.test'];
-  $this->post($root.'/organisations',$data)->assertRedirect();
+  $this->post($root.'/organisations',$data)->assertRedirect()->assertSessionHasNoErrors();
   $alpha=Organisation::where('slug','alpha')->firstOrFail();$a=$alpha->websites()->firstOrFail();$ownerA=$a->members()->firstOrFail();
   $this->assertSame('alpha.'.$base,$a->domain);$this->assertNotNull($a->domain_verified_at);$this->assertFalse($a->active);
   $this->assertSame('owner',$ownerA->pivot->role);$this->assertSame('disabled',$alpha->licence->ai_mode);
