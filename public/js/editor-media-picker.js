@@ -102,6 +102,52 @@
   });
   loadRecent();
  }
+ const upload=document.getElementById('featured-image-upload');
+ const preview=document.getElementById('current-featured-image');
+ const figure=document.getElementById('featured-image-preview');
+ if(upload&&featured&&preview&&figure){
+  const status=document.getElementById('featured-image-preview-status');
+  const clear=document.getElementById('featured-image-clear');
+  let objectUrl=null;
+
+  function updatePreview(){
+   if(objectUrl)URL.revokeObjectURL(objectUrl);
+   objectUrl=null;
+   const file=upload.files[0];
+   const option=featured.selectedOptions[0];
+   let source=preview.dataset.currentSrc||'';
+   let label='Current featured image';
+   if(file){
+    objectUrl=URL.createObjectURL(file);
+    source=objectUrl;
+    label='Selected file: '+file.name+' (will upload when you save)';
+   }else if(option?.value&&option.dataset.preview){
+    const url=new URL(option.dataset.preview,location.origin);
+    url.searchParams.set('preview','640');
+    source=url.href;
+    label='Selected library image: '+option.textContent;
+   }
+   figure.hidden=!source;
+   clear.hidden=!file;
+   status.textContent=source?label:'';
+   preview.hidden=!source;
+   if(source)preview.src=source;
+   else preview.removeAttribute('src');
+  }
+
+  preview.addEventListener('error',()=>{
+   preview.hidden=true;
+   status.textContent='This image could not be previewed. Choose another file if necessary.';
+  });
+  upload.addEventListener('change',updatePreview);
+  featured.addEventListener('change',updatePreview);
+  form.addEventListener('draft:restore',updatePreview);
+  clear.addEventListener('click',()=>{
+   upload.value='';
+   upload.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  updatePreview();
+ }
  // Fetch references before draft restoration: never silently discard images that
  // were uploaded or selected after this page was generated.
  form.prepareMediaRecovery=async values=>{
