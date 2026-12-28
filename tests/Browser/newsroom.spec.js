@@ -9,6 +9,8 @@ test('article gallery and breadcrumbs use published watermarked media',async({pa
 test('structured editor supports text, library images and server recovery',async({page},info)=>{
  await page.goto('/login');await page.locator('input[name=email]').fill('ci-editor@example.test');await page.locator('input[name=password]').fill('CI-only-password-123');await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page).toHaveURL(/\/newsroom\/?$/);
+ await page.goto('/login');
+ await expect(page).toHaveURL(/\/newsroom\/?$/);
  await expect(page.locator('link[href*="/build/admin-newsroom.css"]')).toHaveCount(1);
  await expect(page.locator('script[src*="/build/admin-shell.js"]')).toHaveCount(1);
  await expect(page.locator('script[src*="/build/news-editor.js"],script[src*="/build/admin-editor-support.js"]')).toHaveCount(0);
@@ -44,7 +46,26 @@ await page.goto('/newsroom/articles/create');await expect(page.locator('script[s
  await page.keyboard.type('Last test paragraph');
  await expect(page.locator('#draft-save-status')).toContainText('saved to server',{timeout:15000});
  await page.reload();await expect(page.locator('#draft-recovery')).toBeVisible();await page.locator('#restore-draft').click();await expect(page.locator('#headline')).toHaveValue('Browser draft '+info.project.name);await expect(page.locator('.structured-photo')).toHaveCount(4);await expect(page.locator('.tiptap.ProseMirror')).toContainText('Last test paragraph');await page.locator('#article-category').selectOption({index:1});
+ const featured=page.locator('#current-featured-image');
+ const featuredInput=page.locator('#featured-image-upload');
+ const featuredPicker=page.locator('[data-editor-media-picker][data-select-id="featured-media-asset"]');
+ await featuredPicker.locator('summary').click();
+ await featuredPicker.getByRole('button',{name:'Browser test image',exact:true}).click();
+ await expect(featured).toHaveAttribute('src',/preview=640/);
+ await featuredInput.setInputFiles({name:'featured.webp',mimeType:'image/webp',buffer:file});
+ await expect(featured).toHaveAttribute('src',/^blob:/);
+ await expect.poll(()=>featured.evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
+ await page.locator('#featured-image-clear').click();
+ await expect(featured).toHaveAttribute('src',/preview=640/);
+ await featuredInput.setInputFiles({name:'featured.webp',mimeType:'image/webp',buffer:file});
  await page.locator('#news-article-form button[type=submit],#news-article-form button:not([type])').filter({hasText:'Save article and status'}).click();await expect(page).toHaveURL(/\/newsroom\/articles\/\d+\/edit$/);
+ await expect(featured).toBeVisible();
+ const current=await featured.getAttribute('src');
+ await featuredInput.setInputFiles({name:'replacement.webp',mimeType:'image/webp',buffer:file});
+ await expect(featured).toHaveAttribute('src',/^blob:/);
+ await page.locator('#featured-image-clear').click();
+ const restored=await featured.getAttribute('src');
+ expect(new URL(restored,page.url()).href).toBe(new URL(current,page.url()).href);
 });
 
 for(const [language,url] of [['en','/en'],['ne','/']]){
