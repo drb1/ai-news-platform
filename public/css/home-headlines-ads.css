@@ -187,3 +187,26 @@ html{scroll-padding-top:calc(var(--reader-sticky-height,80px) + 12px)}
 .public-site .ad-banner [data-ad-video-play]:not([hidden]){position:absolute;bottom:2px;left:50%;transform:translateX(-50%);max-width:100%;min-height:28px;padding:4px 8px;border:0;border-radius:4px;background:#161616;color:#fff;font:600 12px/1.2 system-ui,sans-serif;cursor:pointer;z-index:1}
 .public-site .ad-banner [data-ad-video-play][hidden],.public-site .ad-banner [data-ad-video-fallback][hidden]{display:none!important}
 .public-site .ad-banner [data-ad-video-failed]{visibility:hidden}
+
+/* Opt-in three-image banners. The existing single-image and text layouts are untouched. */
+.public-site .featured-banner-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(18px,2.4vw,32px);min-width:0}
+.public-site .featured-banner-story{min-width:0;text-align:center;border-bottom:1px solid var(--line,#d7d7d7);padding-bottom:16px}
+.public-site .featured-banner-story:last-child{border-bottom:0;padding-bottom:0}
+.public-site .featured-banner .featured-banner-story :is(.first-headline,.support-headline){
+    display:block;height:auto;max-height:none;overflow:visible;white-space:normal;
+    -webkit-line-clamp:unset;overflow-wrap:anywhere;text-overflow:clip;
+    margin:0;padding:8px 0;line-height:1.5;font-size:clamp(28px,4vw,52px)!important;font-weight:800;text-align:center;border:0
+}
+.public-site .featured-banner .headline-byline{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;border:0;margin:0;padding:0}
+.public-site .featured-banner .headline-lead-picture:focus-visible{outline:2px solid var(--accent-text,currentColor);outline-offset:3px}
+@media(min-width:768px){
+    .public-site .featured-banner--mosaic .featured-banner-grid:not([data-story-count="1"]){grid-template-columns:minmax(0,3fr) minmax(0,2fr);align-items:start}
+    .public-site .featured-banner--mosaic .featured-banner-grid[data-story-count="3"] .featured-banner-story:first-child{grid-row:span 2}
+    .public-site .featured-banner--mosaic .featured-banner-grid:not([data-story-count="1"]) .headline-lead-picture{height:auto;aspect-ratio:16/9;max-height:none}
+    .public-site .featured-banner--mosaic .featured-banner-grid:not([data-story-count="1"]) .featured-banner-story:first-child .headline-lead-picture{aspect-ratio:4/3}
+    .public-site .featured-banner--mosaic .featured-banner-grid:not([data-story-count="1"]) .featured-banner-story{border:0;padding:0}
+    .public-site .featured-banner--mosaic .featured-banner-grid:not([data-story-count="1"]) .support-headline{font-size:clamp(20px,2.1vw,31px)!important}
+}
+@media(max-width:767px){
+    .public-site .featured-banner .featured-banner-story :is(.first-headline,.support-headline){font-size:clamp(24px,6.2vw,36px)!important}
+}

@@ -28,6 +28,12 @@
             @include('advertisement',['placement'=>'home_after_breaking_2'])
             @if(($d['headline_layout']??'briefing')==='briefing')
                 @include('themes.daily-briefing',['hero'=>$hero])
+            @elseif(\App\Themes\Design::featuredBanner($d))
+                @include('themes.featured-banner')
+                <div class="hero-divider"></div>
+                @include('advertisement',['placement'=>'home_before_video'])
+                @include('themes.hero-video',['videoId'=>$videoId])
+                @include('advertisement',['placement'=>'home_after_video'])
             @else
             <section class="headline-stack{{ ($d['headline_layout']??'briefing')==='image_stack'?' headline-image-stack':'' }}" aria-label="{{ \App\Themes\Edition::say('प्रमुख समाचार','Top stories') }}">
                 @foreach($articles->take(3) as $item)
@@ -69,6 +75,13 @@
                     </div>
                 </section>
                 @endif
+        @elseif(\App\Themes\Design::featuredBanner($d))
+            @include('advertisement',['placement'=>'home_top'])
+            @include('themes.featured-banner')
+            @include('themes.shorts-feed')
+            @if($articles->count()>3)
+                <section class="theme-section"><div class="section-heading"><h2>{{ \App\Themes\Edition::say('ताजा समाचार','Latest news') }}</h2></div><div class="more-grid">@foreach($articles->skip(3) as $item) @include('themes.story',['lead'=>false,'excerpt'=>false]) @endforeach</div></section>
+            @endif
         @elseif(in_array($d['template'],['wire','journal'],true))
             @include('advertisement',['placement'=>'home_top'])
             @include('themes.alternative-home')

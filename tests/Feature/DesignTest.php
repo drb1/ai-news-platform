@@ -121,6 +121,64 @@ class DesignTest extends TestCase {
   $this->assertSame('Stack story 3',trim($xpath->query($section.'/h2')->item(1)->textContent));
  }
 
+ public function test_three_image_banners_preserve_order_editions_and_existing_metadata_controls():void{
+  [$site,$owner]=$this->publisher();
+  app(CurrentSite::class)->run($site,function()use($site,$owner){
+   $category=Category::firstOrFail();
+   foreach(['ne','en'] as $language)foreach([1,2,3,4] as $i)Article::create([
+    'category_id'=>$category->id,'user_id'=>$owner->id,'title'=>"Banner $language $i",'slug'=>"banner-$language-$i",
+    'body'=>'News content','source_language'=>$language,'featured'=>$i===1,'image_path'=>"sites/{$site->id}/articles/banner-$language-$i.jpg",
+    'status'=>'published','published_at'=>now()->subMinutes($i===1?10:$i)
+   ]);
+   Article::create(['category_id'=>$category->id,'user_id'=>$owner->id,'title'=>'Unpublished banner','slug'=>'unpublished-banner','body'=>'Draft','status'=>'draft','featured'=>true]);
+  });
+  $url=$this->url($site,'/newsroom/design');
+  $this->actingAs($owner)->get($url)->assertOk()->assertSee('value="featured_stack"',false)->assertSee('value="featured_mosaic"',false);
+  $this->post($url.'/draft',$this->data()+['headline_layout'=>'not-a-layout'])->assertSessionHasErrors('headline_layout');
+  $this->post($url.'/draft',$this->data()+['headline_layout'=>'featured_stack'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->get($this->url($site,'/'))->assertDontSee('data-featured-banner=',false);
+  $this->get($url.'/preview')->assertOk()->assertSee('data-featured-banner="featured_stack"',false);
+  $this->post($url.'/publish',['revision'=>1])->assertRedirect();
+  $this->get($this->url($site,'/'))->assertOk()->assertSee('data-featured-banner="featured_stack"',false);
+
+  $this->post($url.'/draft',$this->data(2)+['headline_layout'=>'featured_mosaic'])->assertRedirect()->assertSessionHasNoErrors();
+  $this->get($url.'/preview')->assertOk()->assertSee('data-featured-banner="featured_mosaic"',false);
+  $this->post($url.'/publish',['revision'=>3])->assertRedirect();
+
+  foreach(array_keys(\App\Themes\Design::TEMPLATES) as $template)foreach(['legacy','blocks'] as $mode)foreach(['featured_stack','featured_mosaic'] as $layout){
+   app(CurrentSite::class)->run($site,function()use($template,$mode,$layout){
+    $record=WebsiteDesign::firstOrFail();
+    $record->update(['published'=>array_replace($record->published,['template'=>$template,'homepage_mode'=>$mode,'homepage_blocks'=>[['id'=>str_repeat('a',24),'type'=>'headlines','title'=>'Headline block']], 'headline_layout'=>$layout,'card_show_category'=>true,'card_show_date'=>true,'card_show_author'=>false])]);
+   });
+   foreach(['ne'=>'/','en'=>'/en'] as $language=>$path){
+    $html=$this->get($this->url($site,$path))->assertOk()->assertSee('data-featured-banner="'.$layout.'"',false)->assertDontSee('Unpublished banner')->getContent();
+    $dom=new \DOMDocument();$dom->loadHTML('<?xml encoding="UTF-8">'.$html,LIBXML_NOERROR|LIBXML_NOWARNING|LIBXML_NONET);$xpath=new \DOMXPath($dom);
+    $cards=$xpath->query('//section[@data-featured-banner]//article[contains(@class,"featured-banner-story")]');
+    $this->assertSame(3,$cards->length,"$template $mode $layout $language");
+    foreach($cards as $i=>$card){
+     $image=$xpath->query('./a/img',$card)->item(0);
+     $heading=$xpath->query('./'.($i===0?'h1':'h2').'/a',$card)->item(0);
+     $this->assertNotNull($image);$this->assertNotNull($heading);
+     $this->assertSame("Banner $language ".($i+1),trim($heading->textContent));
+     $this->assertStringContainsString("/news/banner-$language-".($i+1)."/image",$image->getAttribute('src'));
+     $this->assertSame($heading->getAttribute('href'),$image->parentNode->getAttribute('href'));
+     $this->assertSame(1,$xpath->query('./a/following-sibling::*[self::h1 or self::h2]',$card)->length);
+     $this->assertSame(2,$xpath->query('.//*[@data-card-meta]',$card)->length);
+     $this->assertSame(0,$xpath->query('.//*[@data-card-meta="author"]',$card)->length);
+     $this->assertSame($i===0?'eager':'lazy',$image->getAttribute('loading'));
+    }
+   }
+  }
+  // Two, one and zero eligible stories: no fabricated cards or duplicate links.
+  foreach([2,1,0] as $remaining){
+   app(CurrentSite::class)->run($site,function()use($remaining){
+    Article::where('source_language','ne')->whereIn('slug',array_map(fn($i)=>"banner-ne-$i",range($remaining+1,4)))->update(['status'=>'archived']);
+   });
+   $html=$this->get($this->url($site,'/'))->assertOk()->getContent();
+   $this->assertSame($remaining,substr_count($html,'class="featured-banner-story"'));
+  }
+ }
+
  public function test_breaking_news_ad_slots_are_independently_configurable_and_render_before_headlines():void{
   [$site,$owner]=$this->publisher();
   app(CurrentSite::class)->run($site,function()use($site,$owner){

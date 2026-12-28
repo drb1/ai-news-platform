@@ -14,7 +14,9 @@
 </div></div></section>
 @endif
 @include('advertisement',['placement'=>'home_top'])
-@if($nnh['lead'])
+@if(\App\Themes\Design::featuredBanner($d))
+@include('themes.featured-banner')
+@elseif($nnh['lead'])
 <section class="nnh-section"><div class="nnh-heading"><h2>{{ $en?'Top Stories':'मुख्य समाचार' }}</h2></div><div class="nnh-featured">
 <div class="nnh-lead">@include('themes.story',['item'=>$nnh['lead'],'lead'=>true,'excerpt'=>true])</div>
 <div class="nnh-stack">@foreach($nnh['stack'] as $item)@include('themes.story',['lead'=>false,'excerpt'=>false])@endforeach</div>
