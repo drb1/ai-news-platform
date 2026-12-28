@@ -9,7 +9,7 @@
 <label>Video ID<input name="youtube_id" required maxlength="11" pattern="[A-Za-z0-9_-]{11}" value="{{ old('youtube_id') }}"></label>
 <label>Caption / description<textarea name="body" required rows="4">{{ old('body') }}</textarea></label>
 <label>Shorts category<select name="category_id" required>@foreach($categories as $cat)<option value="{{ $cat->id }}">{{ $cat->name_ne }} / {{ $cat->name_en }}</option>@endforeach</select></label>
-<div data-editor-media-picker data-select-id="shorts-media-asset"><label>Search thumbnails<input type="search" data-editor-media-search maxlength="100" placeholder="Image name"></label><button type="button" class="button secondary" data-editor-media-find>Find images</button><label data-editor-media-results hidden>Results<select data-editor-media-options></select></label><button type="button" data-editor-media-use class="button secondary" hidden>Use selected image</button><button type="button" data-editor-media-next class="button secondary" hidden>More results</button><p data-editor-media-status role="status" class="muted"></p></div><label>Thumbnail<select name="media_asset_id" id="shorts-media-asset"><option value="">None</option>@if($selectedMedia)<option value="{{ $selectedMedia->id }}" selected>{{ $selectedMedia->name }}</option>@endif</select></label>
+@include('admin.editor-media-picker',['selectId'=>'shorts-media-asset'])<label>Thumbnail<select name="media_asset_id" id="shorts-media-asset"><option value="">None</option>@if($selectedMedia)<option value="{{ $selectedMedia->id }}" selected>{{ $selectedMedia->name }}</option>@endif</select></label>
 @if(app(\App\Editorial\Access::class)->can('articles.ai'))
 <label class="checkbox"><input type="checkbox" name="generate_thumbnail" value="1" @checked(old('generate_thumbnail'))> AI generate a 9:14 thumbnail (save as draft first for review)</label>
 @endif
@@ -22,5 +22,5 @@
 @endforeach
 {{ $shorts->links() }}
 </section>
-<script src="/js/editor-media-picker.js?v=2" defer></script>
+<script src="/js/editor-media-picker.js?v=3" defer></script>
 @endsection
