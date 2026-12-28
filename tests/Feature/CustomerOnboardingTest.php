@@ -19,12 +19,17 @@ final class CustomerOnboardingTest extends TestCase{
   $this->assertDatabaseCount('customer_security_tokens',1);
   $this->post(self::ROOT.'/login',['email'=>$a->email,'password'=>'initial-password-123'])->assertRedirect(self::ROOT.'/security/verify');
   $code=str_repeat('a',64);DB::table('customer_security_tokens')->where('customer_account_id',$a->id)->update(['digest'=>hash('sha256',$code)]);
+  config(['reader.captcha_enabled'=>true,'reader.captcha_site_key'=>'test-site','reader.captcha_secret'=>'test-secret']);
+  $this->postJson(self::ROOT.'/security/verify/send',['email'=>$a->email])->assertUnprocessable()->assertJsonValidationErrors('captcha');
+  $this->post(self::ROOT.'/security/verify',['code'=>str_repeat('b',64),'password'=>'recipient-password-456','password_confirmation'=>'recipient-password-456'])->assertSessionHasErrors('code');
+  $this->assertNull($a->fresh()->email_verified_at);
   $data=['code'=>$code,'password'=>'recipient-password-456','password_confirmation'=>'recipient-password-456'];
   $this->post(self::ROOT.'/security/verify',$data)->assertRedirect(self::ROOT.'/login');
   $this->assertTrue(Hash::check('recipient-password-456',$a->fresh()->password));
   $this->assertNotNull($a->fresh()->email_verified_at);
   $this->post(self::ROOT.'/security/verify',$data)->assertSessionHasErrors('code');
   $this->assertDatabaseCount('customer_security_tokens',0);
+  config(['reader.captcha_enabled'=>false]);
   $this->post(self::ROOT.'/login',['email'=>$a->email,'password'=>'recipient-password-456'])->assertRedirect(self::ROOT);
   $this->get(self::ROOT)->assertOk();
  }
