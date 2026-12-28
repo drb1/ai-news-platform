@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\Website;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -19,6 +20,31 @@ final class PublisherCustomerAccounts
     {
         $id = DB::table('customer_organisations')->where('organisation_id', $site->organisation_id)->value('customer_account_id');
         return $id ? CustomerAccount::find($id) : null;
+    }
+
+    /** Recognise an established owner for email recovery, never for commercial authentication. */
+    public function matchesNewsroomPassword(CustomerAccount $customer, string $password): bool
+    {
+        if (!$customer->active || $customer->setup_hash !== null) {
+            return false;
+        }
+
+        $owner = User::whereRaw('LOWER(email) = ?', [strtolower($customer->email)])
+            ->where('role', 'editor')
+            ->whereNull('suspended_at')
+            ->where('password_setup_pending', false)
+            ->where('must_change_password', false)
+            ->whereExists(function ($query) use ($customer) {
+                $query->selectRaw('1')->from('website_members')
+                    ->join('websites', 'websites.id', '=', 'website_members.website_id')
+                    ->whereColumn('website_members.user_id', 'users.id')
+                    ->where('website_members.role', 'owner')
+                    ->where('websites.active', true)
+                    ->whereNull('websites.remote_server_id')
+                    ->whereIn('websites.organisation_id', app(CustomerAccess::class)->organisations($customer->id));
+            })->first();
+
+        return $owner !== null && Hash::check($password, $owner->password);
     }
 
     /** Caller holds the organisation lock (or is creating it in the same transaction). */
