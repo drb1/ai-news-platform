@@ -14,6 +14,7 @@ use App\Models\Website;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -104,6 +105,60 @@ final class PublisherCustomerAccessTest extends TestCase
         $this->assertSame($owner->id, app(PublisherOwnerSignIn::class)->owner($customer, $next)->id);
     }
 
+    public function test_recognised_newsroom_password_can_become_customer_password_after_email_verification(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $customer = $this->customer('owner@example.org');
+        $customer->forceFill(['verification_required' => true])->save();
+        $owner = $this->owner($site, $customer->email);
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $portal = 'https://admin.example.org/platform-admin/customer';
+        $credentials = ['email' => $customer->email, 'password' => 'existing-newsroom-password'];
+
+        $this->post($portal.'/login', $credentials)->assertRedirect($portal.'/security/verify');
+        $this->assertGuest('customer');
+        $this->assertTrue(Hash::check('existing-customer-password', $customer->fresh()->password));
+        $this->assertDatabaseHas('customer_security_tokens', ['customer_account_id' => $customer->id, 'purpose' => 'verify']);
+        $this->get($portal.'/security/verify')->assertOk()->assertSee($customer->email);
+        $code = str_repeat('a', 64);
+        DB::table('customer_security_tokens')->where('customer_account_id', $customer->id)->update(['digest' => hash('sha256', $code)]);
+        $this->post($portal.'/security/verify', ['code' => $code, 'password' => $credentials['password'], 'password_confirmation' => $credentials['password']])->assertRedirect($portal.'/login');
+        $this->assertNotNull($customer->fresh()->email_verified_at);
+        $this->post($portal.'/login', $credentials)->assertRedirect($portal);
+        $this->assertAuthenticatedAs($customer, 'customer');
+        $this->assertTrue(Hash::check($credentials['password'], $owner->fresh()->password));
+    }
+
+    public function test_linked_established_customer_password_recovery_requires_code_and_retains_mfa(): void
+    {
+        $site = $this->site($this->configurePlatform(), 'first');
+        $customer = $this->customer('owner@example.org');
+        $customer->forceFill(['totp_secret' => 'JBSWY3DPEHPK3PXP'])->save();
+        $owner = $this->owner($site, $customer->email);
+        $portal = 'https://admin.example.org/platform-admin/customer';
+        $credentials = ['email' => $customer->email, 'password' => 'existing-newsroom-password'];
+
+        // Matching email alone never grants a commercial account or starts linking.
+        $this->post($portal.'/login', $credentials)->assertSessionHasErrors('email');
+        $this->assertDatabaseCount('customer_security_tokens', 0);
+        DB::table('customer_organisations')->insert(['organisation_id' => $site->organisation_id, 'customer_account_id' => $customer->id]);
+        $owner->forceFill(['must_change_password' => true])->save();
+        $this->post($portal.'/login', $credentials)->assertSessionHasErrors('email');
+        $this->assertDatabaseCount('customer_security_tokens', 0);
+        $owner->forceFill(['must_change_password' => false])->save();
+
+        $this->post($portal.'/login', $credentials)->assertRedirect($portal.'/security/reset');
+        $this->assertGuest('customer');
+        $this->assertTrue(Hash::check('existing-customer-password', $customer->fresh()->password));
+        $this->assertDatabaseHas('customer_security_tokens', ['customer_account_id' => $customer->id, 'purpose' => 'reset']);
+        $code = str_repeat('b', 64);
+        DB::table('customer_security_tokens')->where('customer_account_id', $customer->id)->update(['digest' => hash('sha256', $code)]);
+        $this->post($portal.'/security/reset', ['code' => $code, 'password' => $credentials['password'], 'password_confirmation' => $credentials['password']])->assertRedirect($portal.'/login');
+        $this->post($portal.'/login', $credentials)->assertRedirect($portal);
+        $this->get($portal)->assertRedirect($portal.'/mfa');
+        $this->assertSame('JBSWY3DPEHPK3PXP', $customer->fresh()->totp_secret);
+    }
+
     public function test_existing_organisation_is_not_silently_transferred_to_another_owner_email(): void
     {
         $site = $this->site($this->configurePlatform(), 'first');
@@ -191,6 +246,8 @@ final class PublisherCustomerAccessTest extends TestCase
         $this->assertAuthenticatedAs($owner, 'web');
         $this->assertTrue($owner->fresh()->password_setup_pending);
         $this->assertSame($customer->id, session('publisher_customer_sso.customer_id'));
+        Auth::shouldUse('web');
+        $this->get('https://'.$site->domain.'/login')->assertRedirect('https://'.$site->domain.'/newsroom');
         $this->get($callback)->assertForbidden();
         $customer->update(['session_version' => $customer->session_version + 1]);
         $this->get('https://'.$site->domain.'/newsroom/customer-sign-in')->assertRedirect();
