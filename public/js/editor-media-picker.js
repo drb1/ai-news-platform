@@ -23,30 +23,84 @@
  for(const picker of form.querySelectorAll('[data-editor-media-picker]')){
   const select=document.getElementById(picker.dataset.selectId);
   if(!select)continue;
-  const search=picker.querySelector('[data-editor-media-search]'),findButton=picker.querySelector('[data-editor-media-find]'),results=picker.querySelector('[data-editor-media-results]'),options=picker.querySelector('[data-editor-media-options]'),use=picker.querySelector('[data-editor-media-use]'),next=picker.querySelector('[data-editor-media-next]'),status=picker.querySelector('[data-editor-media-status]');
-  let page=1,query='',busy=false,more=false,items=[];
+  const search=picker.querySelector('[data-editor-media-search]');
+  const findButton=picker.querySelector('[data-editor-media-find]');
+  const results=picker.querySelector('[data-editor-media-results]');
+  const next=picker.querySelector('[data-editor-media-next]');
+  const status=picker.querySelector('[data-editor-media-status]');
+  const dialog=picker.closest('dialog');
+  let page=0,query='',busy=false,more=false;
+
+  function syncSelection(){
+   const selected=new Set(Array.from(select.selectedOptions,option=>option.value).filter(Boolean));
+   for(const button of results.querySelectorAll('button')){
+    button.setAttribute('aria-pressed',String(selected.has(button.dataset.assetId)));
+   }
+   return selected.size;
+  }
+
+  function card(item){
+   const button=document.createElement('button');
+   button.type='button';
+   button.dataset.assetId=String(item.id);
+   const image=document.createElement('img');
+   const preview=new URL(item.url,location.origin);
+   preview.searchParams.set('preview','160');
+   image.src=preview.href;
+   image.alt='';
+   image.loading='lazy';
+   image.decoding='async';
+   const name=document.createElement('span');
+   name.textContent=item.name;
+   button.append(image,name);
+   button.addEventListener('click',()=>{
+    const option=add(select,item);
+    if(select.multiple)option.selected=!option.selected;
+    else select.value=option.value;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+    status.textContent=select.multiple?syncSelection()+' selected.':'Selected: '+item.name;
+   });
+   return button;
+  }
+
   async function load(reset){
    if(busy)return;
    const requestedPage=reset?1:page+1;
    const requestedQuery=reset?search.value.trim():query;
-   busy=true;findButton.disabled=true;next.disabled=true;use.disabled=true;status.textContent='Loading media…';
+   busy=true;
+   findButton.disabled=true;
+   next.disabled=true;
+   status.textContent='Loading images…';
    try{
     const data=await fetchItems([['q',requestedQuery],['page',requestedPage]]);
-    page=requestedPage;query=requestedQuery;items=data.items;more=Boolean(data.more);
-    options.replaceChildren(...items.map(item=>new Option(item.name,String(item.id))));
-    results.hidden=false;use.hidden=!items.length;next.hidden=!more;
-    status.textContent=items.length?'Page '+page+' — select an image.':'No matching images.';
-   }catch{status.textContent='Unable to load images. Please retry.';}
-   finally{busy=false;findButton.disabled=false;next.disabled=!more;use.disabled=!items.length;}
+    if(reset)results.replaceChildren();
+    results.append(...data.items.map(card));
+    page=requestedPage;
+    query=requestedQuery;
+    more=Boolean(data.more);
+    next.hidden=!more;
+    const count=syncSelection();
+    status.textContent=count?count+' selected.':(results.childElementCount?(query?'Search results':'Recent images'):'No matching images.');
+   }catch{
+    status.textContent='Unable to load images. Try searching or reopening the library.';
+   }finally{
+    busy=false;
+    findButton.disabled=false;
+    next.disabled=!more;
+   }
   }
+
+  function loadRecent(){if(picker.open&&!page&&(!dialog||dialog.open))load(true);}
+  picker.addEventListener('toggle',loadRecent);
+  dialog?.addEventListener('editor-media:open',loadRecent);
   findButton.addEventListener('click',()=>load(true));
-  search.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();load(true);}});
+  search.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();load(true);}});
   next.addEventListener('click',()=>{if(more)load(false);});
-  use.addEventListener('click',()=>{
-   const item=items.find(i=>String(i.id)===options.value);if(!item)return;
-   add(select,item);select.value=String(item.id);select.dispatchEvent(new Event('change',{bubbles:true}));
-   status.textContent='Selected: '+item.name;
+  select.addEventListener('change',()=>{
+   const count=syncSelection();
+   if(select.multiple&&page)status.textContent=count+' selected.';
   });
+  loadRecent();
  }
  // Fetch references before draft restoration: never silently discard images that
  // were uploaded or selected after this page was generated.
