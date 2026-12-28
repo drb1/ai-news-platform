@@ -3,7 +3,6 @@ namespace App\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Validation\ValidationException;
 final class VerifyRecaptcha{
  public const RECOVERY_UNAVAILABLE='Password recovery is temporarily unavailable because spam protection (reCAPTCHA) is not configured for this website. Please contact your website administrator.';
  public static function recoveryUnavailable():bool{return (app()->environment('production')||config('reader.captcha_enabled'))&&(!config('reader.captcha_site_key')||!config('reader.captcha_secret'));}
@@ -15,6 +14,9 @@ final class VerifyRecaptcha{
    || (in_array('auth',$middleware,true)&&(in_array('editor',$middleware,true)||in_array(RequirePublisherOwner::class,$middleware,true)));
  }
  public function handle(Request $r,Closure $next){
+  // These routes redeem an expiring, single-use code and are rate limited.
+  // Code issuance still requires reCAPTCHA.
+  if($r->routeIs('platform.customer.security.consume','platform.customer.setup.save'))return $next($r);
   if($r->isMethodSafe()||$r->routeIs('billing.webhook','metrics.impression','metrics.click.record','reader.share','reader.reaction','reader.logout','logout','platform.logout','platform.mfa.verify','reader.activity','newsletter.confirm.submit','newsletter.unsubscribe.submit')||self::protectedStaffRoute($r))return $next($r);
   if(!app()->environment('production')&&!config('reader.captcha_enabled'))return $next($r);
   if(!config('reader.captcha_site_key')||!config('reader.captcha_secret')){
@@ -27,6 +29,11 @@ final class VerifyRecaptcha{
     if($r->expectsJson())return response()->json(['message'=>$message,'errors'=>['captcha'=>[$message]]],503);
     // Do not disclose or flash passwords, tokens, or the submitted account address.
     return redirect()->route('password.request')->withErrors(['captcha'=>$message]);
+   }
+   if($r->routeIs('platform.customer.security.send')){
+    $message='We could not send a code because spam protection is unavailable. Use the code you already received or contact support.';
+    if($r->expectsJson())return response()->json(['message'=>$message,'errors'=>['captcha'=>[$message]]],503);
+    return back()->withErrors(['captcha'=>$message]);
    }
    abort(503,'Spam protection is not configured.');
   }

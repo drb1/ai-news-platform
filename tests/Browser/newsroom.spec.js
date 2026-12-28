@@ -15,10 +15,35 @@ test('structured editor supports text, library images and server recovery',async
  await page.evaluate(()=>{const a=document.createElement('a');a.href='#test-fragment';document.body.append(a);a.click();});
  await expect(page.locator('html')).not.toHaveAttribute('data-admin-navigating','true');
 await page.goto('/newsroom/articles/create');await expect(page.locator('script[src*="/build/admin-editor-support.js"]')).toHaveCount(1);await expect(page.locator('.tiptap.ProseMirror')).toBeVisible();await page.locator('#headline').fill('Browser draft '+info.project.name);
- await page.locator('.tiptap.ProseMirror').fill('First test paragraph');await page.locator('#insert-inline-image').click();const picker=page.locator('[data-editor-media-picker][data-select-id="editor-asset"]');await picker.locator('[data-editor-media-search]').fill('Browser test image');await picker.locator('[data-editor-media-find]').click();await expect(picker.locator('[data-editor-media-options] option')).toHaveText('Browser test image');await picker.locator('[data-editor-media-use]').click();await expect(page.locator('#editor-asset option:checked')).toHaveText('Browser test image');await page.locator('#editor-caption-en').fill('Inline test image');await page.locator('#editor-image-confirm').click();
- await expect(page.locator('.structured-photo')).toBeVisible();await page.locator('.structured-photo').getByRole('button',{name:'Text below'}).click();await page.keyboard.type('Last test paragraph');
+ await page.setViewportSize({width:390,height:844});
+ await expect(page.locator('.newsroom-menu-toggle')).toBeVisible();
+ await page.locator('.newsroom-menu-toggle').click();
+ await expect(page.locator('#newsroom-sidebar')).toBeInViewport();
+ await page.keyboard.press('Escape');
+ await expect(page.locator('.newsroom-menu-toggle')).toHaveAttribute('aria-expanded','false');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+ await page.locator('.tiptap.ProseMirror').fill('First test paragraph');
+ await page.locator('#insert-inline-image').click();
+ const picker=page.locator('[data-editor-media-picker][data-select-id="editor-asset"]');
+ for(const name of ['Browser test image','Sidebar portrait creative']){
+  const image=picker.getByRole('button',{name,exact:true});
+  await expect(image).toBeVisible();
+  await image.click();
+  await expect(image).toHaveAttribute('aria-pressed','true');
+ }
+ await page.locator('#editor-caption-en').fill('Inline test image');
+ await page.locator('#editor-image-confirm').click();
+ await expect(page.locator('.structured-photo')).toHaveCount(2);
+ await page.locator('#insert-inline-image').click();
+ const file=await (await page.request.get('/images/lnn-round-logo.webp')).body();
+ await page.locator('#editor-upload').setInputFiles(['first.webp','second.webp'].map(name=>({name,mimeType:'image/webp',buffer:file})));
+ await page.locator('#editor-image-confirm').click();
+ await expect(page.locator('.structured-photo')).toHaveCount(4);
+ await page.locator('.structured-photo').last().getByRole('button',{name:'Text below'}).click();
+ await page.keyboard.type('Last test paragraph');
  await expect(page.locator('#draft-save-status')).toContainText('saved to server',{timeout:15000});
- await page.reload();await expect(page.locator('#draft-recovery')).toBeVisible();await page.locator('#restore-draft').click();await expect(page.locator('#headline')).toHaveValue('Browser draft '+info.project.name);await expect(page.locator('.structured-photo')).toBeVisible();await expect(page.locator('.tiptap.ProseMirror')).toContainText('Last test paragraph');await page.locator('#article-category').selectOption({index:1});
+ await page.reload();await expect(page.locator('#draft-recovery')).toBeVisible();await page.locator('#restore-draft').click();await expect(page.locator('#headline')).toHaveValue('Browser draft '+info.project.name);await expect(page.locator('.structured-photo')).toHaveCount(4);await expect(page.locator('.tiptap.ProseMirror')).toContainText('Last test paragraph');await page.locator('#article-category').selectOption({index:1});
  await page.locator('#news-article-form button[type=submit],#news-article-form button:not([type])').filter({hasText:'Save article and status'}).click();await expect(page).toHaveURL(/\/newsroom\/articles\/\d+\/edit$/);
 });
 
