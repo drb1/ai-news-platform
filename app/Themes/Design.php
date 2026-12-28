@@ -4,6 +4,8 @@ use App\Models\{WebsiteDesign,Category,MediaAsset,Article};
 use App\Tenancy\CurrentSite;
 class Design {
  const TEMPLATES=['lead'=>'Media-led magazine','classic'=>'Classic newspaper','compact'=>'Compact grid','wire'=>'News wire — headline focused','journal'=>'Editorial journal — visual stories','nepal-hd'=>'Nepal News HD — province-first portal'];
+ public const HEADLINE_LAYOUTS=['briefing'=>'Daily Briefing — visual lead, video and numbered digest','stack'=>'Classic stacked headlines','image_stack'=>'Featured image + three headlines — image above the first title','featured_stack'=>'Featured Stack — three full-width images with headlines below','featured_mosaic'=>'Featured Mosaic — one large and two smaller images with headlines below'];
+ public static function featuredBanner(array $design):bool{return in_array($design['headline_layout']??'briefing',['featured_stack','featured_mosaic'],true);}
  const LAYOUTS=['grid'=>'News grid','feature'=>'Featured + list','video'=>'Video programmes','video_showcase'=>'Video Showcase (1+4)','shorts'=>'Vertical shorts','spotlight'=>'Spotlight with side stories','wide'=>'Full-width feature + cards','grid4'=>'Four-column news grid','rows'=>'Alternating editorial rows'];
  const SLOTS=['home_after_breaking_1','home_after_breaking_2','home_top','home_between','home_bottom','article_top','article_bottom','home_after_1','home_after_2','home_after_3','home_after_4','home_after_5','home_after_6','home_after_7','home_after_8','home_after_1_extra','home_after_2_extra','home_after_3_extra','home_after_4_extra','home_after_5_extra','home_after_6_extra','home_after_7_extra','home_after_8_extra'];
  const CATEGORY_SLOTS=['category_top','category_middle','category_bottom_1','category_bottom_2','category_bottom_3'];

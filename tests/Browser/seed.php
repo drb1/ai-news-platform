@@ -73,3 +73,18 @@ app(\App\Tenancy\CurrentSite::class)->run($dualSite,function()use($dualSite,$sit
 \App\Models\CustomerAccount::create(['name'=>'CI Customer','email'=>'ci-customer@example.test','password'=>'CI-customer-password-123']);
 // Public marketing fixture; only the disposable browser test database.
 app(\Database\Seeders\CommercialCatalogueV2Seeder::class)->run(true,true);
+
+// Separate banner-layout publishers so visual tests never alter existing design fixtures.
+foreach(['featured_stack','featured_mosaic'] as $layout){
+ $bannerSite=\App\Models\Website::create(['organisation_id'=>$site->organisation_id,'name'=>'Featured banner','domain'=>str_replace('_','-',$layout).'.localhost','active'=>true]);
+ app(\App\Tenancy\CurrentSite::class)->run($bannerSite,function()use($bannerSite,$user,$layout){
+  $category=\App\Models\Category::create(['slug'=>'news','name_en'=>'News','name_ne'=>'समाचार']);
+  foreach(['ne','en'] as $language)foreach([1,2,3] as $i){
+   $path="sites/{$bannerSite->id}/articles/banner-$language-$i.webp";
+   \Illuminate\Support\Facades\Storage::disk('local')->put($path,file_get_contents(public_path('images/lnn-round-logo.webp')));
+   \App\Models\Article::create(['title'=>$language==='en'?"Featured news $i — a longer headline that must wrap naturally on a small mobile screen":"प्रमुख समाचार $i — स्थानीय समुदायका नयाँ कार्यक्रम र गतिविधिबारे विस्तृत जानकारी",'source_language'=>$language,'body'=>'Banner fixture','status'=>'published','published_at'=>now()->subMinutes($i),'slug'=>"banner-$language-$i",'category_id'=>$category->id,'user_id'=>$user->id,'image_path'=>$path]);
+  }
+  $settings=array_replace(app(\App\Themes\Design::class)->defaults(),['headline_layout'=>$layout]);
+  \App\Models\WebsiteDesign::create(['draft'=>$settings,'published'=>$settings,'revision'=>1,'published_at'=>now()]);
+ });
+}
